@@ -37,6 +37,7 @@ class Har:
     hosts: dict
     bodies: list                       # dicts: url, host, mime, body (bytes), rtype
     routed: bool = False
+    redirects: list = field(default_factory=list)   # (status, from_host, to_host) for 3xx responses
 
 
 def _is_document(entry: dict) -> bool:
@@ -69,6 +70,7 @@ def parse_har(path: str, rel: str, filed_under: str) -> Har:
         page_url = title
     hosts: dict[str, HostStats] = {}
     bodies = []
+    redirects = []
     for e in entries:
         url = e["request"].get("url", "")
         u = urlparse(url)
@@ -84,6 +86,12 @@ def parse_har(path: str, rel: str, filed_under: str) -> Har:
             name = str(hd.get("name", "")).lower()
             if name in ("server", "x-powered-by", "via"):
                 hs.server.add(f"{name}={hd.get('value')}")
+        status = resp.get("status") or 0
+        target = resp.get("redirectURL") or next((str(hd.get("value", "")) for hd in resp.get("headers") or []
+                                                  if str(hd.get("name", "")).lower() == "location"), "")
+        if 300 <= int(status) < 400 and target:
+            to_host = urlparse(target).netloc.lower() or host     # relative Location stays on the same host
+            redirects.append((int(status), host, to_host))
         hs.paths.add(u.path)
         try:
             body = _body(resp.get("content") or {})
@@ -95,7 +103,8 @@ def parse_har(path: str, rel: str, filed_under: str) -> Har:
     return Har(path=path, rel=rel, filed_under=filed_under, creator=(log.get("creator") or {}).get("name"),
                page_url=page_url, doc_hosts={urlparse(u).netloc.lower() for u in live_docs},
                replay=title.startswith("file:") or (bool(docs) and not live_docs),
-               started=entries[0].get("startedDateTime") if entries else None, hosts=hosts, bodies=bodies)
+               started=entries[0].get("startedDateTime") if entries else None, hosts=hosts, bodies=bodies,
+               redirects=redirects)
 
 
 def main_document(har: Har) -> tuple[str, bytes] | None:
@@ -138,6 +147,7 @@ def har_features(rec: Record, har: Har, page_urls: list[str]) -> None:
         bunny = re.match(r"(vz-[0-9a-f\-]+)\.b-cdn\.net", host)
         if bunny:
             rec.add("bunny_zone", bunny.group(1))
+    redirect_features(rec, har, first_party)
     for host, hs in har.hosts.items():
         for p in hs.paths:
             m = re.search(r"/pagead/(?:1p-)?conversion/(\d{9,12})", p)
@@ -146,6 +156,26 @@ def har_features(rec: Record, har: Har, page_urls: list[str]) -> None:
             m = re.search(r"/signals/config/(\d{12,17})", p)
             if m:
                 rec.add("fb_pixel", m.group(1))
+
+
+def redirect_features(rec: Record, har: Har, first_party: set[str]) -> None:
+    """Redirect chains: the hosts a visitor passes through (trackers, cloakers, shorteners) and the hop pattern.
+
+    `redirect_host` is a non-public host that answered with a redirect; such hops are
+    the operator's tracker or cloaker even when the landing domain rotates.
+    `redirect_chain` is the hop pattern ("302 3p>1p"), which shows the delivery setup.
+    """
+    def role(host: str) -> str:
+        return "1p" if reg_domain(host) in first_party else "3p"
+
+    hops = []
+    for status, src, dst in har.redirects:
+        if is_public_host(src):
+            continue
+        rec.add("redirect_host", src)
+        hops.append(f"{status} {role(src)}>{role(dst)}")
+    if hops:
+        rec.add("redirect_chain", " | ".join(hops[:6]))
 
 
 def add_cdn_and_push_ids(rec: Record, host: str, path: str) -> None:

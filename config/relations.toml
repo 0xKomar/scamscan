@@ -166,7 +166,7 @@ describe = "Same ad pixel, ad account, tracker owner or traffic-source config"
 tier = "operator"
 weight = 0.9
 kind = "id"
-features = ["har_host", "third_party_host", "cloaker_domain", "bunny_zone", "server_ip", "binom_user_id"]
+features = ["har_host", "third_party_host", "cloaker_domain", "bunny_zone", "server_ip", "redirect_host", "binom_user_id"]
 describe = "Same non-public third-party host (tracker, cloaker, media zone) or tracker install"
 
 # ---------------------------------------------------------------- same kit (tooling)
@@ -208,3 +208,33 @@ weight = 0.6
 kind = "id"
 features = ["dom_skeleton_hash"]
 describe = "Identical DOM skeleton (same layout even when text and classes rotate)"
+
+# ---- narrative layer and delivery (ftf/narrative.py, ftf/extractor/har.py)
+# These describe a campaign (who, which brand, what is sold, how it persuades, how
+# a visitor is routed) for explanations and campaign descriptions. A celebrity or a
+# category is shared by many unrelated operators, so they only corroborate.
+
+[relations.narrative_layer]
+tier = "campaign"
+weight = 0.3
+kind = "set"
+min_shared = 2
+corroboration_only = true
+features = ["person_ref", "persuasion_technique", "scam_category", "keyword"]
+describe = "Same narrative: people named, scam category, persuasion techniques, keywords"
+
+[relations.brand_impersonation]
+tier = "campaign"
+weight = 0.2
+kind = "id"
+corroboration_only = true
+features = ["brand_impersonated"]
+describe = "Imitates the same brand (news site, bank, company)"
+
+[relations.redirect_pattern]
+tier = "tooling"
+weight = 0.15
+kind = "id"
+corroboration_only = true
+features = ["redirect_chain"]
+describe = "Same redirect hop pattern"

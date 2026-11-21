@@ -200,11 +200,14 @@ def drop_shared_infrastructure(items: list[Item]) -> None:
 def enrich_generic(items: list[Item], data_root: str | None) -> None:
     """Add kit-agnostic features computed from the raw HTML and HAR (see ftf.generic)."""
     from ftf import generic
+    from ftf.narrative import narrative_features
     drop_shared_infrastructure(items)
     for it in items:
         shape = generic.domain_shape(it.domain)
         if shape:
             it.features.setdefault("domain_shape", set()).add(shape)
+        for t, vals in narrative_features(it.title, it.text).items():
+            it.features.setdefault(t, set()).update(vals)
         if not data_root:
             continue
         for rel in it.sources.get("html") or []:

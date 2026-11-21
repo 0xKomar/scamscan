@@ -1,0 +1,73 @@
+# Reference lists for the narrative layer (ftf/narrative.py), matched in visible text,
+# OCR of screenshots and video subtitles, titles and image alt texts.
+#
+# The challenge allows a small reference base of the people most often used in the
+# materials. People are recognised by name and caption only (no face matching).
+# Patterns are case-insensitive regular expressions on accent-folded text, written
+# to catch Polish inflection (Brzoska / Brzoski / Brzoskę ...).
+
+[persons]
+rafal_brzoska = ["rafa\\w* brzosk\\w*", "brzosk\\w*.{0,20}inpost"]
+mateusz_morawiecki = ["morawieck\\w*"]
+donald_tusk = ["donald\\w* tusk\\w*", "premier\\w* tusk\\w*"]
+monika_olejnik = ["olejnik"]
+adam_glapinski = ["glapinsk\\w*"]
+tomasz_lis = ["tomasz\\w* lis\\w*\\b"]
+tomasz_sekielski = ["sekielsk\\w*"]
+karol_nawrocki = ["nawrock\\w*"]
+andrzej_duda = ["andrzej\\w* dud\\w*", "prezydent\\w* dud\\w*"]
+robert_lewandowski = ["robert\\w* lewandowsk\\w*"]
+aleksander_kwasniewski = ["kwasniewsk\\w*"]
+jerzy_owsiak = ["owsiak\\w*"]
+kuba_wojewodzki = ["wojewodzk\\w*"]
+piotr_kuczynski = ["piotr\\w* kuczynsk\\w*"]
+cristiano_ronaldo = ["cristiano ronaldo", "\\bronaldo\\b"]
+elon_musk = ["elon\\w* musk\\w*"]
+
+# Brands impersonated in prelanders and creatives: news sites copied as fake
+# articles, and companies or banks used as a credibility hook. Matched in titles,
+# OCR (watermarks, lower-thirds, logos rendered as text) and visible text.
+[brands]
+gazeta_pl = ["gazeta\\.pl", "wiadomosci\\.gazeta"]
+tvn24 = ["tvn\\s?24", "fakty po faktach", "kropk\\w* nad i"]
+polsat_news = ["polsat news", "wydarzenia\\.interia"]
+onet = ["\\bonet\\b"]
+interia = ["\\binteria\\b"]
+wp_pl = ["\\bwp\\.pl\\b", "wirtualna polska"]
+business_insider = ["business insider"]
+fakt = ["\\bfakt24\\b", "\\bfakt\\.pl\\b"]
+inpost = ["\\binpost\\w*", "paczkomat\\w*"]
+orlen = ["\\borlen\\w*"]
+pko = ["\\bpko\\b", "\\bipko\\b"]
+xtb = ["\\bxtb\\b"]
+allegro = ["\\ballegro\\b"]
+app_store = ["app store"]
+nbp = ["narodow\\w* bank\\w* polsk\\w*", "\\bnbp\\b"]
+
+# Scam category: what the material sells or promises.
+[categories]
+investment = ["inwestyc\\w*", "platform\\w* (inwestycyjn|tradingow)\\w*", "zysk\\w*", "zarab\\w*", "pasywn\\w* dochod",
+              "dochod\\w* pasywn", "kapital\\w*", "akcj\\w* (spolek|firm)", "trading\\w*"]
+crypto = ["kryptowalut\\w*", "bitcoin\\w*", "\\bbtc\\b", "ethereum", "krypto\\b", "blockchain"]
+health = ["prostat\\w*", "staw\\w* (bol|leczen)", "bol\\w* staw", "odchudz\\w*", "nadcisnien\\w*", "cukrzyc\\w*",
+          "suplement\\w*", "kuracj\\w*", "lekarz\\w*", "urolog\\w*", "kregoslup\\w*", "grzybic\\w*", "potencj\\w*"]
+gambling = ["kasyn\\w*", "casino", "spin\\w*", "jackpot", "bonanza", "automat\\w* do gier", "zaklad\\w*"]
+loan = ["pozyczk\\w*", "kredyt\\w* bez", "chwilowk\\w*"]
+giveaway = ["nagrod\\w* (glown|dla)", "wygral\\w*", "losowani\\w*", "darmow\\w* (iphone|bon)"]
+shop = ["wyprzedaz\\w*", "likwidacj\\w* sklep", "-\\d{2}\\s?%", "ostatni\\w* sztuk"]
+fake_news = ["zamach\\w*", "aresztowan\\w*", "w kajdank\\w*", "usunieto nagrani\\w*", "skandal\\w*", "wyprowadzon\\w*",
+             "afer\\w*", "ostatni\\w* wywiad"]
+
+# Social-engineering techniques (after NASK's COLING 2025 work on false ads).
+[techniques]
+urgency = ["tylko dzis", "ostatni\\w* (szans|dzien|godzin)", "oferta (wygasa|konczy)", "zostal\\w* (tylko )?\\d+",
+           "pospiesz", "promocj\\w* konczy", "czas (ucieka|sie konczy)", "nie czekaj"]
+scarcity = ["ograniczon\\w* (liczb|ilosc)", "ostatni\\w* sztuk", "pozostal\\w* \\d+", "liczba miejsc", "pozostalych miejsc"]
+authority = ["lekarz\\w*", "profesor\\w*", "\\bdr\\b", "ekspert\\w*", "prezes\\w*", "minister\\w*", "naukow\\w*",
+             "klinicznie", "zatwierdzon\\w*"]
+social_proof = ["tysiace (polakow|osob|graczy)", "komentarz\\w*", "opinie", "polubien\\w*", "wszyscy (mowia|kupuja)",
+                "\\d+ ?(osob|polakow) juz"]
+guaranteed_gain = ["gwarant\\w*", "bez ryzyka", "pewn\\w* zysk", "\\d[\\d .]* ?(zl|pln|eur|euro)\\w* (dziennie|tygodniowo|miesiecznie)",
+                   "zamien\\w* \\d", "od (zaledwie )?\\d+ ?(zl|pln)"]
+secrecy = ["ukryw\\w*", "nie chca.{0,20}wiedzial", "usunie\\w*", "zakazan\\w*", "tajemnic\\w*", "ujawni\\w*", "sekret\\w*"]
+fear = ["zabija", "niebezpieczn\\w*", "grozi", "alarm\\w*", "smiertel\\w*"]

@@ -144,7 +144,24 @@ describe = "Ten sam piksel reklamowy, konto reklamowe, właściciel konta w trac
 label = "ten sam kit strony"
 describe = "Ten sam szablon landingu, układ formularza, wywołania serwera, ścieżki plików kitu lub zmienne JavaScript kitu."
 
+[families.narrative_layer]
+label = "ta sama narracja"
+describe = "Te same osoby, kategoria oszustwa, techniki perswazji lub słowa kluczowe."
+[families.brand_impersonation]
+label = "podszywa się pod tę samą markę"
+describe = "Ten sam serwis informacyjny, bank lub firma użyta jako przykrywka (nazwa, logo, znak wodny)."
+[families.redirect_pattern]
+label = "ten sam schemat przekierowań"
+describe = "Ten sam układ przekierowań między domenami."
+
 [features]
+person_ref = "osoba z bazy referencyjnej"
+brand_impersonated = "marka użyta jako przykrywka"
+scam_category = "kategoria oszustwa"
+persuasion_technique = "technika perswazji"
+keyword = "słowo kluczowe"
+redirect_host = "host przekierowania"
+redirect_chain = "schemat przekierowań"
 aio_landing_uuid = "identyfikator landingu w trackerze AIO"
 cdn_landing_path = "ścieżka landingu w CDN"
 asset_sha256 = "identyczny plik strony"
