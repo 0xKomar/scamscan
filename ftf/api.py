@@ -245,7 +245,8 @@ def campaigns(run_id: str, level: Level = "campaign") -> dict:
     nodes = _nodes(g)
     lv = g["levels"][level]
     groups = [dict(id=gr["id"], size=len(gr["members"]), confidence=gr["confidence"], score=gr["score"],
-                   families=gr["families"],
+                   families=gr["families"], representative=gr.get("representative"),
+                   weakest_link=gr.get("weakest_link"),
                    members=[dict(id=m, title=nodes[m]["title"], domain=nodes[m]["domain"]) for m in gr["members"]])
               for gr in lv["groups"]]
     return {"level": level, "groups": groups,

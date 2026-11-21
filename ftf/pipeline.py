@@ -253,7 +253,8 @@ def persist(run: Run, features_dir: str, export: dict, database: str) -> None:
             with open(os.path.join(features_dir, name), encoding="utf-8") as fh:
                 records.append(FeatureRecord.model_validate(json.load(fh)))
     groups = [CampaignRecord(run_id=run.id, level=Level(lvl), id=g["id"], size=len(g["members"]), score=g["score"],
-                             confidence=g["confidence"], families=g["families"], members=g["members"])
+                             confidence=g["confidence"], families=g["families"], members=g["members"],
+                             representative=g.get("representative"), weakest_link=g.get("weakest_link"))
               for lvl, body in export["levels"].items() for g in body["groups"]]
     store.save_run(run)
     store.upsert_materials(records, run.id)

@@ -21,6 +21,14 @@
 over_correlation_share = 0.4
 over_correlation_min_items = 4
 over_correlation_max_items = 25
+# Count how widely a value is used in independent sources (advertiser page or posting
+# account; a landing page counts as its own source), not in items: one prolific campaign
+# with 40 ads on its own domain does not make that domain "common". Adding page_reg_domain
+# as a source merged four kits in the synthetic set (tooling P 1.00 -> 0.51), so it is not used.
+source_keys = ["ad_library_page_id", "social_account"]
+# Soft twin: long texts (>= 40 words) also compare by word 5-shingle containment, so a copy
+# with a paragraph added or cut stays near-identical (TF-IDF cosine 0.67 on such a pair).
+text_containment_min_words = 40
 corroboration_cap = 0.25
 diversity_bonus = 0.15
 diversity_cap = 3
@@ -29,6 +37,16 @@ liveness_window_days = 90
 background_common = "config/background/common_values.json"
 phash_max_distance = 6
 visual_pair_max_distance = 12
+
+[requires.campaign]
+# A campaign edge needs at least one of these families: a strong key (domain, advertiser
+# page, offer name) counts at campaign level only when content, kit or backend backs it.
+# Real advertisers run several promotions on one page and one domain (Copa.pl, XTB), so the
+# rule applies between two ads from the Ad Library; a reported post or a landing page that
+# shares a domain with a known campaign still joins it.
+when_both = ["ad_library_page_id"]
+any_of = ["campaign_id", "same_landing", "shared_page_assets", "shared_visuals", "same_copy", "near_identical_text",
+          "creative_text", "reused_image", "similar_html", "same_layout", "same_kit", "shared_backend_host"]
 
 [thresholds]
 page = 0.8

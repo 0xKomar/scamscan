@@ -78,6 +78,9 @@ class Config:
     type_to_family: dict[str, str]
     guard: dict = field(default_factory=dict)
     path: str = ""
+    # level -> {any_of: families of which one must contribute, when_both: feature types both items
+    # must carry for the rule to apply}; a strong key counts only when something independent backs it
+    requires: dict = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: str) -> "Config":
@@ -106,8 +109,13 @@ class Config:
                 if t in t2f:
                     raise ValueError(f"feature type {t} mapped to both {t2f[t]} and {f.name}")
                 t2f[t] = f.name
+        requires = {lvl: dict(any_of=set(v.get("any_of", ())), when_both=set(v.get("when_both", ())))
+                    for lvl, v in raw.get("requires", {}).items()}
+        for lvl, r in requires.items():
+            if lvl not in LEVEL_RANK or r["any_of"] - set(fams):
+                raise ValueError(f"requires.{lvl}: unknown level or families {sorted(r['any_of'] - set(fams))}")
         return cls(fams, raw["scoring"], raw["thresholds"], raw.get("registry", {}), t2f, raw.get("guard", {}),
-                   os.path.abspath(path))
+                   os.path.abspath(path), requires)
 
 
 # ---------------------------------------------------------------- items
@@ -298,7 +306,7 @@ def _shingles(tags: list[str], k: int = 8) -> set[int]:
 class Similarities:
     """Corpus-level text (TF-IDF cosine) and DOM-structure (tag shingles) similarity."""
 
-    def __init__(self, items: list[Item]):
+    def __init__(self, items: list[Item], containment_min_words: int = 0):
         self.items = {it.id: it for it in items}
         docs = {it.id: _WORD.findall(it.text.lower()) for it in items if len(it.text) > 50}
         df = collections.Counter()
@@ -314,6 +322,11 @@ class Similarities:
             norm = math.sqrt(sum(x * x for x in v.values())) or 1.0
             self.vec[iid] = {w: x / norm for w, x in v.items()}
         self.shingles = {it.id: _shingles(it.tags) for it in items if it.tags}
+        # word 5-shingles of long texts: a copy with a paragraph added or cut keeps a high
+        # containment even when its TF-IDF cosine drops (the "soft twin" case)
+        self.word_shingles = {iid: {" ".join(w[i:i + 5]) for i in range(len(w) - 4)}
+                              for iid, w in docs.items()
+                              if containment_min_words and len(w) >= containment_min_words}
 
     def text(self, a: str, b: str) -> float | None:
         va, vb = self.vec.get(a), self.vec.get(b)
@@ -321,7 +334,15 @@ class Similarities:
             return None
         if len(va) > len(vb):
             va, vb = vb, va
-        return sum(x * vb.get(w, 0.0) for w, x in va.items())
+        cosine = sum(x * vb.get(w, 0.0) for w, x in va.items())
+        return max(cosine, self.containment(a, b) or 0.0)
+
+    def containment(self, a: str, b: str) -> float | None:
+        """Share of the shorter text's word 5-shingles found in the longer one (long texts only)."""
+        sa, sb = self.word_shingles.get(a), self.word_shingles.get(b)
+        if not sa or not sb:
+            return None
+        return len(sa & sb) / min(len(sa), len(sb))
 
     def tlsh(self, a: str, b: str) -> float | None:
         from ftf.generic import tlsh_similarity
@@ -364,15 +385,37 @@ class Corpus:
                 it.features[t] = {v for v in it.features[t] if not _PLACEHOLDER.match(v.split("=", 1)[-1])}
                 if not it.features[t]:
                     del it.features[t]
-        self.df: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+        # How widely a value is used, counted in independent sources (advertiser page, posting
+        # account, else site) when scoring.source_keys is set, else in items. One prolific
+        # campaign with 40 ads on its own domain does not make that domain "common"; a URL
+        # shortener used by 40 unrelated advertisers does.
+        source_keys = cfg.scoring.get("source_keys") or []
+
+        def source(it: Item) -> str:
+            for k in source_keys:
+                vals = it.features.get(k)
+                if vals:
+                    return f"{k}={min(vals)}"
+            return f"item={it.id}"
+
+        df_sets: dict[str, dict[str, set]] = collections.defaultdict(lambda: collections.defaultdict(set))
+        sources = set()
         for it in items:
+            src = source(it)
+            sources.add(src)
             for t, vals in it.features.items():
-                self.df[t].update(vals)
+                for v in vals:
+                    df_sets[t][v].add(src)
+        self.df: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+        for t, per in df_sets.items():
+            self.df[t].update({v: len(srcs) for v, srcs in per.items()})
         share = cfg.scoring["over_correlation_share"]
         min_items = cfg.scoring["over_correlation_min_items"]
-        self.common_limit = min(max(min_items, math.ceil(share * self.n)),
+        # limits and rarity are relative to the number of independent sources (= items when unset)
+        self.n_sources = len(sources) or 1
+        self.common_limit = min(max(min_items, math.ceil(share * self.n_sources)),
                                 cfg.scoring.get("over_correlation_max_items", 10 ** 9))
-        self.sim = Similarities(items)
+        self.sim = Similarities(items, int(cfg.scoring.get("text_containment_min_words", 0)))
         self.background: dict[str, set[str]] = {}
         bg = cfg.scoring.get("background_common")
         if bg:
@@ -402,9 +445,10 @@ class Corpus:
         if fam is not None and fam.identifier:
             # a page id shared by 200 ads means one prolific owner, not a generic value
             return 1.0
-        if self.n <= 2:
+        n = self.n_sources
+        if n <= 2:
             return 1.0
-        return max(0.0, min(1.0, math.log(self.n / d) / math.log(self.n / 2)))
+        return max(0.0, min(1.0, math.log(n / d) / math.log(n / 2)))
 
 
 # ---------------------------------------------------------------- pair evidence
@@ -501,6 +545,16 @@ class Edge:
         return self.weight > 0 and not self.cut
 
 
+def needs_backing(a: Item, b: Item, level: str, cfg: Config, hits: list[Hit]) -> bool:
+    """True when a `requires` rule applies to this pair at this level and none of its families contributes."""
+    r = cfg.requires.get(level)
+    if not r or not r["any_of"]:
+        return False
+    if r["when_both"] and not all(any(t in it.features for t in r["when_both"]) for it in (a, b)):
+        return False
+    return not any(h.family in r["any_of"] and h.contribution > 0 for h in hits)
+
+
 def edge_at(a: Item, b: Item, level: str, corpus: Corpus, hits: list[Hit] | None = None) -> Edge:
     cfg = corpus.cfg
     hits = pair_hits(a, b, corpus) if hits is None else hits
@@ -522,7 +576,8 @@ def edge_at(a: Item, b: Item, level: str, corpus: Corpus, hits: list[Hit] | None
     corr = min(corr_raw, cfg.scoring["corroboration_cap"] * primary)
     bonus = cfg.scoring["diversity_bonus"] * min(max(len(primary_fams) - 1, 0), cfg.scoring["diversity_cap"])
     weight = primary + corr + bonus - conflict
-    if vetoed or weight < cfg.thresholds[level]:
+    unbacked = needs_backing(a, b, level, cfg, hits)
+    if vetoed or unbacked or weight < cfg.thresholds[level]:
         weight = 0.0
     return Edge(a.id, b.id, level, round(max(weight, 0.0), 3), round(primary, 3), round(corr, 3), round(bonus, 3),
                 round(conflict, 3), fams, hits)
@@ -562,6 +617,30 @@ def score_group(members: list[str], edges: list[Edge]) -> tuple[float, list[str]
                    if h.contribution > 0 and not h.corroboration_only and LEVEL_RANK[h.tier] <= rank})
     score = sum(e.weight for e in inside) / len(ms)
     return round(score, 3), fams
+
+
+def group_shape(members: list[str], edges: list[Edge], corpus: "Corpus") -> dict:
+    """Representative and weakest link of a group.
+
+    representative: the member most strongly linked to the rest (sum of linked edge weights),
+    ties broken by how much the material carries (features, text), so a thin, empty item
+    never stands for the group. weakest_link: the lowest linked edge weight inside the group.
+    """
+    ms = set(members)
+    inside = [e for e in edges if e.linked and e.a in ms and e.b in ms]
+    if len(ms) < 2 or not inside:
+        return {"representative": members[0] if members else None, "weakest_link": None}
+    strength = collections.Counter()
+    for e in inside:
+        strength[e.a] += e.weight
+        strength[e.b] += e.weight
+
+    def richness(m: str) -> tuple:
+        it = corpus.items[m]
+        return (round(strength[m], 3), sum(len(v) for v in it.features.values()), len(it.text or ""), m)
+
+    return {"representative": max(ms, key=richness),
+            "weakest_link": round(min(e.weight for e in inside), 3)}
 
 
 def confidence_label(score: float) -> str:

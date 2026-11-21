@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from ftf.graph import (LEVELS, Assignment, Corpus, build_graph, confidence_label, match_registry,
-                       score_group)
+                       group_shape, score_group)
 
 PREFIX = {"page": "P", "campaign": "C", "operator": "O", "tooling": "T"}
 
@@ -59,7 +59,7 @@ def build_outputs(corpus: Corpus, state: dict, data_root: str | None = None) -> 
         for cid, members in named.items():
             score, fams = score_group(members, g.edges)
             groups_out.append(dict(id=cid, members=members, score=score, confidence=confidence_label(score),
-                                   families=fams))
+                                   families=fams, **group_shape(members, g.edges, corpus)))
         groups_out.sort(key=lambda x: (-len(x["members"]), -x["score"]))
         singletons = [m[0] for m in g.groups if len(m) == 1]
         views[level] = LevelView(level, g.edges, named, list(corpus.items))

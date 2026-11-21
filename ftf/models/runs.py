@@ -95,6 +95,8 @@ class CampaignRecord(BaseModel):
     confidence: str
     families: list[str] = Field(default_factory=list)
     members: list[str] = Field(default_factory=list)
+    representative: str | None = None   # member most strongly linked to the rest; stands for the group
+    weakest_link: float | None = None   # lowest linked edge weight inside the group
 
 
 class Membership(BaseModel):

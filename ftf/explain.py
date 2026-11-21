@@ -32,7 +32,7 @@ import os
 import re
 import tomllib
 
-from ftf.graph import LEVEL_RANK, LEVELS, Corpus, Edge, Hit, Item, edge_at
+from ftf.graph import LEVEL_RANK, LEVELS, Corpus, Edge, Hit, Item, edge_at, needs_backing
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LABELS_PATH = os.path.join(HERE, "config", "labels_pl.toml")
@@ -248,7 +248,7 @@ class Explainer:
         else:
             text = label
         return dict(family=h.family, label=label, describe=self.fam_describe(h.family), tier=h.tier,
-                    role=role, contribution=h.contribution, strength=h.strength, text=text,
+                    role=role, contribution=round(h.contribution * fam.scale_at(level), 3), strength=h.strength, text=text,
                     values=values[:10], n_shared=len(values), ignored_common=ignored[:10],
                     detail=detail, conflict=h.conflict, veto=h.veto, sufficient_alone=False,
                     brief=self._brief(label, values, detail, pairs))
@@ -318,12 +318,13 @@ class Explainer:
         ignored.sort(key=lambda x: -x["items"])
         raw = raw_weight(edge)
         # waterfall: primary contributions, corroboration (with cap), diversity bonus, conflict
+        scale = {h.family: cfg.families[h.family].scale_at(level) for h in hits}
         steps = [dict(kind="decisive" if h.family in dec_names else "primary", family=h.family,
-                      label=self.fam_label(h.family), delta=h.contribution)
+                      label=self.fam_label(h.family), delta=round(h.contribution * scale[h.family], 3))
                  for h in positive if is_primary[h.family]]
         steps.sort(key=lambda s: (s["kind"] != "decisive", -s["delta"]))
         corr_steps = [dict(kind="decisive" if h.family in dec_names else "corroboration", family=h.family,
-                           label=self.fam_label(h.family), delta=h.contribution)
+                           label=self.fam_label(h.family), delta=round(h.contribution * scale[h.family], 3))
                       for h in positive if not is_primary[h.family]]
         if edge.primary > 0:
             steps += corr_steps
@@ -361,6 +362,13 @@ class Explainer:
                                   for p in against if p["veto"])
                       + (" (mimo że łączy je " + "; ".join(p["brief"] for p in prim[:2]) + ")" if prim else ""))
             missing = "połączenie zablokowane, dopóki identyfikatory się różnią"
+        elif raw >= thr and needs_backing(a, b, level, cfg, hits):
+            status = "unbacked"
+            need = join_pl(sorted({self.fam_label(f) for f in cfg.requires[level]["any_of"]})[:6])
+            reason = (f"waga {num(raw)} przekracza próg, ale na poziomie „{LEVEL_PL[level]}” mocny klucz "
+                      f"(domena, strona reklamodawcy, nazwa oferty) musi potwierdzić niezależny sygnał: "
+                      f"treść, kreacja, zestaw narzędzi lub backend; tutaj go brak")
+            missing = f"brak potwierdzenia, np.: {need}"
         elif edge.primary <= 0 and edge.corroboration > 0:
             status = "corroboration_only"
             reason = (f"wspólne są tylko dowody, które na poziomie „{LEVEL_PL[level]}” wyłącznie potwierdzają: "

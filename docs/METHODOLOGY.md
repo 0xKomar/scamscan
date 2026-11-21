@@ -312,6 +312,28 @@ PhreshPhish: liczby to połączenia zwykła strona–inna strona / zwykła stron
 
 Sprawdziliśmy też regułę bez wag: „połącz przy jednym mocnym sygnale albo dwóch słabych”. Na poziomie kampanii jest blisko modelu ważonego, ale precyzja operatora spada do 0.84. Dlatego służy jako sposób tłumaczenia połączeń, a nie zamiast wag.
 
+### 5.3b Złoty zbiór par i reguły z deduplikacji ogłoszeń
+
+**Złoty zbiór** (`eval/gold/`): 650 par materiałów (reklamy Meta, strony organizatora, zbiór zewnętrzny), losowanych warstwowo i przypisanych hashem do rund dev (300), walidacja (150) i test (200, odłożony do jednorazowej oceny na końcu). Każdą parę ocenia dwóch niezależnych etykietujących (agenci Claude: A czyta rubrykę `eval/gold/RUBRIC.md`, B listę kontrolną z odwróconymi stronami). Pary sporne, niepewne, z materiałami organizatora i 5% próby losowej rozstrzyga trzeci, silniejszy agent Claude (`reviewed_by = claude-adjudicator`). **Zastrzeżenie:** wszystkie etykiety pochodzą od modeli jednej rodziny, bez przeglądu człowieka; zgodność A/B zawyża rzetelność.
+
+Etykiety: ta sama kampania / ten sam operator lub narzędzia / różne / niejasne. Legalny reklamodawca z różnymi promocjami (inny spektakl, inna oferta) to ten sam operator, nie ta sama kampania.
+
+Analiza błędów na dev pokazała trzy wzorce i trzy poprawki (pomysły z silnika deduplikacji ogłoszeń przetargowych, zaimplementowane od nowa):
+
+1. **Mocny klucz wymaga potwierdzenia.** Strona reklamodawcy, domena czy nazwa oferty wspólne dla dwóch reklam z biblioteki Meta łączą kampanię tylko razem z sygnałem treści, kreacji, kitu lub backendu (`[requires.campaign]`); sama strona liczy się w pełni od poziomu operatora (`level_weights`). Zgłoszony post lub strona docelowa z domeną znanej kampanii nadal do niej dołącza.
+2. **Powszechność liczona w niezależnych źródłach.** Wartość jest „powszechna”, gdy używa jej wiele różnych stron reklamodawców, a nie wiele reklam: jedna płodna kampania (40 reklam na własnej domenie) nie unieważnia swojej domeny (`source_keys`).
+3. **Miękki bliźniak tekstu.** Długie teksty porównujemy też przez zawieranie 5-gramów słów: kopia z dopisanym akapitem pozostaje prawie identyczna, choć kosinus TF-IDF spada do 0,67 (`text_containment_min_words`).
+
+Dodatkowo każda grupa ma reprezentanta (członek najsilniej powiązany z resztą, przy remisie najbogatszy w dane) i najsłabsze ogniwo (najniższa waga połączenia w grupie), a wyjaśnienie pary podaje status „brak potwierdzenia”, gdy zadziałała reguła 1.
+
+| F1 (P/R) | dev: kampania | dev: operator | walidacja: kampania | walidacja: operator |
+|---|---|---|---|---|
+| przed | 0.86 (0.84/0.88) | 0.93 | 0.83 (0.77/0.89) | 0.94 |
+| po | 0.94 (0.95/0.93) | 0.96 | 0.95 (0.92/0.97) | 0.97 |
+| Drew & Moore (wagi strojone na tych parach) | 0.96 | 0.90 | 0.95 | 0.93 |
+
+Na 113 zewnętrznych, 13 organizatora i wariantach syntetycznych wyniki bez zmian; grupowanie Meta (collation) F1 0.25 → 0.34. Spadają tylko zbiory, w których etykietą jest sama strona reklamodawcy (Purino, NetLab, „page”): to zamierzone, bo strona nie jest już identyfikatorem kampanii. Próba z domeną jako źródłem skleiła cztery kity w zbiorze syntetycznym (precyzja narzędzi 1.00 → 0.51), więc źródłem jest tylko strona lub konto. Rozstrzyganie par z pogranicza przez LLM (drugi pomysł z deduplikacji) nie jest włączone.
+
 ### 5.4 Zbiory publiczne (`eval/datasets_report.md`)
 
 Pomiary wykonano przed wprowadzeniem trzech zmian, które obecna konfiguracja już zawiera: identyfikatorów bez limitu powszechności, rodziny `ad_page` na poziomie kampanii i listy tła. Ich efekt zmierzyliśmy osobno, łatając silnik w skrypcie (`eval/datasets_proposals.md`), i podajemy go w kolumnie „po”.
@@ -507,5 +529,6 @@ RDAP (rejestry domen, przez bootstrap IANA), urlscan.io (publiczne wyszukiwanie)
 | Meta ThreatExchange PDQ | porównywanie obrazów hashem percepcyjnym z progiem Hamminga i filtrem jakości obrazu |
 | Infoblox (raporty o algorytmicznie generowanych domenach i systemach dystrybucji ruchu) | kształt nazwy domeny jako cecha |
 | Mozo (2026) | wartości parametrów śledzących w linku reklamy jako odcisk operatora |
+| Silnik deduplikacji ogłoszeń przetargowych (Asystent AI, wcześniejsza praca autora) | mocny klucz liczy się tylko z niezależnym potwierdzeniem, „miękki bliźniak” tekstu, reprezentant grupy, najsłabsze ogniwo, zapis powodu odrzucenia pary; złoty zbiór par z dwoma etykietującymi i rundami dev/walidacja/test |
 
 Wszystkie powyższe są źródłami idei. Licencje ich kodu nie mają zastosowania, bo nic z niego nie przenieśliśmy.
