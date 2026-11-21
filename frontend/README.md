@@ -1,5 +1,7 @@
 # Frontend: miejsce na interfejs
 
+Działa już prosty interfejs demo wbudowany w backend (`ftf/web/index.html`, czysty HTML i JS, bez budowania), dostępny pod `http://localhost:8000/`. Pokrywa wszystkie widoki z listy poniżej i wymóg „prostego interfejsu graficznego”. Docelowy front może go zastąpić; logikę wywołań API widać w tym jednym pliku.
+
 Tu powstaje interfejs (technologia dowolna). Backend jest gotowy i opisany w [`../docs/API.md`](../docs/API.md), a przepływ danych w [`../docs/DATA_FLOW.md`](../docs/DATA_FLOW.md).
 
 ## Widoki, które musimy pokazać (wymagania zadania)

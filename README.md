@@ -19,8 +19,10 @@ uv pip install --python .venv/bin/python -e ".[dev]"
 .venv/bin/python -m ftf.pipeline --data /ścieżka/do/materiałów --no-video
 #    -> runs/<run_id>/01_ingest ... 06_report, run.json (przepływ danych)
 
-# 2) API dla frontu
+# 2) API i wbudowany interfejs demo
 .venv/bin/uvicorn ftf.api:app --reload --port 8000
+#    http://localhost:8000/      interfejs: przepływ danych, kampanie, graf, wyjaśnienia, nowy materiał, biblioteka Meta
+#    http://localhost:8000/docs  dokumentacja API
 
 # 3) testy na danych syntetycznych
 .venv/bin/python -m pytest

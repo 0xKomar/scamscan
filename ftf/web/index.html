@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Follow the Fake</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1d2330; --muted: #667085; --line: #e3e6eb;
+    --accent: #2f5bd3; --ok: #1f8a4c; --warn: #b7791f; --bad: #c2362b; --skip: #98a2b3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0 16px 0 0; }
+  main { padding: 16px 20px 40px; display: grid; gap: 16px; max-width: 1500px; margin: 0 auto; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  section > h2 { font-size: 14px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  input[type=text], input[type=number], select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  input[type=text] { min-width: 320px; }
+  button { padding: 6px 12px; border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 6px; font: inherit; cursor: pointer; }
+  button.secondary { background: #fff; color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .muted { color: var(--muted); }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; background: #eef1f6; color: var(--ink); margin: 0 4px 4px 0; }
+  .s-done { background: #e3f4ea; color: var(--ok); } .s-running { background: #e8eefc; color: var(--accent); }
+  .s-failed { background: #fbe6e4; color: var(--bad); } .s-skipped, .s-pending { background: #f0f1f3; color: var(--skip); }
+  /* pipeline */
+  .flow { display: grid; grid-template-columns: repeat(6, minmax(150px, 1fr)); gap: 10px; }
+  .stage { border: 1px solid var(--line); border-radius: 8px; padding: 10px; position: relative; min-height: 150px; }
+  .stage:not(:last-child)::after { content: "→"; position: absolute; right: -11px; top: 44%; color: var(--muted); font-size: 16px; }
+  .stage h3 { margin: 0 0 4px; font-size: 13px; }
+  .stage .title { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .kv { font-size: 12px; margin: 0; padding: 0; list-style: none; }
+  .kv li { display: flex; justify-content: space-between; gap: 6px; border-top: 1px dashed var(--line); padding: 2px 0; }
+  .kv li span:last-child { font-variant-numeric: tabular-nums; text-align: right; }
+  .stage a { font-size: 12px; }
+  /* results */
+  .results { display: grid; grid-template-columns: 340px 1fr; gap: 16px; min-height: 520px; }
+  .list { max-height: 560px; overflow: auto; }
+  .card { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; cursor: pointer; }
+  .card:hover, .card.active { border-color: var(--accent); }
+  .card .members { font-size: 12px; color: var(--muted); }
+  #graph { height: 560px; border: 1px solid var(--line); border-radius: 6px; }
+  .tabs button { background: #fff; color: var(--ink); border-color: var(--line); }
+  .tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  /* explanation */
+  .sentence { font-size: 15px; margin: 0 0 10px; }
+  .strength { font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .wf { margin: 6px 0 12px; }
+  .wf-row { display: grid; grid-template-columns: 260px 1fr 60px; gap: 8px; align-items: center; font-size: 12px; margin: 2px 0; }
+  .wf-track { position: relative; height: 14px; background: #f3f4f6; border-radius: 3px; }
+  .wf-bar { position: absolute; top: 0; height: 14px; border-radius: 3px; }
+  .wf-thr { position: absolute; top: -3px; width: 2px; height: 20px; background: var(--bad); }
+  .k-primary { background: var(--accent); } .k-decisive { background: #1a3a9c; }
+  .k-corroboration { background: #9db3ef; } .k-bonus { background: var(--ok); }
+  .k-cap, .k-conflict { background: var(--bad); } .k-corroboration_unused { background: #d0d5dd; }
+  ul.ev { margin: 4px 0 10px; padding-left: 18px; } ul.ev li { margin: 2px 0; }
+  .struck { text-decoration: line-through; color: var(--muted); }
+  .against { color: var(--bad); }
+  .decision { font-size: 16px; font-weight: 600; }
+  .d-attach { color: var(--ok); } .d-ambiguous { color: var(--warn); } .d-new { color: var(--accent); }
+  pre.log { background: #0f172a; color: #e2e8f0; padding: 8px; border-radius: 6px; max-height: 220px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
+  @media (max-width: 1100px) { .flow { grid-template-columns: repeat(3, 1fr); } .results, .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Follow the Fake</h1>
+  <div class="row">
+    <input id="dataPath" type="text" placeholder="folder z materiałami, np. /ścieżka/do/materiałów">
+    <label class="muted"><input id="noVideo" type="checkbox" checked> bez wideo (szybciej)</label>
+    <button id="startBtn">Uruchom analizę</button>
+    <button id="exampleBtn" class="secondary" title="5 syntetycznych stron z repozytorium">Dane przykładowe</button>
+  </div>
+  <div class="row" style="margin-left:auto">
+    <span class="muted">Przebieg:</span>
+    <select id="runSelect"></select>
+  </div>
+</header>
+
+<main>
+  <section>
+    <h2>1. Przepływ danych</h2>
+    <div class="row" style="margin-bottom:8px">
+      <span id="runStatus" class="chip">brak przebiegu</span>
+      <span id="runSource" class="muted"></span>
+    </div>
+    <div id="flow" class="flow"></div>
+  </section>
+
+  <section>
+    <h2>2. Kampanie i powiązania</h2>
+    <div class="row tabs" id="levelTabs" style="margin-bottom:10px"></div>
+    <div class="results">
+      <div class="list" id="groupList"></div>
+      <div id="graph"></div>
+    </div>
+    <p class="muted" style="margin:8px 0 0">Kliknij kampanię, materiał (węzeł) albo połączenie (krawędź), żeby zobaczyć wyjaśnienie.</p>
+  </section>
+
+  <section>
+    <h2>3. Dlaczego? Wyjaśnienie</h2>
+    <div id="explain" class="muted">Wybierz kampanię, materiał albo połączenie.</div>
+  </section>
+
+  <div class="grid2">
+    <section>
+      <h2>4. Nowy materiał</h2>
+      <p class="muted" style="margin-top:0">Wgraj pliki jednego materiału (HTML, HAR, zrzut ekranu, wideo). Zostaną porównane z kampaniami wybranego przebiegu.</p>
+      <div class="row">
+        <input id="files" type="file" multiple>
+        <button id="assignBtn">Przypisz</button>
+      </div>
+      <div id="assignOut" style="margin-top:10px"></div>
+    </section>
+    <section>
+      <h2>5. Wyszukiwanie w bibliotece reklam Meta</h2>
+      <p class="muted" style="margin-top:0">Szuka reklam w Polsce po słowach kluczowych, pobiera kreacje i dopisuje rekordy. Strony docelowe reklam nie są otwierane.</p>
+      <div class="row">
+        <input id="keywords" type="text" value="inwestycja, zarabiaj, kasyno">
+        <input id="days" type="number" value="14" min="1" max="90" style="width:70px" title="dni wstecz">
+        <input id="maxAds" type="number" value="60" min="10" max="300" style="width:80px" title="maks. reklam">
+        <button id="discoverBtn">Szukaj</button>
+        <button id="discoverRunBtn" class="secondary" disabled>Analizuj znalezione reklamy</button>
+      </div>
+      <pre id="discoverLog" class="log" style="display:none"></pre>
+    </section>
+  </div>
+</main>
+
+<script src="vendor/cytoscape.min.js"></script>
+<script>
+const API = "/api";
+const LEVELS = [["page", "strona"], ["campaign", "kampania"], ["operator", "operator"], ["tooling", "narzędzie"]];
+const STATUS_PL = { pending: "czeka", running: "trwa", done: "gotowe", skipped: "pominięte", failed: "błąd" };
+const CONF_PL = { high: "wysoka", medium: "średnia", low: "niska" };
+const STAGE_PL = {
+  ingest: "Podział folderu na materiały", extract: "Wyciągnięcie cech z każdego materiału",
+  enrich: "Wzbogacenie: rejestracja domen, cechy z HTML/HAR, filtr infrastruktury, obrazy",
+  link: "Porównanie par i ważenie dowodów na 4 poziomach", group: "Grupy i stałe identyfikatory kampanii",
+  report: "Wyjaśnienia grup i połączeń",
+};
+const brief = (v) => v && typeof v === "object"
+  ? Object.entries(v).map(([a, b]) => `${a.replaceAll("_", " ")}: ${typeof b === "object" ? JSON.stringify(b) : num(b)}`).join(", ")
+  : num(v);
+const KIND_PL = { decisive: "rozstrzyga", corroboration: "potwierdza", cap: "limit", bonus: "premia",
+  conflict: "przeciw", corroboration_unused: "niewykorzystane" };
+const DECISION_PL = { attach: "dołącz do kampanii", ambiguous: "niejednoznaczne", new: "nowa kampania" };
+const state = { run: null, level: "campaign", cy: null, poll: null, health: null, discoverJob: null };
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const num = (x) => typeof x === "number" ? (Number.isInteger(x) ? x : x.toFixed(2)) : x;
+
+async function get(path) {
+  const r = await fetch(API + path);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+async function post(path, body) {
+  const r = await fetch(API + path, body instanceof FormData ? { method: "POST", body }
+    : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || r.statusText);
+  return j;
+}
+
+// ------------------------------------------------------------ runs and the data-flow view
+async function loadRuns(selectId) {
+  const runs = await get("/runs");
+  const sel = $("runSelect");
+  sel.innerHTML = runs.map(r => `<option value="${esc(r.id)}">${esc(r.id)} · ${esc(STATUS_PL[r.status] || r.status)}</option>`).join("")
+    || `<option value="">(brak)</option>`;
+  const id = selectId || (runs[0] && runs[0].id);
+  if (id) { sel.value = id; openRun(id); }
+}
+
+async function openRun(id) {
+  clearInterval(state.poll);
+  state.run = id;
+  await renderRun();
+  state.poll = setInterval(renderRun, 1000);
+}
+
+async function renderRun() {
+  if (!state.run) return;
+  const run = await get(`/runs/${state.run}`);
+  const st = $("runStatus");
+  st.textContent = STATUS_PL[run.status] || run.status;
+  st.className = `chip s-${run.status}`;
+  $("runSource").textContent = run.params.data || run.params.features || "";
+  $("flow").innerHTML = run.stages.map(stageCard).join("");
+  if (run.status === "done" || run.status === "failed") {
+    clearInterval(state.poll);
+    const opt = [...$("runSelect").options].find(o => o.value === run.id);
+    if (opt) opt.textContent = `${run.id} · ${STATUS_PL[run.status] || run.status}`;
+    if (run.status === "done") await renderResults();
+  }
+}
+
+function stageCard(s) {
+  const outs = Object.entries(s.outputs || {}).flatMap(([k, v]) => {
+    if (v && typeof v === "object" && !Array.isArray(v)) {
+      if (["page", "campaign", "operator", "tooling"].includes(k)) {
+        return [[k, brief(v)]];
+      }
+      return Object.entries(v).slice(0, 4).map(([a, b]) => [`${k}: ${a}`, brief(b)]);
+    }
+    return [[k, num(v)]];
+  }).slice(0, 8);
+  const arts = (s.artifacts || []).filter(a => !a.endsWith("/"))
+    .map(a => `<a href="${API}/runs/${state.run}/artifacts/${a}" target="_blank">${esc(a)}</a>`).join("<br>");
+  return `<div class="stage">
+    <h3>${esc(s.name)} <span class="chip s-${s.status}">${esc(STATUS_PL[s.status] || s.status)}</span></h3>
+    <div class="title">${esc(STAGE_PL[s.name] || s.title)}${s.seconds != null ? ` · ${num(s.seconds)} s` : ""}</div>
+    <ul class="kv">${outs.map(([k, v]) => `<li><span>${esc(k.replaceAll("_", " "))}</span><span>${esc(v)}</span></li>`).join("")}</ul>
+    ${s.error ? `<div class="against">${esc(s.error)}</div>` : ""}
+    <div style="margin-top:6px">${arts}</div></div>`;
+}
+
+// ------------------------------------------------------------ campaigns and graph
+function renderTabs() {
+  $("levelTabs").innerHTML = LEVELS.map(([k, pl]) =>
+    `<button data-level="${k}" class="${k === state.level ? "on" : ""}">${pl}</button>`).join("");
+  $("levelTabs").querySelectorAll("button").forEach(b => b.onclick = () => { state.level = b.dataset.level; renderResults(); });
+}
+
+async function renderResults() {
+  renderTabs();
+  const [camps, graph] = await Promise.all([get(`/runs/${state.run}/campaigns?level=${state.level}`),
+                                            get(`/runs/${state.run}/graph?level=${state.level}`)]);
+  $("groupList").innerHTML = camps.groups.map(g => `
+    <div class="card" data-group="${esc(g.id)}">
+      <b>${esc(g.id)}</b> · ${g.size} materiały · pewność ${esc(CONF_PL[g.confidence] || g.confidence)}
+      <div>${g.families.slice(0, 4).map(f => `<span class="chip">${esc(f)}</span>`).join("")}</div>
+      <div class="members">${g.members.map(m => esc(m.domain || m.id)).join(", ")}</div>
+    </div>`).join("") +
+    (camps.unlinked.length ? `<div class="muted" style="margin:10px 0 4px">Bez grupy (${camps.unlinked.length})</div>` +
+      camps.unlinked.map(m => `<div class="card" data-item="${esc(m.id)}">${esc(m.id)} <span class="muted">${esc(m.domain || "")}</span></div>`).join("") : "");
+  $("groupList").querySelectorAll("[data-group]").forEach(el => el.onclick = () => explainGroup(el.dataset.group));
+  $("groupList").querySelectorAll("[data-item]").forEach(el => el.onclick = () => explainItem(el.dataset.item));
+  drawGraph(graph);
+}
+
+const PALETTE = ["#2f5bd3", "#1f8a4c", "#b7791f", "#8e44ad", "#c2362b", "#0e7c86", "#d35400", "#5d6d7e", "#a93226", "#196f3d"];
+function drawGraph(g) {
+  const groups = [...new Set(g.nodes.map(n => n.group).filter(Boolean))];
+  const color = (grp) => grp ? PALETTE[groups.indexOf(grp) % PALETTE.length] : "#c0c6cf";
+  const els = [
+    ...g.nodes.map(n => ({ data: { id: n.id, label: n.id, color: color(n.group) } })),
+    ...g.edges.map((e, i) => ({ data: { id: `e${i}`, source: e.source, target: e.target,
+      w: Math.max(1, Math.min(8, e.weight * 1.5)), label: e.families.slice(0, 2).join(", ") } })),
+  ];
+  if (state.cy) state.cy.destroy();
+  state.cy = cytoscape({
+    container: $("graph"), elements: els, wheelSensitivity: 0.2,
+    layout: { name: "cose", animate: false, nodeRepulsion: 9000, idealEdgeLength: 90, padding: 40 },
+    maxZoom: 2.2,
+    style: [
+      { selector: "node", style: { "background-color": "data(color)", label: "data(label)", "font-size": 9, color: "#344054",
+        "text-valign": "bottom", "text-margin-y": 3, width: 18, height: 18 } },
+      { selector: "edge", style: { width: "data(w)", "line-color": "#9aa5b5", "curve-style": "bezier",
+        label: "data(label)", "font-size": 7, color: "#667085", "text-rotation": "autorotate" } },
+      { selector: ":selected", style: { "border-width": 3, "border-color": "#111", "line-color": "#111" } },
+    ],
+  });
+  state.cy.on("tap", "node", (ev) => explainItem(ev.target.id()));
+  state.cy.on("tap", "edge", (ev) => explainLink(ev.target.data("source"), ev.target.data("target")));
+}
+
+// ------------------------------------------------------------ explanations
+function waterfall(steps, threshold) {
+  if (!steps || !steps.length) return "";
+  let pos = 0;
+  const total = steps.reduce((m, s) => { pos += s.delta; return Math.max(m, pos); }, threshold || 0);
+  const scale = (x) => (100 * x / (total || 1));
+  pos = 0;
+  const rows = steps.map(s => {
+    const start = Math.min(pos, pos + s.delta); pos += s.delta;
+    return `<div class="wf-row"><span>${esc(s.label)}${s.kind !== "primary" ? ` <span class="muted">(${esc(KIND_PL[s.kind] || s.kind)})</span>` : ""}</span>
+      <div class="wf-track"><div class="wf-bar k-${esc(s.kind)}" style="left:${scale(start)}%;width:${Math.max(0.8, scale(Math.abs(s.delta)))}%"></div>
+      ${threshold ? `<div class="wf-thr" style="left:${scale(threshold)}%" title="próg"></div>` : ""}</div>
+      <span>${s.delta > 0 ? "+" : ""}${num(s.delta)}</span></div>`;
+  }).join("");
+  return `<div class="wf">${rows}<div class="muted" style="font-size:12px">czerwona kreska: próg ${num(threshold)}</div></div>`;
+}
+
+function evidenceList(title, parts, cls = "") {
+  if (!parts || !parts.length) return "";
+  return `<b>${title}</b><ul class="ev ${cls}">${parts.map(p => `<li>${esc(p.text || p.brief || p.label)}
+    ${(p.values || []).length ? `<div class="muted">${p.values.slice(0, 3).map(v => esc(v.text || v.value || v)).join(" · ")}</div>` : ""}</li>`).join("")}</ul>`;
+}
+
+function commonList(items) {
+  if (!items || !items.length) return "";
+  return `<b>Wspólne, ale zbyt powszechne (pominięte)</b><ul class="ev">${items.slice(0, 8).map(c =>
+    `<li><span class="struck">${esc(c.text || c.value)}</span> <span class="muted">${esc(c.rarity || "")}</span></li>`).join("")}</ul>`;
+}
+
+function renderLink(l) {
+  return `<p class="sentence">${esc(l.sentence)}</p>
+    <div class="row" style="margin-bottom:6px"><span class="strength">Siła: ${esc(l.strength)}</span>
+    <span class="muted">waga ${num(l.weight)} · próg ${num(l.threshold)}</span>
+    ${l.missing ? `<span class="against">${esc(l.missing)}</span>` : ""}</div>
+    ${waterfall(l.waterfall, l.threshold)}
+    ${evidenceList("Rozstrzygające (bez nich nie ma połączenia)", l.decisive)}
+    ${evidenceList("Wspierające", l.supporting)}
+    ${evidenceList("Przeciw", l.against, "against")}
+    ${commonList(l.ignored_common)}`;
+}
+
+async function explainLink(a, b) {
+  const l = await get(`/runs/${state.run}/explain/link?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}&level=${state.level}`);
+  $("explain").innerHTML = renderLink(l);
+}
+
+async function explainGroup(id) {
+  document.querySelectorAll(".card").forEach(c => c.classList.toggle("active", c.dataset.group === id));
+  const g = await get(`/runs/${state.run}/explain/group/${encodeURIComponent(id)}?level=${state.level}`);
+  if (state.cy) { state.cy.elements().unselect(); g.members.forEach(m => state.cy.getElementById(m).select()); }
+  $("explain").innerHTML = `<p class="sentence">${esc(g.sentence)}</p>
+    ${g.common && g.common.length ? `<b>Co mają wspólnego</b><ul class="ev">${g.common.slice(0, 10).map(c =>
+      `<li>${esc(c.text || c.value)} <span class="muted">(${c.members} z ${c.size} członków; ${esc(c.rarity || "")})</span></li>`).join("")}</ul>` : ""}
+    ${commonList(g.ignored_common)}
+    ${g.nearest_other ? `<b>Najbliżej spoza grupy</b><p>${esc(g.nearest_other.sentence)}</p>` : ""}
+    ${g.spanning_links && g.spanning_links.length ? `<b>Połączenia w grupie</b>` +
+      g.spanning_links.map(l => `<div class="card" data-a="${esc(l.a)}" data-b="${esc(l.b)}">${esc(l.sentence)}</div>`).join("") : ""}`;
+  $("explain").querySelectorAll("[data-a]").forEach(el => el.onclick = () => explainLink(el.dataset.a, el.dataset.b));
+}
+
+async function explainItem(id) {
+  const it = await get(`/runs/${state.run}/explain/item/${encodeURIComponent(id)}?level=${state.level}`);
+  const trace = await get(`/runs/${state.run}/items/${encodeURIComponent(id)}`);
+  const feats = trace["2_features"].features || {};
+  $("explain").innerHTML = `<p class="sentence">${esc(it.sentence)}</p>
+    ${(it.nearest || []).length ? `<b>Najbliżsi kandydaci</b><ul class="ev">${it.nearest.map(n =>
+      `<li>${esc(n.sentence || `${n.item}: ${n.reason || ""}`)}</li>`).join("")}</ul>` : ""}
+    <details><summary>Ślad materiału przez etapy</summary>
+      <p><b>1. Wejście:</b> ${esc(JSON.stringify(trace["1_input"]))}</p>
+      <p><b>2. Cechy:</b> ${Object.keys(feats).length} typów, ${Object.values(feats).reduce((a, v) => a + v.length, 0)} wartości
+        ${trace["2_features"].errors.length ? `<span class="against">błędy: ${esc(trace["2_features"].errors.join("; "))}</span>` : ""}</p>
+      <p><b>3. Wzbogacenie:</b> ${esc(JSON.stringify(trace["3_enrichment"].values_by_family || {}))}</p>
+      <p><b>4–5. Grupy:</b> ${LEVELS.map(([k, pl]) => { const g = trace["4_5_links_and_groups"][k].group;
+        return `${pl}: ${g ? esc(g.id) + " (" + g.size + ")" : "brak"}`; }).join(" · ")}</p>
+    </details>`;
+}
+
+// ------------------------------------------------------------ new material
+async function assignUpload() {
+  const files = $("files").files;
+  if (!state.run || !files.length) return alert("Wybierz przebieg i pliki.");
+  const fd = new FormData();
+  [...files].forEach(f => fd.append("files", f));
+  $("assignOut").textContent = "Analizuję…";
+  try {
+    const r = await post(`/runs/${state.run}/assign?no_video=${$("noVideo").checked}`, fd);
+    $("assignOut").innerHTML = LEVELS.map(([k, pl]) => {
+      const x = r.levels[k], e = x.explanation || {};
+      return `<div class="card"><span class="muted">${pl}:</span>
+        <span class="decision d-${x.decision}">${esc(DECISION_PL[x.decision] || x.decision)}${x.group_id ? " " + esc(x.group_id) : ""}</span>
+        <div>${esc(e.sentence || "")}</div>
+        ${k === state.level && e.best_link ? renderLink(e.best_link) : ""}</div>`;
+    }).join("");
+  } catch (err) { $("assignOut").innerHTML = `<span class="against">${esc(err.message)}</span>`; }
+}
+
+// ------------------------------------------------------------ discovery
+async function startDiscover() {
+  const keywords = $("keywords").value.split(",").map(s => s.trim()).filter(Boolean);
+  const j = await post("/discover", { keywords, days: +$("days").value, max_total: +$("maxAds").value, no_video: true });
+  state.discoverJob = j;
+  $("discoverLog").style.display = "block";
+  $("discoverRunBtn").disabled = true;
+  const t = setInterval(async () => {
+    const s = await get(`/discover/${j.id}`);
+    $("discoverLog").textContent = s.log_tail || "(start…)";
+    $("discoverLog").scrollTop = 1e9;
+    if (s.status !== "running") { clearInterval(t); $("discoverRunBtn").disabled = s.status !== "done"; }
+  }, 2000);
+}
+
+async function startRun(body) {
+  try {
+    const r = await post("/runs", body);
+    await loadRuns(r.id);
+  } catch (err) { alert(err.message); }
+}
+
+$("startBtn").onclick = () => {
+  const data = $("dataPath").value.trim();
+  if (!data) return alert("Podaj folder z materiałami.");
+  startRun({ data, no_video: $("noVideo").checked });
+};
+$("exampleBtn").onclick = () => startRun({ data: state.health.examples, no_video: true, keep_registry: false });
+$("runSelect").onchange = (e) => openRun(e.target.value);
+$("assignBtn").onclick = assignUpload;
+$("discoverBtn").onclick = () => startDiscover().catch(err => alert(err.message));
+$("discoverRunBtn").onclick = () => startRun({ features: state.discoverJob.features, keep_registry: true });
+
+(async () => {
+  state.health = await get("/health");
+  renderTabs();
+  await loadRuns();
+})();
+</script>
+</body>
+</html>

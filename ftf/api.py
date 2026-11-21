@@ -28,7 +28,8 @@ from typing import Literal
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from ftf import pipeline
@@ -113,7 +114,19 @@ class DiscoverRequest(BaseModel):
 
 @app.get("/api/health", tags=["meta"])
 def health() -> dict:
-    return {"status": "ok", "runs_dir": RUNS_DIR}
+    return {"status": "ok", "runs_dir": RUNS_DIR,
+            "examples": os.path.join(HERE, "tests", "fixtures", "materials"),
+            "discover_features": os.path.join(HERE, "data", "discover", "features")}
+
+
+# Built-in demo interface (single static page, no build step): http://localhost:8000/
+app.mount("/ui", StaticFiles(directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), "web"), html=True),
+          name="ui")
+
+
+@app.get("/", include_in_schema=False)
+def index() -> RedirectResponse:
+    return RedirectResponse("/ui/")
 
 
 @app.get("/api/pipeline", tags=["meta"], summary="The pipeline stages, in order, with their artifacts")
