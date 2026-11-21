@@ -1,0 +1,150 @@
+"""Command line: build the evidence graph, evaluate it, assign new items.
+
+  python -m ftf.run build  --features DIR [--rdap FILE] [--out DIR] [--state FILE]
+  python -m ftf.run eval   --features DIR [--rdap FILE] --truth FILE [--out DIR]
+  python -m ftf.run assign --features DIR --item ID [--rdap FILE]
+
+Run from the project root. Paths to organizer data are always arguments.
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import json
+import os
+import sys
+
+from ftf.graph import (LEVELS, Config, Corpus, assign, build_graph, enrich_generic, enrich_with_rdap, load_items,
+                       merge_visual_hashes)
+from ftf.results import build_outputs
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def make_corpus(features: str, config: str, rdap: str | None = None, data: str | None = None) -> Corpus:
+    """Load feature records, enrich them and index them for scoring."""
+    cfg = Config.load(config)
+    items = load_items(features)
+    enrich_with_rdap(items, rdap)
+    enrich_generic(items, data)
+    merge_visual_hashes(items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12))
+    return Corpus(items, cfg)
+
+
+def load_corpus(args) -> Corpus:
+    return make_corpus(args.features, args.config, args.rdap, args.data)
+
+
+def cmd_build(args) -> None:
+    corpus = load_corpus(args)
+    os.makedirs(args.out, exist_ok=True)
+    state = {}
+    if args.state and os.path.exists(args.state):
+        with open(args.state, encoding="utf-8") as fh:
+            state = json.load(fh)
+    export, lines, new_state, _ = build_outputs(corpus, state)
+    with open(os.path.join(args.out, "graph.json"), "w", encoding="utf-8") as fh:
+        json.dump(export, fh, ensure_ascii=False, indent=1)
+    with open(os.path.join(args.out, "report.md"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    if args.state:
+        os.makedirs(os.path.dirname(os.path.abspath(args.state)), exist_ok=True)
+        with open(args.state, "w", encoding="utf-8") as fh:
+            json.dump(new_state, fh, indent=1)
+    print("\n".join(l for l in lines if l.startswith(("## Level", "- **", "- not linked"))))
+    print(f"\nwrote {args.out}/graph.json and report.md")
+
+
+def cmd_eval(args) -> None:
+    """Leave-one-out and leave-one-group-out against a truth file.
+
+    truth file: {"level": {"variant name": {"item id": "group label", ...}}}
+    """
+    corpus = load_corpus(args)
+    with open(args.truth, encoding="utf-8") as fh:
+        truth_all = json.load(fh)
+    ids = list(corpus.items)
+    cache: dict = {}
+    lines = ["# Evaluation", "", f"{corpus.n} items. Numbers on a corpus this small show consistency, not accuracy.", ""]
+    for level, variants in truth_all.items():
+        for name, truth in variants.items():
+            missing = [i for i in ids if i not in truth]
+            if missing:
+                lines.append(f"(truth '{name}' has no label for {missing}; those items are skipped)")
+            rows = []
+            # leave one out: remove the item, regroup the rest, assign it back
+            for i in ids:
+                if i not in truth:
+                    continue
+                rest = [j for j in ids if j != i]
+                g = build_graph(corpus, level, rest, hit_cache=cache)
+                a = assign(i, g, hit_cache=cache)
+                should = {j for j in rest if truth.get(j) == truth[i]}
+                if not should:
+                    kind = "new-correct" if a.decision == "new" else "false-attach"
+                elif a.decision == "new":
+                    kind = "missed"
+                else:
+                    kind = "correct" if set(a.group) & should and not (set(a.group) - should) else \
+                           "partly-correct" if set(a.group) & should else "wrong-group"
+                rows.append((i, kind, a))
+            # leave one group out: every member must come back as new
+            lgo = []
+            for label in sorted(set(truth.values())):
+                members = [i for i in ids if truth.get(i) == label]
+                rest = [j for j in ids if truth.get(j) != label]
+                g = build_graph(corpus, level, rest, hit_cache=cache)
+                for m in members:
+                    a = assign(m, g, hit_cache=cache)
+                    lgo.append((m, a.decision == "new", a))
+            ok = sum(k in ("correct", "new-correct") for _, k, _ in rows)
+            lines += [f"## {level} / {name}", "",
+                      f"- leave-one-out: {ok}/{len(rows)} correct; {dict(collections.Counter(k for _, k, _ in rows))}",
+                      f"- leave-one-group-out (unseen campaign must be flagged new): "
+                      f"{sum(n for _, n, _ in lgo)}/{len(lgo)}"]
+            for i, k, a in rows:
+                if k not in ("correct", "new-correct"):
+                    ev = "; ".join(f"{h.family} +{h.contribution}" for h in (a.candidates[0]["evidence"] if a.candidates else []))
+                    lines.append(f"  - {i}: {k}, {a.decision} {a.group} score {a.score} (runner-up {a.runner_up}) [{ev}]")
+            for m, is_new, a in lgo:
+                if not is_new:
+                    ev = "; ".join(f"{h.family} +{h.contribution}" for h in a.candidates[0]["evidence"])
+                    lines.append(f"  - unseen {m} attached to {a.group} score {a.score} [{ev}]")
+            lines.append("")
+    os.makedirs(args.out, exist_ok=True)
+    with open(os.path.join(args.out, "eval.md"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    print("\n".join(lines))
+
+
+def cmd_assign(args) -> None:
+    corpus = load_corpus(args)
+    rest = [i for i in corpus.items if i != args.item]
+    for level in LEVELS:
+        g = build_graph(corpus, level, rest)
+        a = assign(args.item, g)
+        print(f"[{level}] {a.decision}: {a.group} score {a.score} runner-up {a.runner_up}")
+        for c in a.candidates[:3]:
+            if c["score"] <= 0:
+                continue
+            print(f"   {c['group']} {c['score']} via " + "; ".join(f"{h.family} +{h.contribution} {h.values[:2] or h.detail}"
+                                                              for h in c["evidence"][:4]))
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(prog="ftf")
+    p.add_argument("command", choices=["build", "eval", "assign"])
+    p.add_argument("--features", required=True)
+    p.add_argument("--rdap")
+    p.add_argument("--data", help="root of the raw materials the feature records point to")
+    p.add_argument("--config", default=os.path.join(HERE, "config", "relations.toml"))
+    p.add_argument("--out", default=os.path.join(HERE, "out"))
+    p.add_argument("--state")
+    p.add_argument("--truth")
+    p.add_argument("--item")
+    args = p.parse_args(argv)
+    {"build": cmd_build, "eval": cmd_eval, "assign": cmd_assign}[args.command](args)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

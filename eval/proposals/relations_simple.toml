@@ -1,0 +1,194 @@
+# Simplified relation families: 13 instead of 40.
+#
+# Built from eval/ablation_all.py (leave-one-family-out and leave-one-group-out on
+# seven datasets). Every family below has a comment naming the dataset where removing
+# it changes a result. Everything that changed nothing anywhere, or only made a
+# dataset worse, was dropped:
+#   - all 15 corroboration-only families (removing them all: no loss anywhere, synth
+#     tooling wrong attaches 12 -> 6, PhreshPhish phish-other-target links 370 -> 305);
+#   - similar_html, same_layout, shared_inline_scripts (only effect: links on
+#     PhreshPhish; inline scripts cause 7 of 9 benign-phish links there);
+#   - page_structure (6 wrong tooling attaches of the cross-group negatives in synth);
+#   - affiliate_keys, tracking_vocabulary (no gain; affiliate keys add 58 false
+#     benign-other-site operator links on PhreshPhish).
+# Same-kind families of the same tier were merged (an id family scores the rarest
+# shared value over all its feature types, a set family the best type, so a merge
+# changes only the diversity bonus).
+#
+# Scoring, thresholds and guard are unchanged from config/relations.toml.
+
+[scoring]
+over_correlation_share = 0.4
+over_correlation_min_items = 4
+over_correlation_max_items = 25
+corroboration_cap = 0.25
+diversity_bonus = 0.15
+diversity_cap = 3
+liveness_window_days = 90
+# relative to the parent of this file's directory (the engine joins dirname/.. + this)
+background_common = "../config/background/common_values.json"
+phash_max_distance = 6
+visual_pair_max_distance = 12
+
+[thresholds]
+page = 0.8
+campaign = 0.8
+operator = 0.8
+tooling = 0.8
+ambiguity_margin = 0.25
+
+[guard]
+bridge_min_weight = 1.5
+
+[registry]
+same_campaign_jaccard = 0.5
+
+# ---------------------------------------------------------------- same page (page tier)
+
+[relations.same_landing]
+# sample: with tracker ids removed as well, leave-one-out falls 13/13 -> 10/13.
+tier = "page"
+weight = 1.0
+kind = "id"
+identifier = true
+features = ["aio_landing_uuid", "cdn_landing_path"]
+describe = "Same landing page in the tracker"
+
+[relations.shared_page_assets]
+# ext: campaign recall 0.84 -> 0.77 without it.
+tier = "page"
+weight = 1.0
+kind = "set"
+features = ["asset_sha256", "media_sha256"]
+min_shared = 2
+describe = "Identical page files (public libraries removed)"
+
+[relations.shared_visuals]
+# synth: campaign attaches 193 -> 158 without it (visual-only and banned-account variants);
+# ext: recall 0.84 -> 0.83.
+tier = "page"
+weight = 0.8
+kind = "set"
+features = ["visual_phash"]
+describe = "Near-identical images, screenshots or video frames"
+
+[relations.same_copy]
+# ext: campaign recall 0.84 -> 0.81; synth: attaches 193 -> 191.
+tier = "page"
+weight = 0.7
+kind = "id"
+features = ["title", "headline", "meta_description"]
+describe = "Identical title or headline"
+
+[relations.near_identical_text]
+# synth: attaches 193 -> 190 (text-only variants). Costs Purino precision 1.00 -> 0.94
+# (identical copy across advertiser pages, judged same operator).
+tier = "page"
+weight = 0.8
+kind = "similarity"
+source = "text"
+floor = 0.85
+describe = "Visible text almost identical"
+
+# ---------------------------------------------------------------- same campaign
+
+[relations.campaign_id]
+# Merge of tracker_campaign + ad_page + ad_creative (all one-to-one campaign identifiers).
+# ad_page: netlab campaign recall 1.00 -> 0.00, Purino 1.00 -> 0.14, live ads 1.00 -> 0.86
+# and the Cyrillic casino pages split 1 -> 4 groups without it.
+# tracker ids: sample leave-one-out 13 -> 10 (together with same_landing).
+tier = "campaign"
+weight = 1.0
+kind = "id"
+identifier = true
+features = ["aio_campaign_uuid", "aio_campaign_human_id", "aio_showcase_campaign", "aio_flow_uuid",
+            "fb_campaign_id", "fb_adset_id", "fb_ad_id", "google_campaign_id", "binom_trk_camp",
+            "ad_library_page_id", "ad_library_id"]
+conflict_features = ["aio_campaign_uuid", "binom_trk_camp"]
+conflict_weight = 2.0
+conflict_veto = true
+describe = "Same campaign id in the tracker, same Meta ad or advertiser page"
+
+[relations.shared_domain]
+# ext: campaign recall 0.84 -> 0.71, operator P 0.97 -> 0.87; sample LOO 13 -> 12;
+# synth batch: one truth group splits.
+tier = "campaign"
+weight = 0.9
+kind = "id"
+features = ["page_domain", "page_reg_domain", "aio_domain_uuid"]
+describe = "Same landing domain"
+
+[relations.same_offer]
+# synth batch: without its conflict weight (different offer = evidence against) two
+# original campaigns merge.
+tier = "campaign"
+weight = 0.6
+kind = "id"
+features = ["offer_name", "aio_campaign_name", "fb_campaign_name", "aio_landing_name",
+            "aio_landing_folder", "binom_land_id", "ad_library_page_name"]
+conflict_features = ["offer_name"]
+conflict_weight = 0.6
+describe = "Same offer, product or campaign name"
+
+[relations.creative_text]
+# live ads: joins the stock-tip impersonator pages (Zyskowne akcje, XTB Forum,
+# Piotr Kuczynski ...) into 2 groups instead of 3 without joining the genuine XTB page.
+tier = "campaign"
+weight = 0.9
+kind = "set"
+min_shared = 3
+exempt_from_common = true
+features = ["ocr_shingle"]
+describe = "Same text inside the ad creative (OCR word 4-grams)"
+
+# ---------------------------------------------------------------- same operator
+
+[relations.operator_id]
+# Merge of ad_account + operator_account (one-to-one account identifiers).
+# binom_user_id moved out: PhreshPhish has binom_user_id = "0" on 84 pages, and as an
+# identifier (never common) it linked them (operator benign-other links 1012 -> 183
+# without operator_account).
+# Needed: sample leave-one-out 13 -> 10 with all identifiers removed.
+tier = "operator"
+weight = 1.0
+kind = "id"
+identifier = true
+features = ["fb_pixel", "google_ads_id", "push_sdk_client", "aio_launcher", "tracking_id",
+            "aio_owner_uuid", "aio_source_uuid", "aio_handle_key"]
+conflict_features = ["aio_owner_uuid"]
+conflict_weight = 2.0
+conflict_veto = true
+describe = "Same ad pixel, ad account, tracker owner or traffic-source config"
+
+[relations.shared_backend_host]
+# ext: operator recall 0.89 -> 0.76 without it.
+# binom_user_id added here (not an identifier, so a placeholder in 25+ items is ignored).
+tier = "operator"
+weight = 0.9
+kind = "id"
+features = ["har_host", "third_party_host", "cloaker_domain", "bunny_zone", "server_ip", "binom_user_id"]
+describe = "Same non-public third-party host (tracker, cloaker, media zone) or tracker install"
+
+# ---------------------------------------------------------------- same kit (tooling)
+
+[relations.reused_image]
+# synth tooling: attaches 199 -> 193 without it (also causes the 6 stock-image wrong attaches).
+tier = "tooling"
+weight = 0.9
+kind = "id"
+features = ["visual_reuse"]
+exempt_from_common = true
+describe = "The same rare image reused (edited or recompressed copies included)"
+
+[relations.same_kit]
+# Merge of kit_template + backend_shape + kit_paths + kit_runtime. No measured gain on any
+# set (no labelled kit groups beyond the 13-item sample); kept as the single tooling family
+# so the tooling level still has kit evidence on the hidden set.
+tier = "tooling"
+weight = 0.8
+kind = "set"
+min_shared = 2
+features = ["cdn_tenant", "aio_template_uuid", "aio_lander_type_uuid", "aio_form_uuid", "form_signature",
+            "form_action_path", "tracker_marker", "aio_field_name", "hidden_field_name", "url_path_pattern",
+            "request_shape", "asset_path", "landing_path_pattern", "window_var", "cookie_name"]
+describe = "Same landing template, form layout, backend calls, kit paths or kit globals"

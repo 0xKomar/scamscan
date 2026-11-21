@@ -1,0 +1,2547 @@
+{
+ "id": "campaign_a_v1",
+ "levels": {
+  "page": {
+   "id": "campaign_a_v1",
+   "level": "page",
+   "group": "P-001",
+   "size": 2,
+   "sentence": "campaign_a_v1 należy do grupy P-001 (2 materiały). Najsilniej łączy go z campaign_a_v2: łącznie prawie identyczny tekst, ten sam tytuł lub nagłówek, prawie identyczny HTML, ten sam piksel lub konto reklamowe, ten sam słownik klas CSS, podobna struktura DOM, ten sam szablon lub formularz, te same osoby lub ceny i te same nazwy parametrów URL (waga 2,5). W grupie trzyma go tylko to jedno połączenie.",
+   "links": [
+    {
+     "a": "campaign_a_v1",
+     "b": "campaign_a_v2",
+     "level": "page",
+     "status": "linked",
+     "linked": true,
+     "strength": "pewne",
+     "weight": 2.496,
+     "raw_weight": 2.496,
+     "threshold": 0.8,
+     "sentence": "campaign_a_v1 i campaign_a_v2: połączenie pewne na poziomie „strona” (waga 2,5, próg 0,8). Łączą je przede wszystkim: prawie identyczny tekst (widoczny tekst zgodny w 100%); ten sam tytuł lub nagłówek (nagłówek „Platforma X: zysk bez ryzyka — Wiadomości” i 1 inna wartość); prawie identyczny HTML (podobieństwo HTML (TLSH) 0,87). Żaden pojedynczy dowód nie jest konieczny, decyduje ich suma. Potwierdzają: ten sam piksel lub konto reklamowe, ten sam słownik klas CSS i podobna struktura DOM (i 3 innych). Pominięto 12 wspólnych wartości jako zbyt powszechne.",
+     "decisive": [],
+     "supporting": [
+      {
+       "family": "near_identical_text",
+       "label": "prawie identyczny tekst",
+       "describe": "Widoczny tekst strony prawie identyczny.",
+       "tier": "page",
+       "role": "supporting",
+       "contribution": 0.8,
+       "strength": 1.0,
+       "text": "prawie identyczny tekst: widoczny tekst zgodny w 100%",
+       "values": [],
+       "n_shared": 0,
+       "ignored_common": [],
+       "detail": "widoczny tekst zgodny w 100%",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": true,
+       "brief": "prawie identyczny tekst (widoczny tekst zgodny w 100%)"
+      },
+      {
+       "family": "same_copy",
+       "label": "ten sam tytuł lub nagłówek",
+       "describe": "Identyczny tytuł strony, nagłówek lub opis meta.",
+       "tier": "page",
+       "role": "supporting",
+       "contribution": 0.7,
+       "strength": 1.0,
+       "text": "ten sam tytuł lub nagłówek: nagłówek „Platforma X: zysk bez ryzyka — Wiadomości” (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "headline",
+         "value": "Platforma X: zysk bez ryzyka — Wiadomości",
+         "text": "nagłówek „Platforma X: zysk bez ryzyka — Wiadomości”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "title",
+         "value": "Platforma X: zysk bez ryzyka — Wiadomości",
+         "text": "tytuł strony „Platforma X: zysk bez ryzyka — Wiadomości”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 2,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "ten sam tytuł lub nagłówek (nagłówek „Platforma X: zysk bez ryzyka — Wiadomości” i 1 inna wartość)"
+      },
+      {
+       "family": "similar_html",
+       "label": "prawie identyczny HTML",
+       "describe": "Znormalizowany HTML niemal identyczny (TLSH).",
+       "tier": "page",
+       "role": "supporting",
+       "contribution": 0.257,
+       "strength": 0.367,
+       "text": "prawie identyczny HTML: podobieństwo HTML (TLSH) 0,87",
+       "values": [],
+       "n_shared": 0,
+       "ignored_common": [],
+       "detail": "podobieństwo HTML (TLSH) 0,87",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "prawie identyczny HTML (podobieństwo HTML (TLSH) 0,87)"
+      },
+      {
+       "family": "ad_account",
+       "label": "ten sam piksel lub konto reklamowe",
+       "describe": "Ten sam piksel reklamowy, konto reklamowe, klient push lub launcher.",
+       "tier": "operator",
+       "role": "corroborating",
+       "contribution": 1.0,
+       "strength": 1.0,
+       "text": "ten sam piksel lub konto reklamowe: identyfikator śledzący fb_pixel:111222333444555 (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "tracking_id",
+         "value": "fb_pixel:111222333444555",
+         "text": "identyfikator śledzący fb_pixel:111222333444555",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "fb_pixel",
+         "value": "111222333444555",
+         "text": "piksel Facebooka 111222333444555",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 2,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "ten sam piksel lub konto reklamowe (identyfikator śledzący fb_pixel:111222333444555 i 1 inna wartość)"
+      },
+      {
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS",
+       "describe": "Ten sam zestaw klas CSS (ważony rzadkością).",
+       "tier": "tooling",
+       "role": "corroborating",
+       "contribution": 0.8,
+       "strength": 1.0,
+       "text": "ten sam słownik klas CSS: klasa CSS lead-form (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "css_class",
+         "value": "lead-form",
+         "text": "klasa CSS lead-form",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 1,
+       "ignored_common": [
+        {
+         "type": "css_class",
+         "value": "article",
+         "text": "klasa CSS article",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "copy",
+         "text": "klasa CSS copy",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "headline",
+         "text": "klasa CSS headline",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "main-nav",
+         "text": "klasa CSS main-nav",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "nav-link",
+         "text": "klasa CSS nav-link",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "site-footer",
+         "text": "klasa CSS site-footer",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "site-header",
+         "text": "klasa CSS site-header",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "lead",
+         "text": "klasa CSS lead",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        }
+       ],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "ten sam słownik klas CSS (klasa CSS lead-form)"
+      },
+      {
+       "family": "dom_skeleton",
+       "label": "podobna struktura DOM",
+       "describe": "Podobna sekwencja znaczników DOM; tylko potwierdza.",
+       "tier": "tooling",
+       "role": "corroborating",
+       "contribution": 0.5,
+       "strength": 1.0,
+       "text": "podobna struktura DOM: podobieństwo sekwencji znaczników 1",
+       "values": [],
+       "n_shared": 0,
+       "ignored_common": [],
+       "detail": "podobieństwo sekwencji znaczników 1",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "podobna struktura DOM (podobieństwo sekwencji znaczników 1)"
+      },
+      {
+       "family": "kit_template",
+       "label": "ten sam szablon lub formularz",
+       "describe": "Ten sam szablon landingu, układ formularza lub znaczniki trackera.",
+       "tier": "tooling",
+       "role": "corroborating",
+       "contribution": 0.4,
+       "strength": 0.5,
+       "text": "ten sam szablon lub formularz: 4 wspólnych wartości, np. adres wysyłki formularza /api/v1/lead (występuje w 2 z 5 materiałów); ukryte pole formularza api_key (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "form_action_path",
+         "value": "/api/v1/lead",
+         "text": "adres wysyłki formularza /api/v1/lead",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "hidden_field_name",
+         "value": "api_key",
+         "text": "ukryte pole formularza api_key",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "form_signature",
+         "value": "POST|None|lead-form|api_key,phone",
+         "text": "układ formularza POST|None|…",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "url_path_pattern",
+         "value": "/api/v1/lead",
+         "text": "wzorzec ścieżki /api/v1/lead",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 4,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "ten sam szablon lub formularz (adres wysyłki formularza /api/v1/lead i 3 inne wartości)"
+      },
+      {
+       "family": "narrative_entities",
+       "label": "te same osoby lub ceny",
+       "describe": "Te same nazwiska lub ceny w tekście; tylko potwierdza.",
+       "tier": "campaign",
+       "role": "corroborating",
+       "contribution": 0.3,
+       "strength": 1.0,
+       "text": "te same osoby lub ceny: 3 wspólnych wartości, np. cena „1000 PLN” (występuje w 2 z 5 materiałów); cena „4000 PLN” (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "price",
+         "value": "1000 PLN",
+         "text": "cena „1000 PLN”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "price",
+         "value": "4000 PLN",
+         "text": "cena „4000 PLN”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "person_name",
+         "value": "start platf",
+         "text": "osoba „start platf”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 3,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "te same osoby lub ceny (cena „1000 PLN” i 2 inne wartości)"
+      },
+      {
+       "family": "url_parameters",
+       "label": "te same nazwy parametrów URL",
+       "describe": "Te same nazwy parametrów w adresach; tylko potwierdza.",
+       "tier": "tooling",
+       "role": "corroborating",
+       "contribution": 0.1,
+       "strength": 1.0,
+       "text": "te same nazwy parametrów URL: 2 wspólnych wartości, np. parametr URL utm_source (występuje w 2 z 5 materiałów); zestaw parametrów URL utm_source (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "url_param_name",
+         "value": "utm_source",
+         "text": "parametr URL utm_source",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "url_param_schema",
+         "value": "utm_source",
+         "text": "zestaw parametrów URL utm_source",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 2,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "te same nazwy parametrów URL (parametr URL utm_source i 1 inna wartość)"
+      }
+     ],
+     "ignored_common": [
+      {
+       "type": "css_class",
+       "value": "headline",
+       "text": "klasa CSS headline",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "site-footer",
+       "text": "klasa CSS site-footer",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "copy",
+       "text": "klasa CSS copy",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "site-header",
+       "text": "klasa CSS site-header",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "article",
+       "text": "klasa CSS article",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "nav-link",
+       "text": "klasa CSS nav-link",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "main-nav",
+       "text": "klasa CSS main-nav",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "page_tld",
+       "value": "example",
+       "text": "domena najwyższego poziomu example",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów",
+       "common": true,
+       "background": false,
+       "family": "server_fingerprint",
+       "label": "ten sam nagłówek serwera lub TLD"
+      },
+      {
+       "type": "language",
+       "value": "pl",
+       "text": "język pl",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów",
+       "common": true,
+       "background": false,
+       "family": "traffic_setup",
+       "label": "to samo źródło ruchu"
+      },
+      {
+       "type": "dom_skeleton_hash",
+       "value": "7c21510bed7841fa064a",
+       "text": "szkielet DOM 7c21510bed7841fa064a",
+       "items": 4,
+       "of": 5,
+       "rarity": "występuje w 4 z 5 materiałów",
+       "common": true,
+       "background": false,
+       "family": "same_layout",
+       "label": "ten sam układ strony"
+      },
+      {
+       "type": "domain_shape",
+       "value": "words-medium-hyphen-.example",
+       "text": "kształt nazwy domeny words-medi…",
+       "items": 4,
+       "of": 5,
+       "rarity": "występuje w 4 z 5 materiałów",
+       "common": true,
+       "background": false,
+       "family": "domain_shape",
+       "label": "ten sam kształt nazwy domeny"
+      },
+      {
+       "type": "css_class",
+       "value": "lead",
+       "text": "klasa CSS lead",
+       "items": 2,
+       "of": 5,
+       "rarity": "występuje w 2 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      }
+     ],
+     "against": [],
+     "waterfall": [
+      {
+       "kind": "primary",
+       "family": "near_identical_text",
+       "label": "prawie identyczny tekst",
+       "delta": 0.8
+      },
+      {
+       "kind": "primary",
+       "family": "same_copy",
+       "label": "ten sam tytuł lub nagłówek",
+       "delta": 0.7
+      },
+      {
+       "kind": "primary",
+       "family": "similar_html",
+       "label": "prawie identyczny HTML",
+       "delta": 0.257
+      },
+      {
+       "kind": "corroboration",
+       "family": "ad_account",
+       "label": "ten sam piksel lub konto reklamowe",
+       "delta": 1.0
+      },
+      {
+       "kind": "corroboration",
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS",
+       "delta": 0.8
+      },
+      {
+       "kind": "corroboration",
+       "family": "dom_skeleton",
+       "label": "podobna struktura DOM",
+       "delta": 0.5
+      },
+      {
+       "kind": "corroboration",
+       "family": "kit_template",
+       "label": "ten sam szablon lub formularz",
+       "delta": 0.4
+      },
+      {
+       "kind": "corroboration",
+       "family": "narrative_entities",
+       "label": "te same osoby lub ceny",
+       "delta": 0.3
+      },
+      {
+       "kind": "corroboration",
+       "family": "url_parameters",
+       "label": "te same nazwy parametrów URL",
+       "delta": 0.1
+      },
+      {
+       "kind": "cap",
+       "family": null,
+       "label": "limit dowodów potwierdzających",
+       "delta": -2.661
+      },
+      {
+       "kind": "bonus",
+       "family": null,
+       "label": "premia za różnorodność rodzin",
+       "delta": 0.3
+      }
+     ],
+     "reason": "",
+     "missing": "",
+     "other_levels": {
+      "page": 2.496,
+      "campaign": 2.496,
+      "operator": 3.896,
+      "tooling": 5.307
+     }
+    }
+   ],
+   "nearest": []
+  },
+  "campaign": {
+   "id": "campaign_a_v1",
+   "level": "campaign",
+   "group": "C-001",
+   "size": 2,
+   "sentence": "campaign_a_v1 należy do grupy C-001 (2 materiały). Najsilniej łączy go z campaign_a_v2: łącznie prawie identyczny tekst, ten sam tytuł lub nagłówek, prawie identyczny HTML, ten sam piksel lub konto reklamowe, ten sam słownik klas CSS, podobna struktura DOM, ten sam szablon lub formularz, te same osoby lub ceny i te same nazwy parametrów URL (waga 2,5). W grupie trzyma go tylko to jedno połączenie.",
+   "links": [
+    {
+     "a": "campaign_a_v1",
+     "b": "campaign_a_v2",
+     "level": "campaign",
+     "status": "linked",
+     "linked": true,
+     "strength": "pewne",
+     "weight": 2.496,
+     "raw_weight": 2.496,
+     "threshold": 0.8,
+     "sentence": "campaign_a_v1 i campaign_a_v2: połączenie pewne na poziomie „kampania” (waga 2,5, próg 0,8). Łączą je przede wszystkim: prawie identyczny tekst (widoczny tekst zgodny w 100%); ten sam tytuł lub nagłówek (nagłówek „Platforma X: zysk bez ryzyka — Wiadomości” i 1 inna wartość); prawie identyczny HTML (podobieństwo HTML (TLSH) 0,87). Żaden pojedynczy dowód nie jest konieczny, decyduje ich suma. Potwierdzają: ten sam piksel lub konto reklamowe, ten sam słownik klas CSS i podobna struktura DOM (i 3 innych). Pominięto 12 wspólnych wartości jako zbyt powszechne.",
+     "decisive": [],
+     "supporting": [
+      {
+       "family": "near_identical_text",
+       "label": "prawie identyczny tekst",
+       "describe": "Widoczny tekst strony prawie identyczny.",
+       "tier": "page",
+       "role": "supporting",
+       "contribution": 0.8,
+       "strength": 1.0,
+       "text": "prawie identyczny tekst: widoczny tekst zgodny w 100%",
+       "values": [],
+       "n_shared": 0,
+       "ignored_common": [],
+       "detail": "widoczny tekst zgodny w 100%",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": true,
+       "brief": "prawie identyczny tekst (widoczny tekst zgodny w 100%)"
+      },
+      {
+       "family": "same_copy",
+       "label": "ten sam tytuł lub nagłówek",
+       "describe": "Identyczny tytuł strony, nagłówek lub opis meta.",
+       "tier": "page",
+       "role": "supporting",
+       "contribution": 0.7,
+       "strength": 1.0,
+       "text": "ten sam tytuł lub nagłówek: nagłówek „Platforma X: zysk bez ryzyka — Wiadomości” (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "headline",
+         "value": "Platforma X: zysk bez ryzyka — Wiadomości",
+         "text": "nagłówek „Platforma X: zysk bez ryzyka — Wiadomości”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "title",
+         "value": "Platforma X: zysk bez ryzyka — Wiadomości",
+         "text": "tytuł strony „Platforma X: zysk bez ryzyka — Wiadomości”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 2,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "ten sam tytuł lub nagłówek (nagłówek „Platforma X: zysk bez ryzyka — Wiadomości” i 1 inna wartość)"
+      },
+      {
+       "family": "similar_html",
+       "label": "prawie identyczny HTML",
+       "describe": "Znormalizowany HTML niemal identyczny (TLSH).",
+       "tier": "page",
+       "role": "supporting",
+       "contribution": 0.257,
+       "strength": 0.367,
+       "text": "prawie identyczny HTML: podobieństwo HTML (TLSH) 0,87",
+       "values": [],
+       "n_shared": 0,
+       "ignored_common": [],
+       "detail": "podobieństwo HTML (TLSH) 0,87",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "prawie identyczny HTML (podobieństwo HTML (TLSH) 0,87)"
+      },
+      {
+       "family": "ad_account",
+       "label": "ten sam piksel lub konto reklamowe",
+       "describe": "Ten sam piksel reklamowy, konto reklamowe, klient push lub launcher.",
+       "tier": "operator",
+       "role": "corroborating",
+       "contribution": 1.0,
+       "strength": 1.0,
+       "text": "ten sam piksel lub konto reklamowe: identyfikator śledzący fb_pixel:111222333444555 (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "tracking_id",
+         "value": "fb_pixel:111222333444555",
+         "text": "identyfikator śledzący fb_pixel:111222333444555",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "fb_pixel",
+         "value": "111222333444555",
+         "text": "piksel Facebooka 111222333444555",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 2,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "ten sam piksel lub konto reklamowe (identyfikator śledzący fb_pixel:111222333444555 i 1 inna wartość)"
+      },
+      {
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS",
+       "describe": "Ten sam zestaw klas CSS (ważony rzadkością).",
+       "tier": "tooling",
+       "role": "corroborating",
+       "contribution": 0.8,
+       "strength": 1.0,
+       "text": "ten sam słownik klas CSS: klasa CSS lead-form (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "css_class",
+         "value": "lead-form",
+         "text": "klasa CSS lead-form",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 1,
+       "ignored_common": [
+        {
+         "type": "css_class",
+         "value": "article",
+         "text": "klasa CSS article",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "copy",
+         "text": "klasa CSS copy",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "headline",
+         "text": "klasa CSS headline",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "main-nav",
+         "text": "klasa CSS main-nav",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "nav-link",
+         "text": "klasa CSS nav-link",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "site-footer",
+         "text": "klasa CSS site-footer",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "site-header",
+         "text": "klasa CSS site-header",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "lead",
+         "text": "klasa CSS lead",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        }
+       ],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "ten sam słownik klas CSS (klasa CSS lead-form)"
+      },
+      {
+       "family": "dom_skeleton",
+       "label": "podobna struktura DOM",
+       "describe": "Podobna sekwencja znaczników DOM; tylko potwierdza.",
+       "tier": "tooling",
+       "role": "corroborating",
+       "contribution": 0.5,
+       "strength": 1.0,
+       "text": "podobna struktura DOM: podobieństwo sekwencji znaczników 1",
+       "values": [],
+       "n_shared": 0,
+       "ignored_common": [],
+       "detail": "podobieństwo sekwencji znaczników 1",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "podobna struktura DOM (podobieństwo sekwencji znaczników 1)"
+      },
+      {
+       "family": "kit_template",
+       "label": "ten sam szablon lub formularz",
+       "describe": "Ten sam szablon landingu, układ formularza lub znaczniki trackera.",
+       "tier": "tooling",
+       "role": "corroborating",
+       "contribution": 0.4,
+       "strength": 0.5,
+       "text": "ten sam szablon lub formularz: 4 wspólnych wartości, np. adres wysyłki formularza /api/v1/lead (występuje w 2 z 5 materiałów); ukryte pole formularza api_key (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "form_action_path",
+         "value": "/api/v1/lead",
+         "text": "adres wysyłki formularza /api/v1/lead",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "hidden_field_name",
+         "value": "api_key",
+         "text": "ukryte pole formularza api_key",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "form_signature",
+         "value": "POST|None|lead-form|api_key,phone",
+         "text": "układ formularza POST|None|…",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "url_path_pattern",
+         "value": "/api/v1/lead",
+         "text": "wzorzec ścieżki /api/v1/lead",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 4,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "ten sam szablon lub formularz (adres wysyłki formularza /api/v1/lead i 3 inne wartości)"
+      },
+      {
+       "family": "narrative_entities",
+       "label": "te same osoby lub ceny",
+       "describe": "Te same nazwiska lub ceny w tekście; tylko potwierdza.",
+       "tier": "campaign",
+       "role": "corroborating",
+       "contribution": 0.3,
+       "strength": 1.0,
+       "text": "te same osoby lub ceny: 3 wspólnych wartości, np. cena „1000 PLN” (występuje w 2 z 5 materiałów); cena „4000 PLN” (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "price",
+         "value": "1000 PLN",
+         "text": "cena „1000 PLN”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "price",
+         "value": "4000 PLN",
+         "text": "cena „4000 PLN”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "person_name",
+         "value": "start platf",
+         "text": "osoba „start platf”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 3,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "te same osoby lub ceny (cena „1000 PLN” i 2 inne wartości)"
+      },
+      {
+       "family": "url_parameters",
+       "label": "te same nazwy parametrów URL",
+       "describe": "Te same nazwy parametrów w adresach; tylko potwierdza.",
+       "tier": "tooling",
+       "role": "corroborating",
+       "contribution": 0.1,
+       "strength": 1.0,
+       "text": "te same nazwy parametrów URL: 2 wspólnych wartości, np. parametr URL utm_source (występuje w 2 z 5 materiałów); zestaw parametrów URL utm_source (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "url_param_name",
+         "value": "utm_source",
+         "text": "parametr URL utm_source",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "url_param_schema",
+         "value": "utm_source",
+         "text": "zestaw parametrów URL utm_source",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 2,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "te same nazwy parametrów URL (parametr URL utm_source i 1 inna wartość)"
+      }
+     ],
+     "ignored_common": [
+      {
+       "type": "css_class",
+       "value": "headline",
+       "text": "klasa CSS headline",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "site-footer",
+       "text": "klasa CSS site-footer",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "copy",
+       "text": "klasa CSS copy",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "site-header",
+       "text": "klasa CSS site-header",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "article",
+       "text": "klasa CSS article",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "nav-link",
+       "text": "klasa CSS nav-link",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "main-nav",
+       "text": "klasa CSS main-nav",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "page_tld",
+       "value": "example",
+       "text": "domena najwyższego poziomu example",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów",
+       "common": true,
+       "background": false,
+       "family": "server_fingerprint",
+       "label": "ten sam nagłówek serwera lub TLD"
+      },
+      {
+       "type": "language",
+       "value": "pl",
+       "text": "język pl",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów",
+       "common": true,
+       "background": false,
+       "family": "traffic_setup",
+       "label": "to samo źródło ruchu"
+      },
+      {
+       "type": "dom_skeleton_hash",
+       "value": "7c21510bed7841fa064a",
+       "text": "szkielet DOM 7c21510bed7841fa064a",
+       "items": 4,
+       "of": 5,
+       "rarity": "występuje w 4 z 5 materiałów",
+       "common": true,
+       "background": false,
+       "family": "same_layout",
+       "label": "ten sam układ strony"
+      },
+      {
+       "type": "domain_shape",
+       "value": "words-medium-hyphen-.example",
+       "text": "kształt nazwy domeny words-medi…",
+       "items": 4,
+       "of": 5,
+       "rarity": "występuje w 4 z 5 materiałów",
+       "common": true,
+       "background": false,
+       "family": "domain_shape",
+       "label": "ten sam kształt nazwy domeny"
+      },
+      {
+       "type": "css_class",
+       "value": "lead",
+       "text": "klasa CSS lead",
+       "items": 2,
+       "of": 5,
+       "rarity": "występuje w 2 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      }
+     ],
+     "against": [],
+     "waterfall": [
+      {
+       "kind": "primary",
+       "family": "near_identical_text",
+       "label": "prawie identyczny tekst",
+       "delta": 0.8
+      },
+      {
+       "kind": "primary",
+       "family": "same_copy",
+       "label": "ten sam tytuł lub nagłówek",
+       "delta": 0.7
+      },
+      {
+       "kind": "primary",
+       "family": "similar_html",
+       "label": "prawie identyczny HTML",
+       "delta": 0.257
+      },
+      {
+       "kind": "corroboration",
+       "family": "ad_account",
+       "label": "ten sam piksel lub konto reklamowe",
+       "delta": 1.0
+      },
+      {
+       "kind": "corroboration",
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS",
+       "delta": 0.8
+      },
+      {
+       "kind": "corroboration",
+       "family": "dom_skeleton",
+       "label": "podobna struktura DOM",
+       "delta": 0.5
+      },
+      {
+       "kind": "corroboration",
+       "family": "kit_template",
+       "label": "ten sam szablon lub formularz",
+       "delta": 0.4
+      },
+      {
+       "kind": "corroboration",
+       "family": "narrative_entities",
+       "label": "te same osoby lub ceny",
+       "delta": 0.3
+      },
+      {
+       "kind": "corroboration",
+       "family": "url_parameters",
+       "label": "te same nazwy parametrów URL",
+       "delta": 0.1
+      },
+      {
+       "kind": "cap",
+       "family": null,
+       "label": "limit dowodów potwierdzających",
+       "delta": -2.661
+      },
+      {
+       "kind": "bonus",
+       "family": null,
+       "label": "premia za różnorodność rodzin",
+       "delta": 0.3
+      }
+     ],
+     "reason": "",
+     "missing": "",
+     "other_levels": {
+      "page": 2.496,
+      "campaign": 2.496,
+      "operator": 3.896,
+      "tooling": 5.307
+     }
+    }
+   ],
+   "nearest": []
+  },
+  "operator": {
+   "id": "campaign_a_v1",
+   "level": "operator",
+   "group": "O-001",
+   "size": 2,
+   "sentence": "campaign_a_v1 należy do grupy O-001 (2 materiały). Najsilniej łączy go z campaign_a_v2: łącznie ten sam piksel lub konto reklamowe, prawie identyczny tekst, ten sam tytuł lub nagłówek, prawie identyczny HTML, ten sam słownik klas CSS, podobna struktura DOM, ten sam szablon lub formularz, te same osoby lub ceny i te same nazwy parametrów URL (waga 3,9). W grupie trzyma go tylko to jedno połączenie.",
+   "links": [
+    {
+     "a": "campaign_a_v1",
+     "b": "campaign_a_v2",
+     "level": "operator",
+     "status": "linked",
+     "linked": true,
+     "strength": "pewne",
+     "weight": 3.896,
+     "raw_weight": 3.896,
+     "threshold": 0.8,
+     "sentence": "campaign_a_v1 i campaign_a_v2: połączenie pewne na poziomie „operator” (waga 3,9, próg 0,8). Łączą je przede wszystkim: ten sam piksel lub konto reklamowe (identyfikator śledzący fb_pixel:111222333444555 i 1 inna wartość); prawie identyczny tekst (widoczny tekst zgodny w 100%); ten sam tytuł lub nagłówek (nagłówek „Platforma X: zysk bez ryzyka — Wiadomości” i 1 inna wartość) (oraz 1 inna rodzina dowodów). Żaden dowód nie jest konieczny: 2 z nich wystarczyłyby osobno. Potwierdzają: ten sam słownik klas CSS, podobna struktura DOM i ten sam szablon lub formularz (i 2 innych). Pominięto 12 wspólnych wartości jako zbyt powszechne.",
+     "decisive": [],
+     "supporting": [
+      {
+       "family": "ad_account",
+       "label": "ten sam piksel lub konto reklamowe",
+       "describe": "Ten sam piksel reklamowy, konto reklamowe, klient push lub launcher.",
+       "tier": "operator",
+       "role": "supporting",
+       "contribution": 1.0,
+       "strength": 1.0,
+       "text": "ten sam piksel lub konto reklamowe: identyfikator śledzący fb_pixel:111222333444555 (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "tracking_id",
+         "value": "fb_pixel:111222333444555",
+         "text": "identyfikator śledzący fb_pixel:111222333444555",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "fb_pixel",
+         "value": "111222333444555",
+         "text": "piksel Facebooka 111222333444555",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 2,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": true,
+       "brief": "ten sam piksel lub konto reklamowe (identyfikator śledzący fb_pixel:111222333444555 i 1 inna wartość)"
+      },
+      {
+       "family": "near_identical_text",
+       "label": "prawie identyczny tekst",
+       "describe": "Widoczny tekst strony prawie identyczny.",
+       "tier": "page",
+       "role": "supporting",
+       "contribution": 0.8,
+       "strength": 1.0,
+       "text": "prawie identyczny tekst: widoczny tekst zgodny w 100%",
+       "values": [],
+       "n_shared": 0,
+       "ignored_common": [],
+       "detail": "widoczny tekst zgodny w 100%",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": true,
+       "brief": "prawie identyczny tekst (widoczny tekst zgodny w 100%)"
+      },
+      {
+       "family": "same_copy",
+       "label": "ten sam tytuł lub nagłówek",
+       "describe": "Identyczny tytuł strony, nagłówek lub opis meta.",
+       "tier": "page",
+       "role": "supporting",
+       "contribution": 0.7,
+       "strength": 1.0,
+       "text": "ten sam tytuł lub nagłówek: nagłówek „Platforma X: zysk bez ryzyka — Wiadomości” (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "headline",
+         "value": "Platforma X: zysk bez ryzyka — Wiadomości",
+         "text": "nagłówek „Platforma X: zysk bez ryzyka — Wiadomości”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "title",
+         "value": "Platforma X: zysk bez ryzyka — Wiadomości",
+         "text": "tytuł strony „Platforma X: zysk bez ryzyka — Wiadomości”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 2,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "ten sam tytuł lub nagłówek (nagłówek „Platforma X: zysk bez ryzyka — Wiadomości” i 1 inna wartość)"
+      },
+      {
+       "family": "similar_html",
+       "label": "prawie identyczny HTML",
+       "describe": "Znormalizowany HTML niemal identyczny (TLSH).",
+       "tier": "page",
+       "role": "supporting",
+       "contribution": 0.257,
+       "strength": 0.367,
+       "text": "prawie identyczny HTML: podobieństwo HTML (TLSH) 0,87",
+       "values": [],
+       "n_shared": 0,
+       "ignored_common": [],
+       "detail": "podobieństwo HTML (TLSH) 0,87",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "prawie identyczny HTML (podobieństwo HTML (TLSH) 0,87)"
+      },
+      {
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS",
+       "describe": "Ten sam zestaw klas CSS (ważony rzadkością).",
+       "tier": "tooling",
+       "role": "corroborating",
+       "contribution": 0.8,
+       "strength": 1.0,
+       "text": "ten sam słownik klas CSS: klasa CSS lead-form (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "css_class",
+         "value": "lead-form",
+         "text": "klasa CSS lead-form",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 1,
+       "ignored_common": [
+        {
+         "type": "css_class",
+         "value": "article",
+         "text": "klasa CSS article",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "copy",
+         "text": "klasa CSS copy",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "headline",
+         "text": "klasa CSS headline",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "main-nav",
+         "text": "klasa CSS main-nav",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "nav-link",
+         "text": "klasa CSS nav-link",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "site-footer",
+         "text": "klasa CSS site-footer",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "site-header",
+         "text": "klasa CSS site-header",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "lead",
+         "text": "klasa CSS lead",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        }
+       ],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "ten sam słownik klas CSS (klasa CSS lead-form)"
+      },
+      {
+       "family": "dom_skeleton",
+       "label": "podobna struktura DOM",
+       "describe": "Podobna sekwencja znaczników DOM; tylko potwierdza.",
+       "tier": "tooling",
+       "role": "corroborating",
+       "contribution": 0.5,
+       "strength": 1.0,
+       "text": "podobna struktura DOM: podobieństwo sekwencji znaczników 1",
+       "values": [],
+       "n_shared": 0,
+       "ignored_common": [],
+       "detail": "podobieństwo sekwencji znaczników 1",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "podobna struktura DOM (podobieństwo sekwencji znaczników 1)"
+      },
+      {
+       "family": "kit_template",
+       "label": "ten sam szablon lub formularz",
+       "describe": "Ten sam szablon landingu, układ formularza lub znaczniki trackera.",
+       "tier": "tooling",
+       "role": "corroborating",
+       "contribution": 0.4,
+       "strength": 0.5,
+       "text": "ten sam szablon lub formularz: 4 wspólnych wartości, np. adres wysyłki formularza /api/v1/lead (występuje w 2 z 5 materiałów); ukryte pole formularza api_key (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "form_action_path",
+         "value": "/api/v1/lead",
+         "text": "adres wysyłki formularza /api/v1/lead",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "hidden_field_name",
+         "value": "api_key",
+         "text": "ukryte pole formularza api_key",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "form_signature",
+         "value": "POST|None|lead-form|api_key,phone",
+         "text": "układ formularza POST|None|…",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "url_path_pattern",
+         "value": "/api/v1/lead",
+         "text": "wzorzec ścieżki /api/v1/lead",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 4,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "ten sam szablon lub formularz (adres wysyłki formularza /api/v1/lead i 3 inne wartości)"
+      },
+      {
+       "family": "narrative_entities",
+       "label": "te same osoby lub ceny",
+       "describe": "Te same nazwiska lub ceny w tekście; tylko potwierdza.",
+       "tier": "campaign",
+       "role": "corroborating",
+       "contribution": 0.3,
+       "strength": 1.0,
+       "text": "te same osoby lub ceny: 3 wspólnych wartości, np. cena „1000 PLN” (występuje w 2 z 5 materiałów); cena „4000 PLN” (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "price",
+         "value": "1000 PLN",
+         "text": "cena „1000 PLN”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "price",
+         "value": "4000 PLN",
+         "text": "cena „4000 PLN”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "person_name",
+         "value": "start platf",
+         "text": "osoba „start platf”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 3,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "te same osoby lub ceny (cena „1000 PLN” i 2 inne wartości)"
+      },
+      {
+       "family": "url_parameters",
+       "label": "te same nazwy parametrów URL",
+       "describe": "Te same nazwy parametrów w adresach; tylko potwierdza.",
+       "tier": "tooling",
+       "role": "corroborating",
+       "contribution": 0.1,
+       "strength": 1.0,
+       "text": "te same nazwy parametrów URL: 2 wspólnych wartości, np. parametr URL utm_source (występuje w 2 z 5 materiałów); zestaw parametrów URL utm_source (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "url_param_name",
+         "value": "utm_source",
+         "text": "parametr URL utm_source",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "url_param_schema",
+         "value": "utm_source",
+         "text": "zestaw parametrów URL utm_source",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 2,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "te same nazwy parametrów URL (parametr URL utm_source i 1 inna wartość)"
+      }
+     ],
+     "ignored_common": [
+      {
+       "type": "css_class",
+       "value": "headline",
+       "text": "klasa CSS headline",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "site-footer",
+       "text": "klasa CSS site-footer",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "copy",
+       "text": "klasa CSS copy",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "site-header",
+       "text": "klasa CSS site-header",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "article",
+       "text": "klasa CSS article",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "nav-link",
+       "text": "klasa CSS nav-link",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "main-nav",
+       "text": "klasa CSS main-nav",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "page_tld",
+       "value": "example",
+       "text": "domena najwyższego poziomu example",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów",
+       "common": true,
+       "background": false,
+       "family": "server_fingerprint",
+       "label": "ten sam nagłówek serwera lub TLD"
+      },
+      {
+       "type": "language",
+       "value": "pl",
+       "text": "język pl",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów",
+       "common": true,
+       "background": false,
+       "family": "traffic_setup",
+       "label": "to samo źródło ruchu"
+      },
+      {
+       "type": "dom_skeleton_hash",
+       "value": "7c21510bed7841fa064a",
+       "text": "szkielet DOM 7c21510bed7841fa064a",
+       "items": 4,
+       "of": 5,
+       "rarity": "występuje w 4 z 5 materiałów",
+       "common": true,
+       "background": false,
+       "family": "same_layout",
+       "label": "ten sam układ strony"
+      },
+      {
+       "type": "domain_shape",
+       "value": "words-medium-hyphen-.example",
+       "text": "kształt nazwy domeny words-medi…",
+       "items": 4,
+       "of": 5,
+       "rarity": "występuje w 4 z 5 materiałów",
+       "common": true,
+       "background": false,
+       "family": "domain_shape",
+       "label": "ten sam kształt nazwy domeny"
+      },
+      {
+       "type": "css_class",
+       "value": "lead",
+       "text": "klasa CSS lead",
+       "items": 2,
+       "of": 5,
+       "rarity": "występuje w 2 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      }
+     ],
+     "against": [],
+     "waterfall": [
+      {
+       "kind": "primary",
+       "family": "ad_account",
+       "label": "ten sam piksel lub konto reklamowe",
+       "delta": 1.0
+      },
+      {
+       "kind": "primary",
+       "family": "near_identical_text",
+       "label": "prawie identyczny tekst",
+       "delta": 0.8
+      },
+      {
+       "kind": "primary",
+       "family": "same_copy",
+       "label": "ten sam tytuł lub nagłówek",
+       "delta": 0.7
+      },
+      {
+       "kind": "primary",
+       "family": "similar_html",
+       "label": "prawie identyczny HTML",
+       "delta": 0.257
+      },
+      {
+       "kind": "corroboration",
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS",
+       "delta": 0.8
+      },
+      {
+       "kind": "corroboration",
+       "family": "dom_skeleton",
+       "label": "podobna struktura DOM",
+       "delta": 0.5
+      },
+      {
+       "kind": "corroboration",
+       "family": "kit_template",
+       "label": "ten sam szablon lub formularz",
+       "delta": 0.4
+      },
+      {
+       "kind": "corroboration",
+       "family": "narrative_entities",
+       "label": "te same osoby lub ceny",
+       "delta": 0.3
+      },
+      {
+       "kind": "corroboration",
+       "family": "url_parameters",
+       "label": "te same nazwy parametrów URL",
+       "delta": 0.1
+      },
+      {
+       "kind": "cap",
+       "family": null,
+       "label": "limit dowodów potwierdzających",
+       "delta": -1.411
+      },
+      {
+       "kind": "bonus",
+       "family": null,
+       "label": "premia za różnorodność rodzin",
+       "delta": 0.45
+      }
+     ],
+     "reason": "",
+     "missing": "",
+     "other_levels": {
+      "page": 2.496,
+      "campaign": 2.496,
+      "operator": 3.896,
+      "tooling": 5.307
+     }
+    }
+   ],
+   "nearest": []
+  },
+  "tooling": {
+   "id": "campaign_a_v1",
+   "level": "tooling",
+   "group": "T-001",
+   "size": 2,
+   "sentence": "campaign_a_v1 należy do grupy T-001 (2 materiały). Najsilniej łączy go z campaign_a_v2: łącznie ten sam piksel lub konto reklamowe, prawie identyczny tekst, ten sam słownik klas CSS, ten sam tytuł lub nagłówek, ten sam szablon lub formularz, prawie identyczny HTML, podobna struktura DOM, te same osoby lub ceny i te same nazwy parametrów URL (waga 5,31). W grupie trzyma go tylko to jedno połączenie.",
+   "links": [
+    {
+     "a": "campaign_a_v1",
+     "b": "campaign_a_v2",
+     "level": "tooling",
+     "status": "linked",
+     "linked": true,
+     "strength": "pewne",
+     "weight": 5.307,
+     "raw_weight": 5.307,
+     "threshold": 0.8,
+     "sentence": "campaign_a_v1 i campaign_a_v2: połączenie pewne na poziomie „narzędzie” (waga 5,31, próg 0,8). Łączą je przede wszystkim: ten sam piksel lub konto reklamowe (identyfikator śledzący fb_pixel:111222333444555 i 1 inna wartość); prawie identyczny tekst (widoczny tekst zgodny w 100%); ten sam słownik klas CSS (klasa CSS lead-form) (oraz 3 inne rodziny dowodów). Żaden dowód nie jest konieczny: 3 z nich wystarczyłyby osobno. Potwierdzają: podobna struktura DOM, te same osoby lub ceny i te same nazwy parametrów URL. Pominięto 12 wspólnych wartości jako zbyt powszechne.",
+     "decisive": [],
+     "supporting": [
+      {
+       "family": "ad_account",
+       "label": "ten sam piksel lub konto reklamowe",
+       "describe": "Ten sam piksel reklamowy, konto reklamowe, klient push lub launcher.",
+       "tier": "operator",
+       "role": "supporting",
+       "contribution": 1.0,
+       "strength": 1.0,
+       "text": "ten sam piksel lub konto reklamowe: identyfikator śledzący fb_pixel:111222333444555 (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "tracking_id",
+         "value": "fb_pixel:111222333444555",
+         "text": "identyfikator śledzący fb_pixel:111222333444555",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "fb_pixel",
+         "value": "111222333444555",
+         "text": "piksel Facebooka 111222333444555",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 2,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": true,
+       "brief": "ten sam piksel lub konto reklamowe (identyfikator śledzący fb_pixel:111222333444555 i 1 inna wartość)"
+      },
+      {
+       "family": "near_identical_text",
+       "label": "prawie identyczny tekst",
+       "describe": "Widoczny tekst strony prawie identyczny.",
+       "tier": "page",
+       "role": "supporting",
+       "contribution": 0.8,
+       "strength": 1.0,
+       "text": "prawie identyczny tekst: widoczny tekst zgodny w 100%",
+       "values": [],
+       "n_shared": 0,
+       "ignored_common": [],
+       "detail": "widoczny tekst zgodny w 100%",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": true,
+       "brief": "prawie identyczny tekst (widoczny tekst zgodny w 100%)"
+      },
+      {
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS",
+       "describe": "Ten sam zestaw klas CSS (ważony rzadkością).",
+       "tier": "tooling",
+       "role": "supporting",
+       "contribution": 0.8,
+       "strength": 1.0,
+       "text": "ten sam słownik klas CSS: klasa CSS lead-form (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "css_class",
+         "value": "lead-form",
+         "text": "klasa CSS lead-form",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 1,
+       "ignored_common": [
+        {
+         "type": "css_class",
+         "value": "article",
+         "text": "klasa CSS article",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "copy",
+         "text": "klasa CSS copy",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "headline",
+         "text": "klasa CSS headline",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "main-nav",
+         "text": "klasa CSS main-nav",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "nav-link",
+         "text": "klasa CSS nav-link",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "site-footer",
+         "text": "klasa CSS site-footer",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "site-header",
+         "text": "klasa CSS site-header",
+         "items": 5,
+         "of": 5,
+         "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        },
+        {
+         "type": "css_class",
+         "value": "lead",
+         "text": "klasa CSS lead",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+         "common": true,
+         "background": true
+        }
+       ],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": true,
+       "brief": "ten sam słownik klas CSS (klasa CSS lead-form)"
+      },
+      {
+       "family": "same_copy",
+       "label": "ten sam tytuł lub nagłówek",
+       "describe": "Identyczny tytuł strony, nagłówek lub opis meta.",
+       "tier": "page",
+       "role": "supporting",
+       "contribution": 0.7,
+       "strength": 1.0,
+       "text": "ten sam tytuł lub nagłówek: nagłówek „Platforma X: zysk bez ryzyka — Wiadomości” (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "headline",
+         "value": "Platforma X: zysk bez ryzyka — Wiadomości",
+         "text": "nagłówek „Platforma X: zysk bez ryzyka — Wiadomości”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "title",
+         "value": "Platforma X: zysk bez ryzyka — Wiadomości",
+         "text": "tytuł strony „Platforma X: zysk bez ryzyka — Wiadomości”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 2,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "ten sam tytuł lub nagłówek (nagłówek „Platforma X: zysk bez ryzyka — Wiadomości” i 1 inna wartość)"
+      },
+      {
+       "family": "kit_template",
+       "label": "ten sam szablon lub formularz",
+       "describe": "Ten sam szablon landingu, układ formularza lub znaczniki trackera.",
+       "tier": "tooling",
+       "role": "supporting",
+       "contribution": 0.4,
+       "strength": 0.5,
+       "text": "ten sam szablon lub formularz: 4 wspólnych wartości, np. adres wysyłki formularza /api/v1/lead (występuje w 2 z 5 materiałów); ukryte pole formularza api_key (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "form_action_path",
+         "value": "/api/v1/lead",
+         "text": "adres wysyłki formularza /api/v1/lead",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "hidden_field_name",
+         "value": "api_key",
+         "text": "ukryte pole formularza api_key",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "form_signature",
+         "value": "POST|None|lead-form|api_key,phone",
+         "text": "układ formularza POST|None|…",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "url_path_pattern",
+         "value": "/api/v1/lead",
+         "text": "wzorzec ścieżki /api/v1/lead",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 4,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "ten sam szablon lub formularz (adres wysyłki formularza /api/v1/lead i 3 inne wartości)"
+      },
+      {
+       "family": "similar_html",
+       "label": "prawie identyczny HTML",
+       "describe": "Znormalizowany HTML niemal identyczny (TLSH).",
+       "tier": "page",
+       "role": "supporting",
+       "contribution": 0.257,
+       "strength": 0.367,
+       "text": "prawie identyczny HTML: podobieństwo HTML (TLSH) 0,87",
+       "values": [],
+       "n_shared": 0,
+       "ignored_common": [],
+       "detail": "podobieństwo HTML (TLSH) 0,87",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "prawie identyczny HTML (podobieństwo HTML (TLSH) 0,87)"
+      },
+      {
+       "family": "dom_skeleton",
+       "label": "podobna struktura DOM",
+       "describe": "Podobna sekwencja znaczników DOM; tylko potwierdza.",
+       "tier": "tooling",
+       "role": "corroborating",
+       "contribution": 0.5,
+       "strength": 1.0,
+       "text": "podobna struktura DOM: podobieństwo sekwencji znaczników 1",
+       "values": [],
+       "n_shared": 0,
+       "ignored_common": [],
+       "detail": "podobieństwo sekwencji znaczników 1",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "podobna struktura DOM (podobieństwo sekwencji znaczników 1)"
+      },
+      {
+       "family": "narrative_entities",
+       "label": "te same osoby lub ceny",
+       "describe": "Te same nazwiska lub ceny w tekście; tylko potwierdza.",
+       "tier": "campaign",
+       "role": "corroborating",
+       "contribution": 0.3,
+       "strength": 1.0,
+       "text": "te same osoby lub ceny: 3 wspólnych wartości, np. cena „1000 PLN” (występuje w 2 z 5 materiałów); cena „4000 PLN” (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "price",
+         "value": "1000 PLN",
+         "text": "cena „1000 PLN”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "price",
+         "value": "4000 PLN",
+         "text": "cena „4000 PLN”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "person_name",
+         "value": "start platf",
+         "text": "osoba „start platf”",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 3,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "te same osoby lub ceny (cena „1000 PLN” i 2 inne wartości)"
+      },
+      {
+       "family": "url_parameters",
+       "label": "te same nazwy parametrów URL",
+       "describe": "Te same nazwy parametrów w adresach; tylko potwierdza.",
+       "tier": "tooling",
+       "role": "corroborating",
+       "contribution": 0.1,
+       "strength": 1.0,
+       "text": "te same nazwy parametrów URL: 2 wspólnych wartości, np. parametr URL utm_source (występuje w 2 z 5 materiałów); zestaw parametrów URL utm_source (występuje w 2 z 5 materiałów)",
+       "values": [
+        {
+         "type": "url_param_name",
+         "value": "utm_source",
+         "text": "parametr URL utm_source",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        },
+        {
+         "type": "url_param_schema",
+         "value": "utm_source",
+         "text": "zestaw parametrów URL utm_source",
+         "items": 2,
+         "of": 5,
+         "rarity": "występuje w 2 z 5 materiałów",
+         "common": false,
+         "background": false
+        }
+       ],
+       "n_shared": 2,
+       "ignored_common": [],
+       "detail": "",
+       "conflict": 0.0,
+       "veto": false,
+       "sufficient_alone": false,
+       "brief": "te same nazwy parametrów URL (parametr URL utm_source i 1 inna wartość)"
+      }
+     ],
+     "ignored_common": [
+      {
+       "type": "css_class",
+       "value": "headline",
+       "text": "klasa CSS headline",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "site-footer",
+       "text": "klasa CSS site-footer",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "copy",
+       "text": "klasa CSS copy",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "site-header",
+       "text": "klasa CSS site-header",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "article",
+       "text": "klasa CSS article",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "nav-link",
+       "text": "klasa CSS nav-link",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "css_class",
+       "value": "main-nav",
+       "text": "klasa CSS main-nav",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      },
+      {
+       "type": "page_tld",
+       "value": "example",
+       "text": "domena najwyższego poziomu example",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów",
+       "common": true,
+       "background": false,
+       "family": "server_fingerprint",
+       "label": "ten sam nagłówek serwera lub TLD"
+      },
+      {
+       "type": "language",
+       "value": "pl",
+       "text": "język pl",
+       "items": 5,
+       "of": 5,
+       "rarity": "występuje w 5 z 5 materiałów",
+       "common": true,
+       "background": false,
+       "family": "traffic_setup",
+       "label": "to samo źródło ruchu"
+      },
+      {
+       "type": "dom_skeleton_hash",
+       "value": "7c21510bed7841fa064a",
+       "text": "szkielet DOM 7c21510bed7841fa064a",
+       "items": 4,
+       "of": 5,
+       "rarity": "występuje w 4 z 5 materiałów",
+       "common": true,
+       "background": false,
+       "family": "same_layout",
+       "label": "ten sam układ strony"
+      },
+      {
+       "type": "domain_shape",
+       "value": "words-medium-hyphen-.example",
+       "text": "kształt nazwy domeny words-medi…",
+       "items": 4,
+       "of": 5,
+       "rarity": "występuje w 4 z 5 materiałów",
+       "common": true,
+       "background": false,
+       "family": "domain_shape",
+       "label": "ten sam kształt nazwy domeny"
+      },
+      {
+       "type": "css_class",
+       "value": "lead",
+       "text": "klasa CSS lead",
+       "items": 2,
+       "of": 5,
+       "rarity": "występuje w 2 z 5 materiałów i na liście wartości typowych dla zwykłych stron",
+       "common": true,
+       "background": true,
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS"
+      }
+     ],
+     "against": [],
+     "waterfall": [
+      {
+       "kind": "primary",
+       "family": "ad_account",
+       "label": "ten sam piksel lub konto reklamowe",
+       "delta": 1.0
+      },
+      {
+       "kind": "primary",
+       "family": "near_identical_text",
+       "label": "prawie identyczny tekst",
+       "delta": 0.8
+      },
+      {
+       "kind": "primary",
+       "family": "page_structure",
+       "label": "ten sam słownik klas CSS",
+       "delta": 0.8
+      },
+      {
+       "kind": "primary",
+       "family": "same_copy",
+       "label": "ten sam tytuł lub nagłówek",
+       "delta": 0.7
+      },
+      {
+       "kind": "primary",
+       "family": "kit_template",
+       "label": "ten sam szablon lub formularz",
+       "delta": 0.4
+      },
+      {
+       "kind": "primary",
+       "family": "similar_html",
+       "label": "prawie identyczny HTML",
+       "delta": 0.257
+      },
+      {
+       "kind": "corroboration",
+       "family": "dom_skeleton",
+       "label": "podobna struktura DOM",
+       "delta": 0.5
+      },
+      {
+       "kind": "corroboration",
+       "family": "narrative_entities",
+       "label": "te same osoby lub ceny",
+       "delta": 0.3
+      },
+      {
+       "kind": "corroboration",
+       "family": "url_parameters",
+       "label": "te same nazwy parametrów URL",
+       "delta": 0.1
+      },
+      {
+       "kind": "bonus",
+       "family": null,
+       "label": "premia za różnorodność rodzin",
+       "delta": 0.45
+      }
+     ],
+     "reason": "",
+     "missing": "",
+     "other_levels": {
+      "page": 2.496,
+      "campaign": 2.496,
+      "operator": 3.896,
+      "tooling": 5.307
+     }
+    }
+   ],
+   "nearest": []
+  }
+ }
+}

@@ -1,0 +1,261 @@
+{
+ "id": "campaign_a_v1",
+ "1_input": {
+  "id": "campaign_a_v1",
+  "parent": "campaign_a_v1",
+  "html": 1,
+  "mhtml": 0,
+  "har": 0,
+  "media": 0,
+  "info": 0,
+  "manifest": false,
+  "notes": []
+ },
+ "2_features": {
+  "title": "Platforma X: zysk bez ryzyka — Wiadomości",
+  "errors": [],
+  "features": {
+   "css_class": [
+    "article",
+    "copy",
+    "headline",
+    "lead",
+    "lead-form",
+    "main-nav",
+    "nav-link",
+    "site-footer",
+    "site-header"
+   ],
+   "fb_pixel": [
+    "111222333444555"
+   ],
+   "form_action_path": [
+    "/api/v1/lead"
+   ],
+   "form_signature": [
+    "POST|None|lead-form|api_key,phone"
+   ],
+   "headline": [
+    "Platforma X: zysk bez ryzyka — Wiadomości"
+   ],
+   "hidden_field_name": [
+    "api_key"
+   ],
+   "language": [
+    "pl"
+   ],
+   "page_domain": [
+    "zysk-alpha.example"
+   ],
+   "page_reg_domain": [
+    "zysk-alpha.example"
+   ],
+   "page_tld": [
+    "example"
+   ],
+   "person_name": [
+    "start platf"
+   ],
+   "price": [
+    "1000 PLN",
+    "4000 PLN"
+   ],
+   "referenced_host": [
+    "zysk-alpha.example"
+   ],
+   "title": [
+    "Platforma X: zysk bez ryzyka — Wiadomości"
+   ],
+   "url_param_name": [
+    "utm_source"
+   ],
+   "url_param_schema": [
+    "utm_source"
+   ],
+   "url_path_pattern": [
+    "/api/v1/lead"
+   ]
+  }
+ },
+ "3_enrichment": {
+  "domain": "zysk-alpha.example",
+  "observed": null,
+  "registered": null,
+  "values_by_family": {
+   "page_structure": 9,
+   "kit_template": 4,
+   "narrative_entities": 3,
+   "ad_account": 2,
+   "same_copy": 2,
+   "shared_domain": 2,
+   "url_parameters": 2,
+   "traffic_setup": 1,
+   "server_fingerprint": 1,
+   "referenced_hosts": 1,
+   "domain_shape": 1,
+   "same_layout": 1
+  }
+ },
+ "4_5_links_and_groups": {
+  "page": {
+   "group": {
+    "id": "P-001",
+    "size": 2
+   },
+   "links": [
+    {
+     "other": "campaign_a_v2",
+     "weight": 2.496,
+     "linked": true,
+     "conflict": 0,
+     "families": [
+      "ad_account",
+      "near_identical_text",
+      "page_structure"
+     ]
+    },
+    {
+     "other": "campaign_b_v1",
+     "weight": 0.0,
+     "linked": false,
+     "conflict": 0,
+     "families": []
+    },
+    {
+     "other": "campaign_b_v2",
+     "weight": 0.0,
+     "linked": false,
+     "conflict": 0,
+     "families": []
+    },
+    {
+     "other": "unrelated_page",
+     "weight": 0.0,
+     "linked": false,
+     "conflict": 0,
+     "families": []
+    }
+   ]
+  },
+  "campaign": {
+   "group": {
+    "id": "C-001",
+    "size": 2
+   },
+   "links": [
+    {
+     "other": "campaign_a_v2",
+     "weight": 2.496,
+     "linked": true,
+     "conflict": 0,
+     "families": [
+      "ad_account",
+      "near_identical_text",
+      "page_structure"
+     ]
+    },
+    {
+     "other": "campaign_b_v1",
+     "weight": 0.0,
+     "linked": false,
+     "conflict": 0,
+     "families": []
+    },
+    {
+     "other": "campaign_b_v2",
+     "weight": 0.0,
+     "linked": false,
+     "conflict": 0,
+     "families": []
+    },
+    {
+     "other": "unrelated_page",
+     "weight": 0.0,
+     "linked": false,
+     "conflict": 0,
+     "families": []
+    }
+   ]
+  },
+  "operator": {
+   "group": {
+    "id": "O-001",
+    "size": 2
+   },
+   "links": [
+    {
+     "other": "campaign_a_v2",
+     "weight": 3.896,
+     "linked": true,
+     "conflict": 0,
+     "families": [
+      "ad_account",
+      "near_identical_text",
+      "page_structure"
+     ]
+    },
+    {
+     "other": "campaign_b_v1",
+     "weight": 0.0,
+     "linked": false,
+     "conflict": 0,
+     "families": []
+    },
+    {
+     "other": "campaign_b_v2",
+     "weight": 0.0,
+     "linked": false,
+     "conflict": 0,
+     "families": []
+    },
+    {
+     "other": "unrelated_page",
+     "weight": 0.0,
+     "linked": false,
+     "conflict": 0,
+     "families": []
+    }
+   ]
+  },
+  "tooling": {
+   "group": {
+    "id": "T-001",
+    "size": 2
+   },
+   "links": [
+    {
+     "other": "campaign_a_v2",
+     "weight": 5.307,
+     "linked": true,
+     "conflict": 0,
+     "families": [
+      "ad_account",
+      "near_identical_text",
+      "page_structure"
+     ]
+    },
+    {
+     "other": "campaign_b_v1",
+     "weight": 0.0,
+     "linked": false,
+     "conflict": 0,
+     "families": []
+    },
+    {
+     "other": "campaign_b_v2",
+     "weight": 0.0,
+     "linked": false,
+     "conflict": 0,
+     "families": []
+    },
+    {
+     "other": "unrelated_page",
+     "weight": 0.0,
+     "linked": false,
+     "conflict": 0,
+     "families": []
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,99 @@
+# Follow the Fake
+
+Narzędzie łączy pojedyncze podejrzane reklamy i strony docelowe w kampanie oszustw na podstawie wspólnych śladów: treści, warstwy wizualnej, kodu strony i publicznych metadanych infrastruktury. Każde połączenie ma rozpisane przesłanki. Projekt powstał na HackNation 2026, zadanie NASK „Kolekcjoner fejków”.
+
+- Metodyka, wyniki i rozpoznane wzorce kampanii (dla jury): [docs/METHODOLOGY.md](docs/METHODOLOGY.md)
+- Przepływ danych przez etapy: [docs/DATA_FLOW.md](docs/DATA_FLOW.md)
+- API dla interfejsu: [docs/API.md](docs/API.md), interaktywnie pod `/docs` po uruchomieniu
+- Miejsce na interfejs i przykładowe odpowiedzi API: [frontend/](frontend/)
+- Wagi i rodziny dowodów (jedno miejsce strojenia): [config/relations.toml](config/relations.toml)
+
+## Szybki start
+
+```bash
+uv venv .venv
+uv pip install --python .venv/bin/python -e ".[dev]"
+# OCR i wideo: brew install tesseract tesseract-lang ffmpeg   (Linux: tesseract-ocr tesseract-ocr-pol ffmpeg)
+
+# 1) cała analiza na materiałach (folder tylko do odczytu)
+.venv/bin/python -m ftf.pipeline --data /ścieżka/do/materiałów --no-video
+#    -> runs/<run_id>/01_ingest ... 06_report, run.json (przepływ danych)
+
+# 2) API dla frontu
+.venv/bin/uvicorn ftf.api:app --reload --port 8000
+
+# 3) testy na danych syntetycznych
+.venv/bin/python -m pytest
+```
+
+Docker: `MATERIALS=/ścieżka/do/materiałów docker compose up --build`. API wystawia się na porcie 8000, a materiały są montowane tylko do odczytu pod `/materials`.
+
+## Struktura
+
+```
+ftf/
+  pipeline.py      etapy analizy i zapis przepływu danych (run.json + artefakty)
+  api.py           FastAPI dla frontu
+  extract.py       materiały -> rekordy cech (ftf/extractor/: HTML, HAR, MHTML, obrazy, OCR, wideo)
+  generic.py       cechy niezależne od kitu: szkielet DOM, kształt żądań, TLSH, identyfikatory, parametry
+  graph.py         graf dowodów: rzadkość, rodziny relacji, konflikty, grupy, przypisanie nowego materiału
+  results.py       wspólny format wyników (graph.json, raport)
+  run.py           CLI: build / eval / assign
+  discover/        wyszukiwanie w bibliotece reklam Meta i cykliczne uruchamianie
+  adapters/        konwersja zbiorów publicznych do rekordów (testy na skali)
+config/
+  relations.toml   rodziny dowodów, wagi, progi
+  background/      wartości powszechne na zwykłych stronach (lista tła)
+eval/              oceny: prawda, testy zewnętrzne, test syntetycznych wariantów, zbiory publiczne
+tests/             testy end-to-end na syntetycznych materiałach
+frontend/          interfejs (do zbudowania) + fixtures odpowiedzi API
+```
+
+## Linia poleceń
+
+| Polecenie | Co robi |
+|---|---|
+| `python -m ftf.pipeline --data DIR [--rdap FILE]` | pełna analiza z zapisem etapów |
+| `python -m ftf.pipeline --features DIR` | analiza gotowych rekordów (np. z crawlera) |
+| `python -m ftf.extract --data DIR --out FEATURES` | tylko ekstrakcja cech |
+| `python -m ftf.run build --features FEATURES --out OUT` | tylko graf i grupy |
+| `python -m ftf.run eval --features FEATURES --truth eval/truth.json` | ocena: wyjmowanie po jednym materiale i po całej kampanii |
+| `python -m ftf.run assign --features FEATURES --item ID` | przypisanie jednego materiału względem reszty |
+| `python -m ftf.discover.run_once --keyword K --every 6h` | cykliczne wyszukiwanie w bibliotece reklam Meta (wymaga `.[discover]` i `playwright install chromium`) |
+
+## Dane i prywatność
+
+- Materiały organizatora, pobrane zbiory, wyniki crawlera i przebiegi trafiają do katalogów wykluczonych z repozytorium (`data/`, `runs/`, `out/`, `state/`). Regulamin zabrania rozpowszechniania materiałów, a zawierają one cudze tokeny dostępu i adresy IP odwiedzających.
+- Ekstraktor zapisuje tokeny, identyfikatory sesji i dane odwiedzającego wyłącznie jako hashe.
+- Folder materiałów jest tylko czytany. Nic z niego nie jest uruchamiane ani renderowane.
+- Crawler biblioteki Meta nie otwiera stron docelowych reklam. Zapisuje ich adresy jako dane.
+
+## Biblioteki, dane i źródła pomysłów
+
+Biblioteki (licencje):
+- beautifulsoup4 (MIT), lxml (BSD-3), py-tlsh (Apache-2.0), ppdeep (Apache-2.0);
+- Pillow (MIT-CMU), ImageHash (BSD-2), NumPy (BSD-3), SciPy (BSD-3), PyWavelets (MIT);
+- FastAPI (MIT), Uvicorn (BSD-3), python-multipart (Apache-2.0);
+- opcjonalnie: Playwright (Apache-2.0), pyarrow (Apache-2.0);
+- narzędzia systemowe: Tesseract (Apache-2.0), FFmpeg (LGPL/GPL, wywoływany jako osobny program).
+
+Zbiory użyte do testów, nie dołączone do repozytorium:
+- PhreshPhish (CC BY 4.0): z jego niezłośliwych stron powstała lista tła w `config/background/`;
+- Purino scam-ads-detection-dataset (MIT);
+- NetLab UFRJ, bazy oszukańczych reklam (do badań niekomercyjnych);
+- publiczne wyniki urlscan.io i rejestry RDAP.
+
+Pomysły zapożyczone bez kopiowania kodu, opisane w komentarzach `config/relations.toml`:
+- Splink (Fellegi-Sunter, wagi zależne od rzadkości);
+- Ledgerhound (relacje tylko potwierdzające, premia za różnorodność, stałe identyfikatory kampanii);
+- MISP (limit nadkorelacji);
+- Lookyloo / har2tree (identyfikatory z HAR);
+- Darla (szkielet DOM, kształt żądań);
+- dnstwist (normalizacja TLSH);
+- Bijmans i in., USENIX Security 2021 (ścieżki plików kitu);
+- Meta ThreatExchange PDQ (porównywanie obrazów);
+- Infoblox i Mozo (parametry śledzące i nazwy domen jako odcisk operatora).
+
+## Zewnętrzne usługi
+
+Bez kluczy działają: RDAP (rejestry domen), urlscan.io (wyszukiwanie publicznych skanów) i publiczny interfejs biblioteki reklam Meta. Oficjalne Meta Ad Library API wymaga tokenu z potwierdzoną tożsamością (`facebook.com/ads/library/api`). Ani tokenu, ani innych kluczy nie dołączamy do repozytorium.

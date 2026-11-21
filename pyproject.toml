@@ -1,0 +1,36 @@
+[project]
+name = "follow-the-fake"
+version = "0.1.0"
+description = "Linking scam ads and landing pages into campaigns with an explainable evidence graph (HackNation 2026, NASK challenge)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    # page and HAR parsing, kit-agnostic features
+    "beautifulsoup4>=4.12",
+    "lxml>=5",
+    "py-tlsh>=4.7",
+    "ppdeep>=20200505",
+    # images and media
+    "pillow>=10",
+    "imagehash>=4.3",
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "pywavelets>=1.5",
+    # API
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+# live search of the Meta Ad Library (headless Chromium): playwright install chromium
+discover = ["playwright>=1.44"]
+# adapters for public datasets (parquet files)
+datasets = ["pyarrow>=15"]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[tool.setuptools.packages.find]
+include = ["ftf*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

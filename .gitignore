@@ -1,0 +1,17 @@
+# Organizer materials, downloaded datasets, crawler output and run results
+# must never be committed (challenge rules forbid redistributing the materials,
+# and they contain third-party tokens and visitor IP addresses).
+data/
+runs/
+out/
+state/
+uploads/
+
+# local environment
+.venv/
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+*.egg-info/

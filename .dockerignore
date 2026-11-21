@@ -1,0 +1,11 @@
+.venv
+.env
+data
+runs
+out
+state
+uploads
+eval
+**/__pycache__
+.pytest_cache
+.git

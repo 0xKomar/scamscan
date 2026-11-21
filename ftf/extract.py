@@ -1,0 +1,276 @@
+"""Extract one feature record per item from a folder of scam-ad materials.
+
+  python -m ftf.extract --data ROOT --out FEATURES_DIR [--no-video] [--jobs N]
+
+Writes FEATURES_DIR/<item id with / as __>.json (the shape ftf.graph.load_items
+reads), FEATURES_DIR/coverage.md, and FEATURES_DIR/_run/har_routing.json. Media
+analyses are cached in FEATURES_DIR/_cache/. The data root is only read: nothing
+in it is executed, rendered or modified, and no network request is made. Visitor
+IPs, sessions and click tokens found in the data are stored only as hashes.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlparse
+
+from ftf.extractor import assets as assets_mod
+from ftf.extractor import coverage, media
+from ftf.extractor.common import Record
+from ftf.extractor.har import Har, har_features, main_document, parse_har
+from ftf.extractor.items import Item, discover, file_kind
+from ftf.extractor.page import page_features, parse_html
+from ftf.extractor.urls import url_features
+
+
+class Context:
+    def __init__(self, data: str, out: str, run_video: bool):
+        self.data, self.out, self.run_video = os.path.abspath(data), os.path.abspath(out), run_video
+        self.cache = os.path.join(self.out, "_cache")
+
+    def rel(self, path: str) -> str:
+        return os.path.relpath(path, self.data)
+
+
+# ---------------------------------------------------------------- HAR loading and routing
+
+def page_hosts(item: Item) -> set[str]:
+    """Hosts the item's own page files say they came from (save comment, capture manifest, MHTML header)."""
+    hosts = set()
+    for path in item.html + item.mhtml:
+        try:
+            with open(path, "rb") as fh:
+                head = fh.read(4000).decode("utf-8", "replace")
+        except OSError:
+            continue
+        m = re.search(r"<!-- saved from url=\(\d+\)(https?://\S+)|Snapshot-Content-Location:\s*(https?://\S+)", head)
+        if m:
+            hosts.add(urlparse(m.group(1) or m.group(2)).netloc.lower())
+    if item.manifest:
+        try:
+            with open(item.manifest, encoding="utf-8") as fh:
+                hosts.add(urlparse(json.load(fh).get("page_url") or "").netloc.lower())
+        except (OSError, ValueError):
+            pass
+    return hosts - {""}
+
+
+def load_hars(items: list[Item], ctx: Context) -> tuple[dict[str, list[Har]], dict[str, list[str]]]:
+    hars, errors = {it.id: [] for it in items}, {it.id: [] for it in items}
+    for it in items:
+        for path in it.har:
+            try:
+                hars[it.id].append(parse_har(path, ctx.rel(path), it.id))
+            except Exception as exc:
+                errors[it.id].append(f"har {ctx.rel(path)}: {type(exc).__name__}: {str(exc)[:160]}")
+    return hars, errors
+
+
+def route_hars(items: list[Item], hars: dict[str, list[Har]]) -> list[dict]:
+    """Move a HAR to another item when none of its documents is on the filed item's page host
+    and exactly one other item's page is on that host. Returns the routing log."""
+    known = {it.id: page_hosts(it) for it in items}
+    log = []
+    for src in list(hars):
+        for har in list(hars[src]):
+            target = src
+            if har.doc_hosts and not har.replay and known[src] and not (har.doc_hosts & known[src]):
+                cands = [i for i, hosts in known.items() if i != src and har.doc_hosts & hosts]
+                if len(cands) == 1:
+                    target = cands[0]
+            if target != src:
+                har.routed = True
+                hars[src].remove(har)
+                hars[target].append(har)
+            log.append(dict(har=har.rel, filed_under=src, page_host=urlparse(har.page_url or "").netloc,
+                            assigned_to=target))
+    return log
+
+
+# ---------------------------------------------------------------- one item
+
+def _read(path: str) -> bytes:
+    with open(path, "rb") as fh:
+        return fh.read()
+
+
+def load_pages(rec: Record, item: Item, hars: list[Har], ctx: Context, page_urls: list[str]):
+    """Parsed pages (saved HTML, capture dom.html, MHTML; else the HAR's main document) and MHTML parts.
+    Only real HTML files are listed under sources["html"] (graph.enrich_generic re-reads them)."""
+    pages, parts = [], []
+    for path in item.html:
+        try:
+            pages.append(parse_html(_read(path), ctx.rel(path)))
+            rec.source("html", ctx.rel(path))
+        except Exception as exc:
+            rec.error("html", ctx.rel(path), exc)
+    for path in item.mhtml:
+        try:
+            url, html, mparts = assets_mod.mhtml_parts(_read(path))
+            rec.source("mhtml", ctx.rel(path))
+            if url:
+                page_urls.append(url)
+            if html:
+                pages.append(parse_html(html, ctx.rel(path)))
+            parts += mparts
+        except Exception as exc:
+            rec.error("mhtml", ctx.rel(path), exc)
+    if not pages:
+        for har in hars:
+            doc = main_document(har)
+            if doc:
+                pages.append(parse_html(doc[1], har.rel + "#document"))
+                rec.info["notes"].append(f"page HTML taken from the main document in {har.rel}")
+                break
+    return pages, parts
+
+
+def manifest_features(rec: Record, item: Item, ctx: Context, page_urls: list[str]) -> None:
+    """page-capture manifest: page URL, capture time, capture tool and user agent."""
+    with open(item.manifest, encoding="utf-8") as fh:
+        man = json.load(fh)
+    rec.source("manifest", ctx.rel(item.manifest))
+    if man.get("page_url"):
+        page_urls.append(man["page_url"])
+    rec.timestamp("manifest.captured_at", man.get("captured_at"))
+    rec.info["collector"]["capture_user_agent"] = man.get("user_agent")
+    rec.info["collector"]["capture_tool"] = man.get("tool")
+
+
+def asset_videos(item: Item) -> list[str]:
+    out = []
+    for d in item.asset_dirs:
+        for dp, dn, fn in os.walk(d):
+            dn.sort()
+            out += [os.path.join(dp, f) for f in sorted(fn) if file_kind(f) == "video"]
+    return out
+
+
+def extract_item(item: Item, hars: list[Har], har_errors: list[str], ctx: Context) -> dict:
+    rec = Record(item.id, item.parent)
+    rec.info["notes"] += item.notes
+    rec.info["errors"] += har_errors
+    page_urls: list[str] = []
+    pages, mhtml_parts = load_pages(rec, item, hars, ctx, page_urls)
+    for p in pages:
+        page_features(rec, p, page_urls)
+    if item.manifest:
+        try:
+            manifest_features(rec, item, ctx, page_urls)
+        except Exception as exc:
+            rec.error("manifest", ctx.rel(item.manifest), exc)
+    for har in hars:
+        try:
+            har_features(rec, har, page_urls)
+        except Exception as exc:
+            rec.error("har features", har.rel, exc)
+    try:
+        files = [a for d in item.asset_dirs for a in assets_mod.files_in(d, "files")] + mhtml_parts
+        files += [assets_mod.Asset(urlparse(b["url"]).path.rsplit("/", 1)[-1] or "index", b["body"], b["host"], "har", None)
+                  for h in hars for b in h.bodies if b["rtype"] != "document"]
+        css, js = assets_mod.asset_features(rec, files, ctx.rel)
+        rec.info["fuzzy"] = assets_mod.fuzzy_hashes(pages[0].txt if pages else None, css, js)
+    except Exception as exc:
+        rec.error("assets", item.id, exc)
+    for path in item.media:
+        kind = file_kind(os.path.basename(path))
+        try:
+            if kind == "image":
+                media.screenshot_features(rec, path, ctx.rel(path), ctx.cache, page_urls)
+            else:
+                media.video_features(rec, path, ctx.rel(path), ctx.cache, page_urls, ctx.run_video)
+        except Exception as exc:
+            rec.error(kind or "media", ctx.rel(path), exc)
+    for path in asset_videos(item):
+        try:
+            media.video_features(rec, path, ctx.rel(path), ctx.cache, page_urls, ctx.run_video, kind="page_video")
+        except Exception as exc:
+            rec.error("page video", ctx.rel(path), exc)
+    for path in item.info:
+        try:
+            media.ytdlp_features(rec, path, ctx.rel(path))
+        except Exception as exc:
+            rec.error("info.json", ctx.rel(path), exc)
+    url_features(rec, page_urls)
+    return rec.to_json()
+
+
+# ---------------------------------------------------------------- output
+
+def record_filename(item_id: str) -> str:
+    return re.sub(r"[^\w.\-]", "_", item_id.replace("/", "__")) + ".json"
+
+
+def remove_stale_records(out: str) -> int:
+    """Delete earlier extractor records (top-level JSON with id + features) so removed items disappear."""
+    n = 0
+    for name in os.listdir(out):
+        path = os.path.join(out, name)
+        if not name.endswith(".json") or not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as fh:
+                rec = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if isinstance(rec, dict) and "id" in rec and "features" in rec:
+            os.remove(path)
+            n += 1
+    return n
+
+
+def write_json(path: str, obj) -> None:
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(obj, fh, ensure_ascii=False, indent=1, default=sorted)
+
+
+def run(ctx: Context, jobs: int) -> list[dict]:
+    os.makedirs(os.path.join(ctx.out, "_run"), exist_ok=True)
+    items = discover(ctx.data)
+    hars, har_errors = load_hars(items, ctx)
+    routing = route_hars(items, hars)
+    remove_stale_records(ctx.out)
+
+    def one(item: Item) -> dict:
+        t0 = time.time()
+        try:
+            rec = extract_item(item, hars[item.id], har_errors[item.id], ctx)
+        except Exception as exc:  # last resort: still write a record that says what failed
+            rec = Record(item.id, item.parent).to_json()
+            rec["errors"].append(f"item: {type(exc).__name__}: {str(exc)[:160]}")
+        write_json(os.path.join(ctx.out, record_filename(item.id)), rec)
+        print(f"{item.id}: {len(rec['features'])} feature types, {len(rec['errors'])} errors, "
+              f"{time.time() - t0:.1f}s", flush=True)
+        return rec
+
+    with ThreadPoolExecutor(max(1, jobs)) as pool:
+        records = list(pool.map(one, items))
+    write_json(os.path.join(ctx.out, "_run", "har_routing.json"), routing)
+    coverage.write(records, routing, ctx.out)
+    return records
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(prog="ftf.extract", description=__doc__.split("\n\n")[0])
+    p.add_argument("--data", required=True, help="root folder of the materials (read only)")
+    p.add_argument("--out", required=True, help="features directory to write")
+    p.add_argument("--no-video", action="store_true", help="skip video decoding (hash + file name only)")
+    p.add_argument("--jobs", type=int, default=4, help="items processed in parallel")
+    args = p.parse_args(argv)
+    if not os.path.isdir(args.data):
+        sys.exit(f"--data: not a directory: {args.data}")
+    data_abs, out_abs = os.path.realpath(args.data), os.path.realpath(args.out)
+    if out_abs == data_abs or out_abs.startswith(data_abs + os.sep):
+        sys.exit("--out must not be inside --data (the data root is read only)")
+    t0 = time.time()
+    records = run(Context(args.data, args.out, not args.no_video), args.jobs)
+    print(f"{len(records)} items in {time.time() - t0:.1f}s -> {args.out}")
+
+
+if __name__ == "__main__":
+    main()

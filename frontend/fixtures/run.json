@@ -1,0 +1,231 @@
+{
+ "id": "20261121T171147Z-bb2fc3",
+ "dir": null,
+ "created_at": "2026-11-21T17:11:47+00:00",
+ "params": {
+  "data": "<project>/tests/fixtures/materials",
+  "features": null,
+  "rdap": null,
+  "config": "<project>/config/relations.toml",
+  "state": null,
+  "no_video": true,
+  "jobs": 2
+ },
+ "status": "done",
+ "stages": [
+  {
+   "name": "ingest",
+   "title": "Find items in the input folder",
+   "status": "done",
+   "started_at": "2026-11-21T17:11:47+00:00",
+   "finished_at": "2026-11-21T17:11:47+00:00",
+   "seconds": 0.0,
+   "inputs": {
+    "data": "<project>/tests/fixtures/materials"
+   },
+   "outputs": {
+    "items": 5,
+    "files_by_kind": {
+     "html": 5,
+     "mhtml": 0,
+     "har": 0,
+     "media": 0,
+     "info": 0
+    },
+    "items_without_page": 0
+   },
+   "artifacts": [
+    "01_ingest/items.json"
+   ],
+   "error": null
+  },
+  {
+   "name": "extract",
+   "title": "Extract a feature record per item",
+   "status": "done",
+   "started_at": "2026-11-21T17:11:47+00:00",
+   "finished_at": "2026-11-21T17:11:47+00:00",
+   "seconds": 0.27,
+   "inputs": {
+    "data": "<project>/tests/fixtures/materials",
+    "video": false
+   },
+   "outputs": {
+    "records": 5,
+    "records_with_errors": 0,
+    "feature_types": 18,
+    "values": 121,
+    "most_common_feature_types": {
+     "css_class": 5,
+     "headline": 5,
+     "language": 5,
+     "page_domain": 5,
+     "page_reg_domain": 5,
+     "page_tld": 5,
+     "person_name": 5,
+     "referenced_host": 5,
+     "title": 5,
+     "fb_pixel": 4
+    }
+   },
+   "artifacts": [
+    "02_extract/features/",
+    "02_extract/features/coverage.md"
+   ],
+   "error": null
+  },
+  {
+   "name": "enrich",
+   "title": "Enrich: domain registration, kit-agnostic features, shared-infrastructure filter, image matching",
+   "status": "done",
+   "started_at": "2026-11-21T17:11:47+00:00",
+   "finished_at": "2026-11-21T17:11:47+00:00",
+   "seconds": 0.01,
+   "inputs": {
+    "features": "<tmp>/tmpa276r1q9/20261121T171147Z-bb2fc3/02_extract/features",
+    "rdap": null,
+    "raw_data_for_generic_features": "<project>/tests/fixtures/materials",
+    "config": "<project>/config/relations.toml"
+   },
+   "outputs": {
+    "items": 5,
+    "common_limit": 4,
+    "background_values": 9467,
+    "items_with_registration_date": 0,
+    "not_scored_types": 0
+   },
+   "artifacts": [
+    "03_enrich/corpus.json"
+   ],
+   "error": null
+  },
+  {
+   "name": "link",
+   "title": "Compare items pairwise and weigh the evidence per link level",
+   "status": "done",
+   "started_at": "2026-11-21T17:11:47+00:00",
+   "finished_at": "2026-11-21T17:11:47+00:00",
+   "seconds": 0.01,
+   "inputs": {
+    "items": 5,
+    "levels": [
+     "page",
+     "campaign",
+     "operator",
+     "tooling"
+    ]
+   },
+   "outputs": {
+    "page": {
+     "pairs_with_evidence": 10,
+     "linked": 2,
+     "blocked_by_conflict": 0,
+     "cut_by_guard": 0
+    },
+    "campaign": {
+     "pairs_with_evidence": 10,
+     "linked": 2,
+     "blocked_by_conflict": 0,
+     "cut_by_guard": 0
+    },
+    "operator": {
+     "pairs_with_evidence": 10,
+     "linked": 2,
+     "blocked_by_conflict": 0,
+     "cut_by_guard": 0
+    },
+    "tooling": {
+     "pairs_with_evidence": 10,
+     "linked": 2,
+     "blocked_by_conflict": 0,
+     "cut_by_guard": 0
+    }
+   },
+   "artifacts": [
+    "04_link/stats.json"
+   ],
+   "error": null
+  },
+  {
+   "name": "group",
+   "title": "Group linked items and keep campaign ids stable",
+   "status": "done",
+   "started_at": "2026-11-21T17:11:47+00:00",
+   "finished_at": "2026-11-21T17:11:47+00:00",
+   "seconds": 0.0,
+   "inputs": {
+    "previous_state": null
+   },
+   "outputs": {
+    "page": {
+     "groups": 2,
+     "items_in_groups": 4,
+     "singletons": 1,
+     "registry_events": 2
+    },
+    "campaign": {
+     "groups": 2,
+     "items_in_groups": 4,
+     "singletons": 1,
+     "registry_events": 2
+    },
+    "operator": {
+     "groups": 2,
+     "items_in_groups": 4,
+     "singletons": 1,
+     "registry_events": 2
+    },
+    "tooling": {
+     "groups": 2,
+     "items_in_groups": 4,
+     "singletons": 1,
+     "registry_events": 2
+    }
+   },
+   "artifacts": [
+    "05_group/graph.json",
+    "05_group/state.json"
+   ],
+   "error": null
+  },
+  {
+   "name": "report",
+   "title": "Explain groups, items and links (Polish)",
+   "status": "done",
+   "started_at": "2026-11-21T17:11:47+00:00",
+   "finished_at": "2026-11-21T17:11:47+00:00",
+   "seconds": 0.02,
+   "inputs": {},
+   "outputs": {
+    "lines": 95,
+    "explained": {
+     "page": {
+      "links": 2,
+      "groups": 2,
+      "items": 5
+     },
+     "campaign": {
+      "links": 2,
+      "groups": 2,
+      "items": 5
+     },
+     "operator": {
+      "links": 2,
+      "groups": 2,
+      "items": 5
+     },
+     "tooling": {
+      "links": 2,
+      "groups": 2,
+      "items": 5
+     }
+    }
+   },
+   "artifacts": [
+    "06_report/report.md",
+    "06_report/explanations.json"
+   ],
+   "error": null
+  }
+ ]
+}

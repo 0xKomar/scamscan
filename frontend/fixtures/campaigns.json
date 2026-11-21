@@ -1,0 +1,62 @@
+{
+ "level": "campaign",
+ "groups": [
+  {
+   "id": "C-001",
+   "size": 2,
+   "confidence": "medium",
+   "score": 1.248,
+   "families": [
+    "near_identical_text",
+    "same_copy",
+    "similar_html"
+   ],
+   "members": [
+    {
+     "id": "campaign_a_v1",
+     "title": "Platforma X: zysk bez ryzyka — Wiadomości",
+     "domain": "zysk-alpha.example"
+    },
+    {
+     "id": "campaign_a_v2",
+     "title": "Platforma X: zysk bez ryzyka — Wiadomości",
+     "domain": "zysk-beta.example"
+    }
+   ]
+  },
+  {
+   "id": "C-002",
+   "size": 2,
+   "confidence": "low",
+   "score": 0.817,
+   "families": [
+    "near_identical_text",
+    "similar_html"
+   ],
+   "members": [
+    {
+     "id": "campaign_b_v1",
+     "title": "Suplement Y — oferta",
+     "domain": "zdrowie-gamma.example"
+    },
+    {
+     "id": "campaign_b_v2",
+     "title": "Suplement Y — oferta specjalna",
+     "domain": "zdrowie-delta.example"
+    }
+   ]
+  }
+ ],
+ "unlinked": [
+  {
+   "id": "unrelated_page",
+   "title": "Pierogi ruskie",
+   "domain": "przepisy.example"
+  }
+ ],
+ "registry_events": [
+  "C-001: new group ['campaign_a_v1', 'campaign_a_v2']",
+  "C-002: new group ['campaign_b_v1', 'campaign_b_v2']"
+ ],
+ "cut_by_guard": []
+}

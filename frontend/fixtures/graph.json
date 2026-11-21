@@ -1,0 +1,135 @@
+{
+ "level": "campaign",
+ "nodes": [
+  {
+   "id": "campaign_a_v1",
+   "label": "Platforma X: zysk bez ryzyka — Wiadomości",
+   "domain": "zysk-alpha.example",
+   "group": "C-001"
+  },
+  {
+   "id": "campaign_a_v2",
+   "label": "Platforma X: zysk bez ryzyka — Wiadomości",
+   "domain": "zysk-beta.example",
+   "group": "C-001"
+  },
+  {
+   "id": "campaign_b_v1",
+   "label": "Suplement Y — oferta",
+   "domain": "zdrowie-gamma.example",
+   "group": "C-002"
+  },
+  {
+   "id": "campaign_b_v2",
+   "label": "Suplement Y — oferta specjalna",
+   "domain": "zdrowie-delta.example",
+   "group": "C-002"
+  },
+  {
+   "id": "unrelated_page",
+   "label": "Pierogi ruskie",
+   "domain": "przepisy.example",
+   "group": null
+  }
+ ],
+ "edges": [
+  {
+   "source": "campaign_a_v1",
+   "target": "campaign_a_v2",
+   "weight": 2.496,
+   "linked": true,
+   "primary": 1.757,
+   "conflict": 0,
+   "families": [
+    "ad_account",
+    "near_identical_text",
+    "page_structure"
+   ]
+  },
+  {
+   "source": "campaign_a_v1",
+   "target": "campaign_b_v1",
+   "weight": 0.0,
+   "linked": false,
+   "primary": 0.0,
+   "conflict": 0,
+   "families": []
+  },
+  {
+   "source": "campaign_a_v1",
+   "target": "campaign_b_v2",
+   "weight": 0.0,
+   "linked": false,
+   "primary": 0.0,
+   "conflict": 0,
+   "families": []
+  },
+  {
+   "source": "campaign_a_v1",
+   "target": "unrelated_page",
+   "weight": 0.0,
+   "linked": false,
+   "primary": 0.0,
+   "conflict": 0,
+   "families": []
+  },
+  {
+   "source": "campaign_a_v2",
+   "target": "campaign_b_v1",
+   "weight": 0.0,
+   "linked": false,
+   "primary": 0.0,
+   "conflict": 0,
+   "families": []
+  },
+  {
+   "source": "campaign_a_v2",
+   "target": "campaign_b_v2",
+   "weight": 0.0,
+   "linked": false,
+   "primary": 0.0,
+   "conflict": 0,
+   "families": []
+  },
+  {
+   "source": "campaign_a_v2",
+   "target": "unrelated_page",
+   "weight": 0.0,
+   "linked": false,
+   "primary": 0.0,
+   "conflict": 0,
+   "families": []
+  },
+  {
+   "source": "campaign_b_v1",
+   "target": "campaign_b_v2",
+   "weight": 1.634,
+   "linked": true,
+   "primary": 1.187,
+   "conflict": 0,
+   "families": [
+    "ad_account",
+    "affiliate_keys",
+    "kit_template"
+   ]
+  },
+  {
+   "source": "campaign_b_v1",
+   "target": "unrelated_page",
+   "weight": 0.0,
+   "linked": false,
+   "primary": 0.0,
+   "conflict": 0,
+   "families": []
+  },
+  {
+   "source": "campaign_b_v2",
+   "target": "unrelated_page",
+   "weight": 0.0,
+   "linked": false,
+   "primary": 0.0,
+   "conflict": 0,
+   "families": []
+  }
+ ]
+}

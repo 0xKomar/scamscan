@@ -1,0 +1,231 @@
+# Polish labels used by ftf/explain.py to turn evidence into sentences.
+#
+# [families.<name>]  label: short noun phrase for the relation family ("ta sama domena")
+#                    describe: one sentence, Polish version of `describe` in relations.toml
+# [features]         <feature type> = noun used before a value ("domena", "piksel Facebooka")
+# [levels]           what a link means at each level
+#
+# Scoring never reads this file; it only names what relations.toml already decides.
+
+[levels]
+page = "ta sama strona wystawiona ponownie"
+campaign = "ta sama kampania"
+operator = "to samo konto operatora"
+tooling = "ten sam kit lub platforma"
+
+[families.same_landing]
+label = "ten sam landing w trackerze"
+describe = "Ten sam identyfikator landingu w trackerze lub ta sama ścieżka landingu w CDN."
+[families.shared_page_assets]
+label = "identyczne pliki strony"
+describe = "Identyczne pliki strony (bez publicznych bibliotek); potrzebne co najmniej 2 wspólne pliki."
+[families.shared_visuals]
+label = "te same obrazy"
+describe = "Niemal identyczne obrazy, zrzuty ekranu lub klatki wideo."
+[families.same_copy]
+label = "ten sam tytuł lub nagłówek"
+describe = "Identyczny tytuł strony, nagłówek lub opis meta."
+[families.same_layout]
+label = "ten sam układ strony"
+describe = "Identyczny szkielet DOM (ten sam układ, nawet gdy teksty i klasy się zmieniają)."
+[families.similar_html]
+label = "prawie identyczny HTML"
+describe = "Znormalizowany HTML niemal identyczny (TLSH)."
+[families.near_identical_text]
+label = "prawie identyczny tekst"
+describe = "Widoczny tekst strony prawie identyczny."
+[families.shared_inline_scripts]
+label = "identyczne skrypty osadzone"
+describe = "Identyczne skrypty w kodzie strony (trackery wpisują w nie konfigurację kampanii)."
+[families.tracker_campaign]
+label = "ten sam identyfikator kampanii"
+describe = "Ten sam identyfikator kampanii w trackerze lub platformie reklamowej."
+[families.ad_account]
+label = "ten sam piksel lub konto reklamowe"
+describe = "Ten sam piksel reklamowy, konto reklamowe, klient push lub launcher."
+[families.ad_page]
+label = "ta sama strona reklamodawcy"
+describe = "Ta sama strona reklamodawcy w Meta."
+[families.shared_domain]
+label = "ta sama domena"
+describe = "Ta sama domena strony docelowej."
+[families.same_offer]
+label = "ta sama oferta lub nazwa kampanii"
+describe = "Ta sama oferta, produkt albo nazwa kampanii."
+[families.operator_account]
+label = "to samo konto w trackerze"
+describe = "Ten sam właściciel konta w trackerze, konfiguracja źródła ruchu lub klucz afiliacyjny."
+[families.shared_backend_host]
+label = "wspólny niepubliczny serwer"
+describe = "Ten sam niepubliczny host zewnętrzny (tracker, cloaker, strefa mediów)."
+[families.tracking_vocabulary]
+label = "ten sam słownik parametrów śledzących"
+describe = "Te same wartości parametrów śledzących albo ten sam szablon nazw zestawów reklam."
+[families.affiliate_keys]
+label = "ten sam klucz afiliacyjny"
+describe = "Ten sam klucz afiliacyjny, strumień cloakera lub instalacja trackera."
+[families.registrar_ns]
+label = "ten sam rejestrator i serwery DNS"
+describe = "Ta sama para rejestrator i serwery nazw (częsty zbieg okoliczności, tylko potwierdza)."
+[families.registration_batch]
+label = "domeny zarejestrowane razem"
+describe = "Domeny zarejestrowane w ciągu doby (pełna waga w ciągu godziny); tylko potwierdza."
+[families.kit_template]
+label = "ten sam szablon lub formularz"
+describe = "Ten sam szablon landingu, układ formularza lub znaczniki trackera."
+[families.backend_shape]
+label = "te same wywołania serwera"
+describe = "Te same wywołania backendu (metoda i ścieżka), czyli ten sam kit po stronie serwera."
+[families.kit_paths]
+label = "te same ścieżki plików kitu"
+describe = "Te same nietypowe ścieżki plików lub landingów (układ plików kitu)."
+[families.kit_runtime]
+label = "te same zmienne JS lub ciasteczka"
+describe = "Te same własne zmienne globalne JavaScript lub nazwy ciasteczek ustawiane przez kit."
+[families.reused_image]
+label = "ten sam rzadki obraz"
+describe = "Ten sam rzadki obraz użyty ponownie (także edytowane lub przekompresowane kopie)."
+[families.creative_text]
+label = "ten sam tekst w kreacji"
+describe = "Ten sam tekst wewnątrz kreacji reklamowej (OCR, 4-wyrazowe fragmenty)."
+[families.page_structure]
+label = "ten sam słownik klas CSS"
+describe = "Ten sam zestaw klas CSS (ważony rzadkością)."
+[families.dom_skeleton]
+label = "podobna struktura DOM"
+describe = "Podobna sekwencja znaczników DOM; tylko potwierdza."
+[families.narrative]
+label = "podobna narracja"
+describe = "Częściowo wspólne sformułowania (poniżej prawie identycznego tekstu); tylko potwierdza."
+[families.narrative_entities]
+label = "te same osoby lub ceny"
+describe = "Te same nazwiska lub ceny w tekście; tylko potwierdza."
+[families.domain_shape]
+label = "ten sam kształt nazwy domeny"
+describe = "Ten sam algorytmiczny kształt nazwy domeny; tylko potwierdza."
+[families.brand_favicon]
+label = "ta sama ikona strony"
+describe = "Ta sama ikona strony (często podrabianej marki); tylko potwierdza."
+[families.url_parameters]
+label = "te same nazwy parametrów URL"
+describe = "Te same nazwy parametrów w adresach; tylko potwierdza."
+[families.generic_names]
+label = "te same ogólne nazwy plików"
+describe = "Te same ogólne nazwy plików; tylko potwierdza."
+[families.server_fingerprint]
+label = "ten sam nagłówek serwera lub TLD"
+describe = "Ten sam nagłówek serwera, technologia lub domena najwyższego poziomu; tylko potwierdza."
+[families.referenced_hosts]
+label = "te same hosty w kodzie"
+describe = "Te same hosty wskazywane w kodzie strony; tylko potwierdza."
+[families.traffic_setup]
+label = "to samo źródło ruchu"
+describe = "To samo źródło ruchu, tag kupca mediów lub język; tylko potwierdza."
+[families.ad_creative]
+label = "ta sama reklama"
+describe = "Ten sam identyfikator reklamy w Bibliotece reklam Meta."
+[families.ad_display]
+label = "ta sama domena w podpisie reklamy"
+describe = "Ta sama domena pokazana w podpisie reklamy (często podszyta pod media); tylko potwierdza."
+[families.ad_cta]
+label = "ten sam przycisk wezwania"
+describe = "Ten sam tekst przycisku wezwania do działania; tylko potwierdza."
+[families.media_provenance]
+label = "ten sam generator lub edytor obrazów"
+describe = "Ten sam generator AI (C2PA) lub program do edycji w metadanych obrazu; tylko potwierdza."
+
+[features]
+aio_landing_uuid = "identyfikator landingu w trackerze AIO"
+cdn_landing_path = "ścieżka landingu w CDN"
+asset_sha256 = "identyczny plik strony"
+media_sha256 = "identyczny plik multimedialny"
+visual_phash = "ten sam obraz"
+visual_reuse = "ten sam rzadki obraz"
+title = "tytuł strony"
+headline = "nagłówek"
+meta_description = "opis meta"
+dom_skeleton_hash = "szkielet DOM"
+inline_script_hash = "skrypt osadzony"
+aio_campaign_uuid = "identyfikator kampanii AIO"
+aio_campaign_human_id = "numer kampanii AIO"
+aio_showcase_campaign = "kampania pokazowa AIO"
+aio_flow_uuid = "identyfikator przepływu AIO"
+fb_campaign_id = "identyfikator kampanii Facebooka"
+fb_adset_id = "identyfikator zestawu reklam Facebooka"
+fb_ad_id = "identyfikator reklamy Facebooka"
+google_campaign_id = "identyfikator kampanii Google"
+binom_trk_camp = "kampania w trackerze Binom"
+fb_pixel = "piksel Facebooka"
+google_ads_id = "konto Google Ads"
+push_sdk_client = "klient SDK powiadomień push"
+aio_launcher = "launcher AIO"
+tracking_id = "identyfikator śledzący"
+ad_library_page_id = "strona reklamodawcy w Meta"
+page_domain = "domena"
+page_reg_domain = "domena"
+aio_domain_uuid = "identyfikator domeny w trackerze AIO"
+offer_name = "oferta"
+aio_campaign_name = "nazwa kampanii AIO"
+fb_campaign_name = "nazwa kampanii Facebooka"
+aio_landing_name = "nazwa landingu AIO"
+aio_landing_folder = "folder landingu AIO"
+binom_land_id = "landing w trackerze Binom"
+ad_library_page_name = "nazwa strony reklamodawcy"
+aio_owner_uuid = "właściciel konta AIO"
+aio_source_uuid = "źródło ruchu AIO"
+binom_user_id = "użytkownik trackera Binom"
+aio_handle_key = "klucz afiliacyjny AIO"
+har_host = "host z ruchu sieciowego"
+third_party_host = "host zewnętrzny"
+cloaker_domain = "domena cloakera"
+bunny_zone = "strefa Bunny CDN"
+server_ip = "adres IP serwera"
+tracking_param_value = "wartość parametru śledzącego"
+ad_naming_template = "szablon nazw reklam"
+hidden_field_value = "wartość ukrytego pola"
+cloaker_sid = "strumień cloakera"
+binom_trk = "instalacja trackera Binom"
+binom_camp_id = "kampania Binom"
+registrar_ns = "rejestrator i serwery DNS"
+cdn_tenant = "konto w CDN kitu"
+aio_template_uuid = "szablon AIO"
+aio_lander_type_uuid = "typ landingu AIO"
+aio_form_uuid = "formularz AIO"
+form_signature = "układ formularza"
+form_action_path = "adres wysyłki formularza"
+tracker_marker = "znacznik trackera"
+aio_field_name = "pole formularza AIO"
+hidden_field_name = "ukryte pole formularza"
+url_path_pattern = "wzorzec ścieżki"
+request_shape = "wywołanie serwera"
+asset_path = "ścieżka pliku"
+landing_path_pattern = "wzorzec ścieżki landingu"
+window_var = "zmienna globalna JS"
+cookie_name = "ciasteczko"
+ocr_shingle = "fragment tekstu z kreacji"
+css_class = "klasa CSS"
+person_name = "osoba"
+price = "cena"
+domain_shape = "kształt nazwy domeny"
+favicon_sha256 = "ikona strony"
+url_param_schema = "zestaw parametrów URL"
+url_param_name = "parametr URL"
+script_name = "nazwa skryptu"
+css_name = "nazwa arkusza CSS"
+asset_name_token = "fragment nazwy pliku"
+server_header = "nagłówek serwera"
+page_tld = "domena najwyższego poziomu"
+technology = "technologia"
+referenced_host = "host w kodzie"
+aio_traffic_source = "źródło ruchu AIO"
+aio_sub6 = "parametr sub6 AIO"
+binom_trafficsource = "źródło ruchu Binom"
+aio_buyer_tag = "tag kupca mediów"
+ad_account_tag = "tag konta reklamowego"
+aio_source_name = "nazwa źródła ruchu AIO"
+language = "język"
+ad_library_id = "reklama w Bibliotece Meta"
+ad_display_domain = "domena w podpisie reklamy"
+cta_text = "przycisk wezwania"
+c2pa_generator = "generator AI (C2PA)"
+editing_software = "program do edycji"

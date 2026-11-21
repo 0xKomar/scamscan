@@ -1,0 +1,159 @@
+"""HAR parsing and HAR-derived features.
+
+Relies on the HAR 1.2 fields that Chrome, Firefox and the page-capture tool all
+write: log.entries[].request.url, response.status/headers/content, serverIPAddress,
+startedDateTime, and Chrome's optional _resourceType. Missing fields are tolerated.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import re
+from dataclasses import dataclass, field
+from urllib.parse import urlparse
+
+from ftf.extractor.common import (STATIC_IMAGE_EXT, Record, is_public_host, is_shared_infra_ip, path_pattern,
+                                  reg_domain)
+
+
+@dataclass
+class HostStats:
+    n: int = 0
+    ips: set = field(default_factory=set)
+    server: set = field(default_factory=set)
+    paths: set = field(default_factory=set)
+
+
+@dataclass
+class Har:
+    path: str
+    rel: str
+    filed_under: str
+    creator: str | None
+    page_url: str | None
+    doc_hosts: set
+    replay: bool                       # recorded from a local file:// copy, not the live site
+    started: str | None
+    hosts: dict
+    bodies: list                       # dicts: url, host, mime, body (bytes), rtype
+    routed: bool = False
+
+
+def _is_document(entry: dict) -> bool:
+    rtype = entry.get("_resourceType")
+    if rtype:
+        return rtype == "document"
+    mime = ((entry.get("response") or {}).get("content") or {}).get("mimeType") or ""
+    return "text/html" in mime
+
+
+def _body(content: dict) -> bytes | None:
+    text = content.get("text")
+    if not text:
+        return None
+    if content.get("encoding") == "base64":
+        return base64.b64decode(text)
+    return text.encode("utf-8", "surrogatepass")
+
+
+def parse_har(path: str, rel: str, filed_under: str) -> Har:
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        log = json.load(fh).get("log") or {}
+    entries = [e for e in log.get("entries") or [] if isinstance(e, dict) and e.get("request")]
+    pages = log.get("pages") or []
+    docs = [e["request"].get("url", "") for e in entries if _is_document(e)]
+    live_docs = [u for u in docs if u.startswith("http")]
+    page_url = live_docs[0] if live_docs else None
+    title = str(pages[0].get("title", "")) if pages else ""
+    if not page_url and title.startswith("http"):
+        page_url = title
+    hosts: dict[str, HostStats] = {}
+    bodies = []
+    for e in entries:
+        url = e["request"].get("url", "")
+        u = urlparse(url)
+        host = u.netloc.lower()
+        if not host or host == "delivered":
+            continue
+        hs = hosts.setdefault(host, HostStats())
+        hs.n += 1
+        if e.get("serverIPAddress"):
+            hs.ips.add(str(e["serverIPAddress"]).strip("[]"))
+        resp = e.get("response") or {}
+        for hd in resp.get("headers") or []:
+            name = str(hd.get("name", "")).lower()
+            if name in ("server", "x-powered-by", "via"):
+                hs.server.add(f"{name}={hd.get('value')}")
+        hs.paths.add(u.path)
+        try:
+            body = _body(resp.get("content") or {})
+        except (ValueError, UnicodeError):
+            body = None
+        if body:
+            bodies.append(dict(url=url, host=host, mime=(resp.get("content") or {}).get("mimeType", ""),
+                               body=body, rtype="document" if _is_document(e) else e.get("_resourceType", "")))
+    return Har(path=path, rel=rel, filed_under=filed_under, creator=(log.get("creator") or {}).get("name"),
+               page_url=page_url, doc_hosts={urlparse(u).netloc.lower() for u in live_docs},
+               replay=title.startswith("file:") or (bool(docs) and not live_docs),
+               started=entries[0].get("startedDateTime") if entries else None, hosts=hosts, bodies=bodies)
+
+
+def main_document(har: Har) -> tuple[str, bytes] | None:
+    """URL and body of the first HTML document with content (for items that have only a HAR)."""
+    for b in har.bodies:
+        if b["rtype"] == "document" and b["body"].lstrip()[:1] == b"<":
+            return b["url"], b["body"]
+    return None
+
+
+def har_features(rec: Record, har: Har, page_urls: list[str]) -> None:
+    """Hosts, server IPs and headers, third-party hosts, path patterns, CDN/push/Bunny ids, ad ids in URLs."""
+    rec.source("har", har.rel)
+    if har.routed:
+        rec.info["notes"].append(f"HAR {har.rel} routed here from item {har.filed_under} by page URL")
+    if har.replay:
+        rec.info["notes"].append(f"HAR {har.rel} was recorded from a local file, not the live site")
+    rec.timestamp("har.started", har.started)
+    rec.info["collector"]["har_creator"] = har.creator
+    if har.page_url and har.page_url.startswith("http") and not har.replay:
+        page_urls.append(har.page_url)
+    first_party = {reg_domain(urlparse(u).netloc) for u in page_urls if u}
+    for host, hs in har.hosts.items():
+        rec.add("har_host_all", host)
+        if is_public_host(host):
+            continue
+        rec.add("har_host", host)
+        for ip in hs.ips:
+            rec.add("server_ip_shared_infra" if is_shared_infra_ip(ip) else "server_ip", ip)
+        for sv in hs.server:
+            if sv != "server=cloudflare":
+                rec.add("server_header", sv)
+        if reg_domain(host) not in first_party:
+            rec.add("third_party_host", host)
+        for p in hs.paths:
+            pp = path_pattern(p)
+            if pp.count("/") >= 2 and not STATIC_IMAGE_EXT.search(pp):
+                rec.add("url_path_pattern", pp[:120])
+            add_cdn_and_push_ids(rec, host, p)
+        bunny = re.match(r"(vz-[0-9a-f\-]+)\.b-cdn\.net", host)
+        if bunny:
+            rec.add("bunny_zone", bunny.group(1))
+    for host, hs in har.hosts.items():
+        for p in hs.paths:
+            m = re.search(r"/pagead/(?:1p-)?conversion/(\d{9,12})", p)
+            if m:
+                rec.add("google_ads_id", "AW-" + m.group(1))
+            m = re.search(r"/signals/config/(\d{12,17})", p)
+            if m:
+                rec.add("fb_pixel", m.group(1))
+
+
+def add_cdn_and_push_ids(rec: Record, host: str, path: str) -> None:
+    """Landing-CDN tenant/landing path (/_cdn/production/landing-cdn/<tenant>/<uuid>) and push-SDK clients."""
+    m = re.search(r"/_cdn/production/landing-cdn/([^/]+)/([0-9a-f\-]{36})", path)
+    if m:
+        rec.add("cdn_tenant", m.group(1))
+        rec.add("cdn_landing_path", m.group(1) + "/" + m.group(2))
+    m = re.search(r"/clients/([0-9a-f\-]{36})/", path)
+    if m:
+        rec.add("push_sdk_client", host + "/" + m.group(1))

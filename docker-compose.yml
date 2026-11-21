@@ -1,0 +1,13 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      # organizer materials, read only (set MATERIALS to the folder on the host)
+      - ${MATERIALS:-./tests/fixtures/materials}:/materials:ro
+      - runs:/app/runs
+    environment:
+      FTF_ALLOWED_ROOTS: /materials:/app/tests/fixtures
+volumes:
+  runs:

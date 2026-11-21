@@ -1,0 +1,276 @@
+{
+ "id": "C-001",
+ "members": [
+  {
+   "id": "campaign_a_v1",
+   "parent": "campaign_a_v1",
+   "title": "Platforma X: zysk bez ryzyka — Wiadomości",
+   "domain": "zysk-alpha.example",
+   "observed": null,
+   "n_features": 29,
+   "feature_types": [
+    "css_class",
+    "dom_skeleton_hash",
+    "domain_shape",
+    "fb_pixel",
+    "form_action_path",
+    "form_signature",
+    "headline",
+    "hidden_field_name",
+    "language",
+    "page_domain",
+    "page_reg_domain",
+    "page_tld",
+    "person_name",
+    "price",
+    "referenced_host",
+    "title",
+    "tracking_id",
+    "url_param_name",
+    "url_param_schema",
+    "url_path_pattern"
+   ]
+  },
+  {
+   "id": "campaign_a_v2",
+   "parent": "campaign_a_v2",
+   "title": "Platforma X: zysk bez ryzyka — Wiadomości",
+   "domain": "zysk-beta.example",
+   "observed": null,
+   "n_features": 29,
+   "feature_types": [
+    "css_class",
+    "dom_skeleton_hash",
+    "domain_shape",
+    "fb_pixel",
+    "form_action_path",
+    "form_signature",
+    "headline",
+    "hidden_field_name",
+    "language",
+    "page_domain",
+    "page_reg_domain",
+    "page_tld",
+    "person_name",
+    "price",
+    "referenced_host",
+    "title",
+    "tracking_id",
+    "url_param_name",
+    "url_param_schema",
+    "url_path_pattern"
+   ]
+  }
+ ],
+ "score": 1.248,
+ "confidence": "medium",
+ "families": [
+  "near_identical_text",
+  "same_copy",
+  "similar_html"
+ ],
+ "level": "campaign",
+ "links": [
+  {
+   "a": "campaign_a_v1",
+   "b": "campaign_a_v2",
+   "weight": 2.496,
+   "primary": 1.757,
+   "corroboration": 0.439,
+   "bonus": 0.3,
+   "conflict": 0,
+   "linked": true,
+   "hits": [
+    {
+     "family": "ad_account",
+     "tier": "operator",
+     "corroboration_only": false,
+     "strength": 1.0,
+     "contribution": 1.0,
+     "values": [
+      "fb_pixel=111222333444555",
+      "tracking_id=fb_pixel:111222333444555"
+     ],
+     "common_ignored": [],
+     "detail": "",
+     "conflict": 0.0,
+     "conflict_values": []
+    },
+    {
+     "family": "near_identical_text",
+     "tier": "page",
+     "corroboration_only": false,
+     "strength": 1.0,
+     "contribution": 0.8,
+     "values": [],
+     "common_ignored": [],
+     "detail": "text similarity 1.00",
+     "conflict": 0.0,
+     "conflict_values": []
+    },
+    {
+     "family": "page_structure",
+     "tier": "tooling",
+     "corroboration_only": false,
+     "strength": 1.0,
+     "contribution": 0.8,
+     "values": [
+      "css_class=lead-form"
+     ],
+     "common_ignored": [
+      "css_class=article",
+      "css_class=copy",
+      "css_class=headline",
+      "css_class=lead"
+     ],
+     "detail": "",
+     "conflict": 0.0,
+     "conflict_values": []
+    },
+    {
+     "family": "same_copy",
+     "tier": "page",
+     "corroboration_only": false,
+     "strength": 1.0,
+     "contribution": 0.7,
+     "values": [
+      "title=Platforma X: zysk bez ryzyka — Wiadomości",
+      "headline=Platforma X: zysk bez ryzyka — Wiadomości"
+     ],
+     "common_ignored": [],
+     "detail": "",
+     "conflict": 0.0,
+     "conflict_values": []
+    },
+    {
+     "family": "dom_skeleton",
+     "tier": "tooling",
+     "corroboration_only": true,
+     "strength": 1.0,
+     "contribution": 0.5,
+     "values": [],
+     "common_ignored": [],
+     "detail": "structure similarity 1.00",
+     "conflict": 0.0,
+     "conflict_values": []
+    },
+    {
+     "family": "kit_template",
+     "tier": "tooling",
+     "corroboration_only": false,
+     "strength": 0.5,
+     "contribution": 0.4,
+     "values": [
+      "form_signature=POST|None|lead-form|api_key,phone",
+      "form_action_path=/api/v1/lead",
+      "hidden_field_name=api_key",
+      "url_path_pattern=/api/v1/lead"
+     ],
+     "common_ignored": [],
+     "detail": "",
+     "conflict": 0.0,
+     "conflict_values": []
+    },
+    {
+     "family": "narrative_entities",
+     "tier": "campaign",
+     "corroboration_only": true,
+     "strength": 1.0,
+     "contribution": 0.3,
+     "values": [
+      "person_name=start platf",
+      "price=4000 PLN",
+      "price=1000 PLN"
+     ],
+     "common_ignored": [],
+     "detail": "",
+     "conflict": 0.0,
+     "conflict_values": []
+    },
+    {
+     "family": "similar_html",
+     "tier": "page",
+     "corroboration_only": false,
+     "strength": 0.367,
+     "contribution": 0.257,
+     "values": [],
+     "common_ignored": [],
+     "detail": "tlsh similarity 0.87",
+     "conflict": 0.0,
+     "conflict_values": []
+    },
+    {
+     "family": "url_parameters",
+     "tier": "tooling",
+     "corroboration_only": true,
+     "strength": 1.0,
+     "contribution": 0.1,
+     "values": [
+      "url_param_schema=utm_source",
+      "url_param_name=utm_source"
+     ],
+     "common_ignored": [],
+     "detail": "",
+     "conflict": 0.0,
+     "conflict_values": []
+    },
+    {
+     "family": "same_layout",
+     "tier": "page",
+     "corroboration_only": false,
+     "strength": 0.0,
+     "contribution": 0.0,
+     "values": [],
+     "common_ignored": [
+      "dom_skeleton_hash=7c21510bed7841fa064a"
+     ],
+     "detail": "",
+     "conflict": 0.0,
+     "conflict_values": []
+    },
+    {
+     "family": "domain_shape",
+     "tier": "tooling",
+     "corroboration_only": true,
+     "strength": 0.0,
+     "contribution": 0.0,
+     "values": [],
+     "common_ignored": [
+      "domain_shape=words-medium-hyphen-.example"
+     ],
+     "detail": "",
+     "conflict": 0.0,
+     "conflict_values": []
+    },
+    {
+     "family": "server_fingerprint",
+     "tier": "tooling",
+     "corroboration_only": true,
+     "strength": 0.0,
+     "contribution": 0.0,
+     "values": [],
+     "common_ignored": [
+      "page_tld=example"
+     ],
+     "detail": "",
+     "conflict": 0.0,
+     "conflict_values": []
+    },
+    {
+     "family": "traffic_setup",
+     "tier": "tooling",
+     "corroboration_only": true,
+     "strength": 0.0,
+     "contribution": 0.0,
+     "values": [],
+     "common_ignored": [
+      "language=pl"
+     ],
+     "detail": "",
+     "conflict": 0.0,
+     "conflict_values": []
+    }
+   ]
+  }
+ ]
+}

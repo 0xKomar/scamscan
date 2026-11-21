@@ -1,0 +1,659 @@
+[
+ {
+  "name": "same_landing",
+  "tier": "page",
+  "kind": "id",
+  "weight": 1.0,
+  "corroboration_only": false,
+  "identifier": true,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "aio_landing_uuid",
+   "cdn_landing_path"
+  ],
+  "source": null,
+  "description": "Same landing page in the tracker"
+ },
+ {
+  "name": "shared_page_assets",
+  "tier": "page",
+  "kind": "set",
+  "weight": 1.0,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "asset_sha256",
+   "media_sha256"
+  ],
+  "source": null,
+  "description": "Identical page files (public libraries removed)"
+ },
+ {
+  "name": "shared_visuals",
+  "tier": "page",
+  "kind": "set",
+  "weight": 0.8,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "visual_phash"
+  ],
+  "source": null,
+  "description": "Near-identical images, screenshots or video frames"
+ },
+ {
+  "name": "same_copy",
+  "tier": "page",
+  "kind": "id",
+  "weight": 0.7,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "title",
+   "headline",
+   "meta_description"
+  ],
+  "source": null,
+  "description": "Identical title or headline"
+ },
+ {
+  "name": "same_layout",
+  "tier": "page",
+  "kind": "id",
+  "weight": 0.6,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "dom_skeleton_hash"
+  ],
+  "source": null,
+  "description": "Identical DOM skeleton (same layout even when text and classes rotate)"
+ },
+ {
+  "name": "similar_html",
+  "tier": "page",
+  "kind": "similarity",
+  "weight": 0.7,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [],
+  "source": "tlsh",
+  "description": "Normalised HTML nearly identical (TLSH)"
+ },
+ {
+  "name": "near_identical_text",
+  "tier": "page",
+  "kind": "similarity",
+  "weight": 0.8,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [],
+  "source": "text",
+  "description": "Visible text almost identical"
+ },
+ {
+  "name": "shared_inline_scripts",
+  "tier": "campaign",
+  "kind": "set",
+  "weight": 0.8,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "inline_script_hash"
+  ],
+  "source": null,
+  "description": "Identical inline scripts (trackers inject campaign config into them)"
+ },
+ {
+  "name": "tracker_campaign",
+  "tier": "campaign",
+  "kind": "id",
+  "weight": 1.0,
+  "corroboration_only": false,
+  "identifier": true,
+  "conflict_features": [
+   "aio_campaign_uuid",
+   "binom_trk_camp"
+  ],
+  "veto": true,
+  "features": [
+   "aio_campaign_uuid",
+   "aio_campaign_human_id",
+   "aio_showcase_campaign",
+   "aio_flow_uuid",
+   "fb_campaign_id",
+   "fb_adset_id",
+   "fb_ad_id",
+   "google_campaign_id",
+   "binom_trk_camp"
+  ],
+  "source": null,
+  "description": "Same campaign id in the tracker or ad platform"
+ },
+ {
+  "name": "ad_account",
+  "tier": "operator",
+  "kind": "id",
+  "weight": 1.0,
+  "corroboration_only": false,
+  "identifier": true,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "fb_pixel",
+   "google_ads_id",
+   "push_sdk_client",
+   "aio_launcher",
+   "tracking_id"
+  ],
+  "source": null,
+  "description": "Same ad pixel, ad account, advertiser page or push-SDK client"
+ },
+ {
+  "name": "ad_page",
+  "tier": "campaign",
+  "kind": "id",
+  "weight": 1.0,
+  "corroboration_only": false,
+  "identifier": true,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "ad_library_page_id"
+  ],
+  "source": null,
+  "description": "Same Meta advertiser page"
+ },
+ {
+  "name": "shared_domain",
+  "tier": "campaign",
+  "kind": "id",
+  "weight": 0.9,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "page_domain",
+   "page_reg_domain",
+   "aio_domain_uuid"
+  ],
+  "source": null,
+  "description": "Same landing domain"
+ },
+ {
+  "name": "same_offer",
+  "tier": "campaign",
+  "kind": "id",
+  "weight": 0.6,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [
+   "offer_name"
+  ],
+  "veto": false,
+  "features": [
+   "offer_name",
+   "aio_campaign_name",
+   "fb_campaign_name",
+   "aio_landing_name",
+   "aio_landing_folder",
+   "binom_land_id",
+   "ad_library_page_name"
+  ],
+  "source": null,
+  "description": "Same offer, product or campaign name"
+ },
+ {
+  "name": "operator_account",
+  "tier": "operator",
+  "kind": "id",
+  "weight": 0.9,
+  "corroboration_only": false,
+  "identifier": true,
+  "conflict_features": [
+   "aio_owner_uuid",
+   "binom_user_id"
+  ],
+  "veto": true,
+  "features": [
+   "aio_owner_uuid",
+   "aio_source_uuid",
+   "binom_user_id",
+   "aio_handle_key"
+  ],
+  "source": null,
+  "description": "Same tracker owner, traffic source config or affiliate key"
+ },
+ {
+  "name": "shared_backend_host",
+  "tier": "operator",
+  "kind": "id",
+  "weight": 0.9,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "har_host",
+   "third_party_host",
+   "cloaker_domain",
+   "bunny_zone",
+   "server_ip"
+  ],
+  "source": null,
+  "description": "Same non-public third-party host (tracker, cloaker, media zone)"
+ },
+ {
+  "name": "tracking_vocabulary",
+  "tier": "operator",
+  "kind": "set",
+  "weight": 0.7,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "tracking_param_value",
+   "ad_naming_template"
+  ],
+  "source": null,
+  "description": "Same tracking-parameter vocabulary or ad naming template in click URLs"
+ },
+ {
+  "name": "affiliate_keys",
+  "tier": "operator",
+  "kind": "id",
+  "weight": 0.8,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "hidden_field_value",
+   "cloaker_sid",
+   "binom_trk",
+   "binom_camp_id"
+  ],
+  "source": null,
+  "description": "Same affiliate key, cloaker stream or tracker install"
+ },
+ {
+  "name": "registrar_ns",
+  "tier": "operator",
+  "kind": "id",
+  "weight": 0.25,
+  "corroboration_only": true,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "registrar_ns"
+  ],
+  "source": null,
+  "description": "Same registrar and nameserver pair (common coincidence, corroboration only)"
+ },
+ {
+  "name": "registration_batch",
+  "tier": "operator",
+  "kind": "similarity",
+  "weight": 0.5,
+  "corroboration_only": true,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [],
+  "source": "registration",
+  "description": "Domains registered within a day (full weight within an hour)"
+ },
+ {
+  "name": "kit_template",
+  "tier": "tooling",
+  "kind": "set",
+  "weight": 0.8,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "cdn_tenant",
+   "aio_template_uuid",
+   "aio_lander_type_uuid",
+   "aio_form_uuid",
+   "form_signature",
+   "form_action_path",
+   "tracker_marker",
+   "aio_field_name",
+   "hidden_field_name",
+   "url_path_pattern"
+  ],
+  "source": null,
+  "description": "Same landing template, form layout or tracker markers"
+ },
+ {
+  "name": "backend_shape",
+  "tier": "tooling",
+  "kind": "set",
+  "weight": 0.8,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "request_shape"
+  ],
+  "source": null,
+  "description": "Same backend calls (method + templated path), i.e. same kit server side"
+ },
+ {
+  "name": "kit_paths",
+  "tier": "tooling",
+  "kind": "set",
+  "weight": 0.6,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "asset_path",
+   "landing_path_pattern"
+  ],
+  "source": null,
+  "description": "Same uncommon asset or landing paths (kit file layout)"
+ },
+ {
+  "name": "kit_runtime",
+  "tier": "tooling",
+  "kind": "set",
+  "weight": 0.6,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "window_var",
+   "cookie_name"
+  ],
+  "source": null,
+  "description": "Same custom JavaScript globals or cookie names set by the kit"
+ },
+ {
+  "name": "reused_image",
+  "tier": "tooling",
+  "kind": "id",
+  "weight": 0.9,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "visual_reuse"
+  ],
+  "source": null,
+  "description": "The same rare image reused (edited or recompressed copies included)"
+ },
+ {
+  "name": "creative_text",
+  "tier": "campaign",
+  "kind": "set",
+  "weight": 0.9,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "ocr_shingle"
+  ],
+  "source": null,
+  "description": "Same text inside the ad creative (OCR word 4-grams)"
+ },
+ {
+  "name": "page_structure",
+  "tier": "tooling",
+  "kind": "set",
+  "weight": 0.8,
+  "corroboration_only": false,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "css_class"
+  ],
+  "source": null,
+  "description": "Same CSS class vocabulary (rarity-weighted)"
+ },
+ {
+  "name": "dom_skeleton",
+  "tier": "tooling",
+  "kind": "similarity",
+  "weight": 0.5,
+  "corroboration_only": true,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [],
+  "source": "structure",
+  "description": "Similar DOM tag sequence"
+ },
+ {
+  "name": "narrative",
+  "tier": "campaign",
+  "kind": "similarity",
+  "weight": 0.4,
+  "corroboration_only": true,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [],
+  "source": "text",
+  "description": "Overlapping wording (below near-identical)"
+ },
+ {
+  "name": "narrative_entities",
+  "tier": "campaign",
+  "kind": "set",
+  "weight": 0.3,
+  "corroboration_only": true,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "person_name",
+   "price"
+  ],
+  "source": null,
+  "description": "Same people named or same prices"
+ },
+ {
+  "name": "domain_shape",
+  "tier": "tooling",
+  "kind": "id",
+  "weight": 0.15,
+  "corroboration_only": true,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "domain_shape"
+  ],
+  "source": null,
+  "description": "Same algorithmic domain-name shape"
+ },
+ {
+  "name": "brand_favicon",
+  "tier": "tooling",
+  "kind": "id",
+  "weight": 0.3,
+  "corroboration_only": true,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "favicon_sha256"
+  ],
+  "source": null,
+  "description": "Same favicon (often the imitated brand's)"
+ },
+ {
+  "name": "url_parameters",
+  "tier": "tooling",
+  "kind": "set",
+  "weight": 0.1,
+  "corroboration_only": true,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "url_param_schema",
+   "url_param_name"
+  ],
+  "source": null,
+  "description": "Same URL parameter names"
+ },
+ {
+  "name": "generic_names",
+  "tier": "tooling",
+  "kind": "set",
+  "weight": 0.1,
+  "corroboration_only": true,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "script_name",
+   "css_name",
+   "asset_name_token"
+  ],
+  "source": null,
+  "description": "Same generic file names"
+ },
+ {
+  "name": "server_fingerprint",
+  "tier": "tooling",
+  "kind": "id",
+  "weight": 0.1,
+  "corroboration_only": true,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "server_header",
+   "page_tld",
+   "technology"
+  ],
+  "source": null,
+  "description": "Same server header or TLD"
+ },
+ {
+  "name": "referenced_hosts",
+  "tier": "tooling",
+  "kind": "set",
+  "weight": 0.2,
+  "corroboration_only": true,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "referenced_host"
+  ],
+  "source": null,
+  "description": "Same hosts referenced in page code"
+ },
+ {
+  "name": "traffic_setup",
+  "tier": "tooling",
+  "kind": "id",
+  "weight": 0.1,
+  "corroboration_only": true,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "aio_traffic_source",
+   "aio_sub6",
+   "binom_trafficsource",
+   "aio_buyer_tag",
+   "ad_account_tag",
+   "aio_source_name",
+   "language"
+  ],
+  "source": null,
+  "description": "Same traffic source or buyer tag"
+ },
+ {
+  "name": "ad_creative",
+  "tier": "campaign",
+  "kind": "id",
+  "weight": 1.0,
+  "corroboration_only": false,
+  "identifier": true,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "ad_library_id"
+  ],
+  "source": null,
+  "description": "Same Meta Ad Library ad id (the same ad, read from a library screenshot or yt-dlp metadata)"
+ },
+ {
+  "name": "ad_display",
+  "tier": "campaign",
+  "kind": "id",
+  "weight": 0.4,
+  "corroboration_only": true,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "ad_display_domain"
+  ],
+  "source": null,
+  "description": "Same domain shown in the ad caption (often a spoofed news outlet, so corroboration only)"
+ },
+ {
+  "name": "ad_cta",
+  "tier": "tooling",
+  "kind": "id",
+  "weight": 0.1,
+  "corroboration_only": true,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "cta_text"
+  ],
+  "source": null,
+  "description": "Same call-to-action button text"
+ },
+ {
+  "name": "media_provenance",
+  "tier": "tooling",
+  "kind": "set",
+  "weight": 0.2,
+  "corroboration_only": true,
+  "identifier": false,
+  "conflict_features": [],
+  "veto": false,
+  "features": [
+   "c2pa_generator",
+   "editing_software"
+  ],
+  "source": null,
+  "description": "Same AI generator (C2PA) or image-editing software in image metadata"
+ }
+]

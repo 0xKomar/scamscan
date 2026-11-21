@@ -1,0 +1,66 @@
+{
+ "stages": [
+  {
+   "name": "ingest",
+   "title": "Find items in the input folder",
+   "artifacts": [
+    "01_ingest/items.json"
+   ]
+  },
+  {
+   "name": "extract",
+   "title": "Extract a feature record per item",
+   "artifacts": [
+    "02_extract/features/"
+   ]
+  },
+  {
+   "name": "enrich",
+   "title": "Enrich: domain registration, kit-agnostic features, shared-infrastructure filter, image matching",
+   "artifacts": [
+    "03_enrich/corpus.json"
+   ]
+  },
+  {
+   "name": "link",
+   "title": "Compare items pairwise and weigh the evidence per link level",
+   "artifacts": [
+    "04_link/stats.json"
+   ]
+  },
+  {
+   "name": "group",
+   "title": "Group linked items and keep campaign ids stable",
+   "artifacts": [
+    "05_group/graph.json",
+    "05_group/state.json"
+   ]
+  },
+  {
+   "name": "report",
+   "title": "Explain groups, items and links (Polish)",
+   "artifacts": [
+    "06_report/report.md",
+    "06_report/explanations.json"
+   ]
+  }
+ ],
+ "levels": [
+  {
+   "name": "page",
+   "meaning": "the same page re-hosted"
+  },
+  {
+   "name": "campaign",
+   "meaning": "the same campaign"
+  },
+  {
+   "name": "operator",
+   "meaning": "the same operator account"
+  },
+  {
+   "name": "tooling",
+   "meaning": "the same kit or platform only"
+  }
+ ]
+}

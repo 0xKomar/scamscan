@@ -1,0 +1,14 @@
+[
+ {
+  "id": "20261121T171147Z-bb2fc3",
+  "created_at": "2026-11-21T17:11:47+00:00",
+  "status": "done",
+  "source": "<project>/tests/fixtures/materials",
+  "campaigns": {
+   "groups": 2,
+   "items_in_groups": 4,
+   "singletons": 1,
+   "registry_events": 2
+  }
+ }
+]
