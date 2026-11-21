@@ -249,7 +249,8 @@ def result_for(item_id: str, run, level: str = "campaign") -> dict:
         analyzed_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
 
 
-def run_once(source, root: str, base: list[str], runs_dir: str, limit: int, run_ocr: bool, rdap: str | None) -> int:
+def run_once(source, root: str, base: list[str], runs_dir: str, limit: int, run_ocr: bool, rdap: str | None,
+             database: str | None = None) -> int:
     rows = source.pending(limit)
     if not rows:
         print("no new reported posts")
@@ -268,7 +269,8 @@ def run_once(source, root: str, base: list[str], runs_dir: str, limit: int, run_
               + (f", {len(rec['errors'])} problems" if rec["errors"] else ""))
     corpus = _corpus_dir(root, features, [b for b in base if os.path.isdir(b)])
     run = pipeline.new_run(runs_dir, dict(data=None, features=corpus, rdap=rdap, config=pipeline.DEFAULT_CONFIG,
-                                          state=os.path.join(root, "state.json"), no_video=True, jobs=2))
+                                          state=os.path.join(root, "state.json"), no_video=True, jobs=2,
+                                          database=database))
     pipeline.execute(run)
     if run.status != "done":
         print(f"run {run.id} failed; posts stay pending")
@@ -301,6 +303,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--limit", type=int, default=50)
     ap.add_argument("--no-ocr", action="store_true")
     ap.add_argument("--every", type=parse_every, help="repeat forever with this period, e.g. 10m")
+    ap.add_argument("--database", default=None, help="database URL for materials and campaigns (default: none)")
     a = ap.parse_args(argv)
     if a.supabase:
         url, key = _env("SUPABASE_URL"), _env("SUPABASE_SECRET_KEY")
@@ -310,7 +313,7 @@ def main(argv: list[str] | None = None) -> None:
     else:
         source = SQLiteSource(a.sqlite)
     while True:
-        run_once(source, a.root, a.base_features, a.runs, a.limit, not a.no_ocr, a.rdap)
+        run_once(source, a.root, a.base_features, a.runs, a.limit, not a.no_ocr, a.rdap, a.database)
         if not a.every:
             break
         time.sleep(a.every)

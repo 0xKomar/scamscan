@@ -38,6 +38,8 @@ ftf/
   api.py           FastAPI dla frontu
   extract.py       materiały -> rekordy cech (ftf/extractor/: HTML, HAR, MHTML, obrazy, OCR, wideo)
   generic.py       cechy niezależne od kitu: szkielet DOM, kształt żądań, TLSH, identyfikatory, parametry
+  models/          modele Pydantic: rekord cech, przebieg, etap, materiał, kampania
+  storage/         baza danych: port repozytorium i implementacja SQL (SQLite / Postgres)
   graph.py         graf dowodów: rzadkość, rodziny relacji, konflikty, grupy, przypisanie nowego materiału
   results.py       wspólny format wyników (graph.json, raport)
   run.py           CLI: build / eval / assign
@@ -62,6 +64,17 @@ frontend/          interfejs (do zbudowania) + fixtures odpowiedzi API
 | `python -m ftf.run eval --features FEATURES --truth eval/truth.json` | ocena: wyjmowanie po jednym materiale i po całej kampanii |
 | `python -m ftf.run assign --features FEATURES --item ID` | przypisanie jednego materiału względem reszty |
 | `python -m ftf.discover.run_once --keyword K --every 6h` | cykliczne wyszukiwanie w bibliotece reklam Meta (wymaga `.[discover]` i `playwright install chromium`) |
+
+## Baza danych
+
+Każdy przebieg zapisuje do bazy materiały (z pełnym rekordem cech i źródłem: `organizer`, `meta_ad`, `x_post`, `upload`), sam przebieg z etapami oraz grupy, które opublikował na każdym poziomie. Materiał widziany w wielu przebiegach to jeden wiersz z historią kampanii, więc kampanie zbierają się w czasie.
+
+- **Lokalnie:** SQLite w `data/ftf.db`, tworzona automatycznie.
+- **Wspólnie (Supabase/Postgres):** `FTF_DATABASE_URL=postgresql+psycopg://…` oraz `pip install -e ".[postgres]"`. Schemat jest w `ftf/storage/schema.sql` (wygenerowany z `ftf/storage/sql.py`); nakłada go człowiek po przeglądzie.
+- **Wyłączenie:** `--database none` w `ftf.pipeline`.
+- **API:** `GET /api/materials` (materiały ze źródłami), `GET /api/materials/{id}/history` (kampania materiału w każdym przebiegu).
+
+Kod: port `ftf/storage/repository.py` (ABC) i implementacja `ftf/storage/sql.py` (SQLAlchemy Core). Modele danych są w `ftf/models/` (Pydantic).
 
 ## Zgłoszenia z X (bot)
 

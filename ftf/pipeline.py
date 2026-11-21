@@ -31,7 +31,9 @@ import sys
 import time
 import traceback
 import uuid
-from dataclasses import asdict, dataclass, field
+
+from ftf.models.records import FeatureRecord
+from ftf.models.runs import CampaignRecord, Level, Run, RunParams, Stage, Status
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_RUNS = os.path.join(HERE, "runs")
@@ -52,40 +54,12 @@ def now() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
 
-@dataclass
-class Stage:
-    name: str
-    title: str
-    status: str = "pending"            # pending | running | done | skipped | failed
-    started_at: str | None = None
-    finished_at: str | None = None
-    seconds: float | None = None
-    inputs: dict = field(default_factory=dict)
-    outputs: dict = field(default_factory=dict)
-    artifacts: list[str] = field(default_factory=list)
-    error: str | None = None
-
-
-@dataclass
-class Run:
-    id: str
-    dir: str
-    created_at: str
-    params: dict
-    status: str = "pending"            # pending | running | done | failed
-    stages: list[Stage] = field(default_factory=lambda: [Stage(n, t) for n, t in STAGES])
-
-    def stage(self, name: str) -> Stage:
-        return next(s for s in self.stages if s.name == name)
-
-    def path(self, *parts: str) -> str:
-        return os.path.join(self.dir, *parts)
-
-    def save(self) -> None:
-        tmp = self.path("run.json.tmp")
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(asdict(self) | {"dir": None}, fh, ensure_ascii=False, indent=1)
-        os.replace(tmp, self.path("run.json"))
+def save_run(run: Run) -> None:
+    """Write run.json atomically, so a client polling it never reads a half-written file."""
+    tmp = run.path("run.json.tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(run.model_dump_json(indent=1))
+    os.replace(tmp, run.path("run.json"))
 
 
 class StageFailed(Exception):
@@ -105,7 +79,7 @@ def _stage(run: Run, name: str):
             st = run.stage(name)
             st.status, st.started_at = "running", now()
             self_inner.t0 = time.time()
-            run.save()
+            save_run(run)
             return st
 
         def __exit__(self_inner, exc_type, exc, tb):
@@ -118,7 +92,7 @@ def _stage(run: Run, name: str):
                 st.error = f"{exc_type.__name__}: {exc}"
                 run.status = "failed"
                 _write_json(run.path("error.json"), {"stage": name, "traceback": traceback.format_exc()})
-            run.save()
+            save_run(run)
             return False
     return _Ctx()
 
@@ -234,29 +208,56 @@ def stage_link_group_report(run: Run, corpus, state_path: str | None, data: str 
 
 # ---------------------------------------------------------------- run
 
-def new_run(runs_dir: str, params: dict) -> Run:
+def new_run(runs_dir: str, params: RunParams | dict) -> Run:
     rid = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
-    run = Run(id=rid, dir=os.path.join(runs_dir, rid), created_at=now(), params=params)
+    created = dt.datetime.now(dt.timezone.utc).isoformat(timespec="microseconds")  # orders runs started in the same second
+    run = Run(id=rid, dir=os.path.join(runs_dir, rid), created_at=created, params=RunParams.model_validate(params),
+              stages=[Stage(name=n, title=t) for n, t in STAGES])
     os.makedirs(run.dir, exist_ok=True)
-    run.save()
+    save_run(run)
     return run
 
 
 def execute(run: Run) -> Run:
     """Run every stage of an already created run. Exceptions mark the run failed and stop it."""
     p = run.params
-    run.status = "running"
-    run.save()
+    run.status = Status.running
+    save_run(run)
     try:
-        stage_ingest(run, p.get("data"), p.get("features"))
-        features = stage_extract(run, p.get("data"), p.get("features"), p.get("no_video", False), p.get("jobs", 4))
-        corpus = stage_enrich(run, features, p.get("data"), p.get("rdap"), p.get("config", DEFAULT_CONFIG))
-        stage_link_group_report(run, corpus, p.get("state"), p.get("data"))
-        run.status = "done"
+        stage_ingest(run, p.data, p.features)
+        features = stage_extract(run, p.data, p.features, p.no_video, p.jobs)
+        corpus = stage_enrich(run, features, p.data, p.rdap, p.config)
+        export = stage_link_group_report(run, corpus, p.state, p.data)
+        run.status = Status.done
+        if p.database:
+            persist(run, features, export, p.database)
     except Exception:
-        run.status = "failed"
-    run.save()
+        run.status = Status.failed
+    save_run(run)
+    if p.database and run.status == Status.failed:
+        _store(p.database).save_run(run)
     return run
+
+
+def _store(url: str):
+    from ftf.storage.sql import open_store
+    return open_store(url)
+
+
+def persist(run: Run, features_dir: str, export: dict, database: str) -> None:
+    """Store the run, its materials and the groups it published, so campaigns accumulate across runs."""
+    store = _store(database)
+    records = []
+    for name in sorted(os.listdir(features_dir)):
+        if name.endswith(".json"):
+            with open(os.path.join(features_dir, name), encoding="utf-8") as fh:
+                records.append(FeatureRecord.model_validate(json.load(fh)))
+    groups = [CampaignRecord(run_id=run.id, level=Level(lvl), id=g["id"], size=len(g["members"]), score=g["score"],
+                             confidence=g["confidence"], families=g["families"], members=g["members"])
+              for lvl, body in export["levels"].items() for g in body["groups"]]
+    store.save_run(run)
+    store.upsert_materials(records, run.id)
+    store.save_groups(run.id, groups)
 
 
 def validate_params(data: str | None, features: str | None, runs_dir: str) -> None:
@@ -272,6 +273,13 @@ def validate_params(data: str | None, features: str | None, runs_dir: str) -> No
         raise ValueError(f"features folder not found: {features}")
 
 
+def _database_url(arg: str | None) -> str | None:
+    if arg == "none":
+        return None
+    from ftf.storage.sql import default_url
+    return arg or default_url()
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="ftf.pipeline", description=__doc__.split("\n\n")[0])
     ap.add_argument("--data", help="folder of raw materials (read only)")
@@ -282,6 +290,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--runs", default=DEFAULT_RUNS)
     ap.add_argument("--no-video", action="store_true")
     ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--database", default=None,
+                    help="database URL (default FTF_DATABASE_URL or sqlite:///data/ftf.db); 'none' to skip")
     a = ap.parse_args(argv)
     try:
         validate_params(a.data, a.features, a.runs)
@@ -289,7 +299,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(str(exc))
     run = new_run(a.runs, dict(data=a.data and os.path.abspath(a.data),
                                features=a.features and os.path.abspath(a.features),
-                               rdap=a.rdap, config=a.config, state=a.state, no_video=a.no_video, jobs=a.jobs))
+                               rdap=a.rdap, config=a.config, state=a.state, no_video=a.no_video, jobs=a.jobs,
+                               database=_database_url(a.database)))
     execute(run)
     for st in run.stages:
         print(f"{st.name:8s} {st.status:8s} {st.seconds or 0:6.1f}s  {json.dumps(st.outputs, ensure_ascii=False)[:160]}")

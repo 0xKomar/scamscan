@@ -38,6 +38,7 @@ from ftf.graph import LEVELS, Config
 HERE = pipeline.HERE
 RUNS_DIR = os.path.abspath(os.environ.get("FTF_RUNS_DIR", pipeline.DEFAULT_RUNS))
 ALLOWED_ROOTS = [os.path.realpath(p) for p in os.environ.get("FTF_ALLOWED_ROOTS", "").split(":") if p]
+DATABASE_URL = os.environ.get("FTF_DATABASE_URL") or None   # None: ftf.storage.sql.default_url() (SQLite under data/)
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
 
 Level = Literal["page", "campaign", "operator", "tooling"]
@@ -162,7 +163,8 @@ def start_run(req: RunRequest) -> dict:
         raise HTTPException(400, str(exc))
     run = pipeline.new_run(RUNS_DIR, dict(
         data=data, features=features, rdap=_check_root(req.rdap), config=pipeline.DEFAULT_CONFIG,
-        state=pipeline.DEFAULT_STATE if req.keep_registry else None, no_video=req.no_video, jobs=4))
+        state=pipeline.DEFAULT_STATE if req.keep_registry else None, no_video=req.no_video, jobs=4,
+        database=_database_url()))
     _worker.submit(pipeline.execute, run)
     return {"id": run.id, "status": run.status, "poll": f"/api/runs/{run.id}"}
 
@@ -196,6 +198,43 @@ def get_artifact(run_id: str, path: str):
     if real.endswith(".md"):
         return PlainTextResponse(open(real, encoding="utf-8").read(), media_type="text/markdown")
     return FileResponse(real)
+
+
+# ---------------------------------------------------------------- database: materials across runs
+
+def _database_url() -> str:
+    from ftf.storage.sql import default_url
+    return DATABASE_URL or default_url()
+
+
+def _db():
+    from ftf.storage.sql import open_store
+    return open_store(_database_url())
+
+
+@app.get("/api/materials", tags=["database"], summary="Materials collected so far, from every source")
+def list_materials(source: str | None = None, limit: int = 500) -> dict:
+    from ftf.models.records import Source
+    try:
+        src = Source(source) if source else None
+    except ValueError:
+        raise HTTPException(400, f"unknown source: {source}")
+    rows = _db().materials(src)
+    counts: dict[str, int] = {}
+    for m in rows:
+        counts[m.source.value] = counts.get(m.source.value, 0) + 1
+    return {"total": len(rows), "by_source": counts, "materials": [m.model_dump(mode="json") for m in rows[:limit]]}
+
+
+@app.get("/api/materials/{material_id:path}/history", tags=["database"],
+         summary="Which campaign a material belonged to in every run (newest first)")
+def material_history(material_id: str, level: Level = "campaign") -> dict:
+    store = _db()
+    material = store.get_material(material_id)
+    if material is None:
+        raise HTTPException(404, f"material not in the database: {material_id}")
+    return {"material": material.model_dump(mode="json"),
+            "history": [h.model_dump(mode="json") for h in store.material_history(material_id, level)]}
 
 
 # ---------------------------------------------------------------- results

@@ -37,6 +37,8 @@ Przykładowe odpowiedzi każdego endpointu leżą w `frontend/fixtures/`. Powsta
 | `GET /api/runs/{id}/explain/group/{group_id}?level=` | co łączy członków grupy, co ją trzyma, co odróżnia od najbliższego materiału z zewnątrz | `explain_group.json` |
 | `GET /api/runs/{id}/explain/item/{item_id}?level=` | dlaczego materiał jest w grupie albo dlaczego został sam; bez `level` wszystkie poziomy | `explain_item.json`, `explain_item_alone.json` |
 | `POST /api/runs/{id}/assign` | wgranie nowego materiału i przypisanie do opublikowanych grup; każdy poziom ma pole `explanation` | `assign.json` |
+| `GET /api/materials?source=` | materiały zebrane w bazie, z podziałem na źródła | – |
+| `GET /api/materials/{id}/history?level=` | do jakiej kampanii materiał należał w kolejnych przebiegach (najnowszy pierwszy) | – |
 | `POST /api/discover` | wyszukiwanie w bibliotece reklam Meta w tle (`keywords`, `country`, `days`, `max_total`) | – |
 | `GET /api/discover/{job_id}` | status i koniec logu wyszukiwania | – |
 

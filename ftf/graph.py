@@ -30,6 +30,8 @@ import re
 import tomllib
 from dataclasses import dataclass, field
 
+from ftf.models.records import FeatureRecord, VisualHash
+
 LEVELS = ("page", "campaign", "operator", "tooling")
 LEVEL_RANK = {lvl: n for n, lvl in enumerate(LEVELS)}
 VISUAL_TYPES = ("image_phash", "screenshot_phash", "video_frame_phash")
@@ -113,7 +115,7 @@ class Item:
     sources: dict = field(default_factory=dict)
     registered: dt.datetime | None = None    # domain registration time (RDAP)
     html_tlsh: str | None = None             # TLSH of normalised HTML
-    visual_hashes: list[dict] = field(default_factory=list)  # {"kind", "phash", "dhash"} per image
+    visual_hashes: list[VisualHash] = field(default_factory=list)
 
 
 def _parse_time(stamp: str) -> dt.datetime | None:
@@ -132,25 +134,23 @@ _DISABLED_AD_TEXT = re.compile(r"This ad was run by an account or Page we later 
 
 
 def load_items(features_dir: str) -> list[Item]:
-    """Read feature records written by the extractor (one JSON per item)."""
+    """Read feature records (one JSON per material), validating each one against FeatureRecord."""
     items = []
     for path in sorted(glob.glob(os.path.join(features_dir, "*.json"))):
         with open(path, encoding="utf-8") as fh:
-            rec = json.load(fh)
+            rec = FeatureRecord.model_validate(json.load(fh))
         observed = None
-        for _, stamp in rec.get("timestamps", []):
+        for _, stamp in rec.timestamps:
             if "ambiguous" in stamp:
                 continue
             observed = _parse_time(stamp)
             if observed:
                 break
-        feats = {t: set(v) for t, v in rec.get("features", {}).items()}
+        feats = {t: set(v) for t, v in rec.features.items()}
         domain = next(iter(sorted(feats.get("page_reg_domain", ()))), None)
-        text = _DISABLED_AD_TEXT.sub(" ", rec.get("text") or "")
-        items.append(Item(id=rec["id"], parent=rec.get("parent", rec["id"]), title=rec.get("title") or "",
-                          domain=domain, observed=observed, features=feats,
-                          text=text, tags=rec.get("tags") or [],
-                          sources=rec.get("sources") or {}, visual_hashes=rec.get("visual_hashes") or []))
+        items.append(Item(id=rec.id, parent=rec.parent or rec.id, title=rec.title, domain=domain, observed=observed,
+                          features=feats, text=_DISABLED_AD_TEXT.sub(" ", rec.text), tags=rec.tags,
+                          sources=rec.sources, visual_hashes=rec.visual_hashes))
     return items
 
 
@@ -245,9 +245,7 @@ def merge_visual_hashes(items: list[Item], max_distance: int, pair_max: int = 12
     for it in items:
         if it.visual_hashes:
             for v in it.visual_hashes:
-                if v.get("phash"):
-                    pool.append((it, v.get("kind", "image"), int(v["phash"], 16),
-                                 int(v["dhash"], 16) if v.get("dhash") else None))
+                pool.append((it, v.kind, int(v.phash, 16), int(v.dhash, 16) if v.dhash else None))
         else:
             for t in VISUAL_TYPES:
                 for h in it.features.get(t, ()):

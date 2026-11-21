@@ -190,11 +190,11 @@ class Explainer:
         out, used = [], set()
         for va in a.visual_hashes:
             for vb in b.visual_hashes:
-                if not (va.get("phash") and vb.get("phash") and va.get("dhash") and vb.get("dhash")):
+                if not (va.dhash and vb.dhash):
                     continue
-                if (int(va["phash"], 16) ^ int(vb["phash"], 16)).bit_count() <= pmax and \
-                        (int(va["dhash"], 16) ^ int(vb["dhash"], 16)).bit_count() <= pmax:
-                    na, nb = os.path.basename(va.get("source", "?")), os.path.basename(vb.get("source", "?"))
+                if (int(va.phash, 16) ^ int(vb.phash, 16)).bit_count() <= pmax and \
+                        (int(va.dhash, 16) ^ int(vb.dhash, 16)).bit_count() <= pmax:
+                    na, nb = os.path.basename(va.source or "?"), os.path.basename(vb.source or "?")
                     if na in used:
                         continue
                     used.add(na)
