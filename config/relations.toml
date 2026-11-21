@@ -103,11 +103,11 @@ kind = "id"
 identifier = true
 features = ["aio_campaign_uuid", "aio_campaign_human_id", "aio_showcase_campaign", "aio_flow_uuid",
             "fb_campaign_id", "fb_adset_id", "fb_ad_id", "google_campaign_id", "binom_trk_camp",
-            "ad_library_page_id", "ad_library_id"]
+            "ad_library_page_id", "ad_library_id", "social_account"]
 conflict_features = ["aio_campaign_uuid", "binom_trk_camp"]
 conflict_weight = 2.0
 conflict_veto = true
-describe = "Same campaign id in the tracker, same Meta ad or advertiser page"
+describe = "Same campaign id in the tracker, same Meta ad or advertiser page, same posting account on X"
 
 [relations.shared_domain]
 # ext: campaign recall 0.84 -> 0.71, operator P 0.97 -> 0.87; sample LOO 13 -> 12;

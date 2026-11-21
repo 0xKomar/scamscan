@@ -64,6 +64,18 @@ def format_email(row: dict) -> Tuple[str, str]:
     if links:
         parts += ["", "Linki w poście:"] + [f"- {link}" for link in links]
 
+    # Result of the campaign analysis (python -m ftf.intake.xposts), when it already ran.
+    if row.get("analyzed_at"):
+        verdict = {
+            "attach": "pasuje do znanej kampanii",
+            "new_with_reports": "nowa kampania razem z innymi zgłoszeniami",
+            "new": "nowy wzorzec, brak powiązań",
+        }.get(row.get("campaign_decision"), row.get("campaign_decision"))
+        campaign = f" ({row['campaign_id']})" if row.get("campaign_id") else ""
+        parts += ["", "Analiza kampanii:", f"- Wynik: {verdict}{campaign}"]
+        if row.get("campaign_summary"):
+            parts.append(f"- {row['campaign_summary']}")
+
     if row.get("tagged_by_username"):
         tagger = (
             f"@{row['tagged_by_username']} [ID {row.get('tagged_by_id')}], "

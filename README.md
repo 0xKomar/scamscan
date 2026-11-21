@@ -63,6 +63,24 @@ frontend/          interfejs (do zbudowania) + fixtures odpowiedzi API
 | `python -m ftf.run assign --features FEATURES --item ID` | przypisanie jednego materiału względem reszty |
 | `python -m ftf.discover.run_once --keyword K --every 6h` | cykliczne wyszukiwanie w bibliotece reklam Meta (wymaga `.[discover]` i `playwright install chromium`) |
 
+## Zgłoszenia z X (bot)
+
+Bot (`bot/`, uruchamiany co 10 minut w GitHub Actions) zapisuje w swojej bazie każdy post, pod którym ktoś go oznaczy. Most `ftf/intake/xposts.py` domyka pętlę:
+
+1. czyta posty jeszcze nieprzeanalizowane (`analyzed_at` puste),
+2. robi z nich rekordy cech: tekst, domeny z linków, obrazy i tekst z obrazów, konto publikujące,
+3. uruchamia analizę razem z resztą materiałów (`--base-features`), więc post może dołączyć do znanej kampanii albo utworzyć nową z innymi zgłoszeniami,
+4. zapisuje wynik w wierszu posta (`campaign_id`, `campaign_decision`, `campaign_summary`, `analysis`, `analyzed_at`). E-mail bota dołącza ten wynik, jeśli analiza już przeszła.
+
+```bash
+# lokalna baza bota
+.venv/bin/python -m ftf.intake.xposts --sqlite bot/xbot.db --base-features out/features --every 10m
+# Supabase (SUPABASE_URL, SUPABASE_SECRET_KEY w środowisku albo .env); najpierw dodaj kolumny z bot/schema.sql
+.venv/bin/python -m ftf.intake.xposts --supabase --base-features out/features --base-features data/discover/features
+```
+
+Linki z postów są zapisywane jako dane i nigdy nie są otwierane. Media pobieramy tylko z CDN mediów X.
+
 ## Dane i prywatność
 
 - Materiały organizatora, pobrane zbiory, wyniki crawlera i przebiegi trafiają do katalogów wykluczonych z repozytorium (`data/`, `runs/`, `out/`, `state/`). Regulamin zabrania rozpowszechniania materiałów, a zawierają one cudze tokeny dostępu i adresy IP odwiedzających.

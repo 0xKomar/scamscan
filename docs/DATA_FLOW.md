@@ -9,11 +9,13 @@ flowchart LR
         A2[Biblioteka reklam Meta<br/>ftf.discover]
         A3[Zbiory publiczne<br/>ftf.adapters]
         A4[Nowy materiał<br/>upload w API]
+        A5[Zgłoszenia z X<br/>bot + ftf.intake.xposts]
     end
     A1 --> S1[1. ingest<br/>podział na materiały]
     S1 --> S2[2. extract<br/>rekord cech na materiał]
     A2 --> R[(rekordy cech JSON)]
     A3 --> R
+    A5 --> R
     S2 --> R
     R --> S3[3. enrich<br/>RDAP, cechy z HTML/HAR,<br/>filtr infrastruktury, obrazy]
     S3 --> S4[4. link<br/>porównanie par,<br/>wagi dowodów na 4 poziomach]

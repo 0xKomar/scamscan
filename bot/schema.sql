@@ -10,3 +10,10 @@ create table if not exists public.bot_state (key text primary key, value text no
 alter table public.posts enable row level security;
 alter table public.bot_state enable row level security;
 grant select, insert, update on public.posts, public.bot_state to service_role;
+
+-- Analysis results written back by follow-the-fake (python -m ftf.intake.xposts).
+alter table public.posts add column if not exists campaign_id text;
+alter table public.posts add column if not exists campaign_decision text;
+alter table public.posts add column if not exists campaign_summary text;
+alter table public.posts add column if not exists analysis jsonb;
+alter table public.posts add column if not exists analyzed_at timestamptz;
