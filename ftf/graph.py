@@ -639,11 +639,49 @@ class Graph:
         return next(g for g in self.groups if item_id in g)
 
 
+TEXT_TERMS_PER_ITEM = 12
+"""Highest-weighted TF-IDF terms per material used to find near-identical texts."""
+
+
+def candidate_pairs(corpus: Corpus, ids: list[str]) -> list[tuple[str, str]]:
+    """Pairs that could be linked at some level, found by blocking instead of comparing all pairs.
+
+    A pair can only be linked if a family that is allowed to create links fires, so
+    candidates come from three lanes:
+      1. sharing a non-common value of a feature type in such a family (identifiers,
+         domains, hosts, files, images, titles, kit traces ...);
+      2. sharing one of the most characteristic text terms (near-identical text);
+      3. both having an HTML fingerprint (TLSH), which few materials do.
+    Corroboration-only families cannot link on their own and create no candidates.
+    """
+    cfg = corpus.cfg
+    linking_types = {t for t, f in cfg.type_to_family.items() if not cfg.families[f].corroboration_only}
+    linking_types.add("visual_phash")
+    wanted = set(ids)
+    buckets: dict[tuple[str, str], list[str]] = collections.defaultdict(list)
+    for iid in ids:
+        it = corpus.items[iid]
+        for t in linking_types & set(it.features):
+            for v in it.features[t]:
+                if not corpus.is_common(t, v):
+                    buckets[(t, v)].append(iid)
+        terms = sorted(corpus.sim.vec.get(iid, {}).items(), key=lambda kv: -kv[1])[:TEXT_TERMS_PER_ITEM]
+        for term, _ in terms:
+            buckets[("_text", term)].append(iid)
+    pairs: set[tuple[str, str]] = set()
+    for members in buckets.values():
+        if len(members) > 1:
+            pairs.update(itertools.combinations(sorted(members), 2))
+    with_html = sorted(i for i in ids if corpus.items[i].html_tlsh)
+    pairs.update(itertools.combinations(with_html, 2))
+    return sorted(p for p in pairs if p[0] in wanted and p[1] in wanted)
+
+
 def build_graph(corpus: Corpus, level: str, ids: list[str] | None = None,
                 hit_cache: dict | None = None) -> Graph:
     ids = list(corpus.items) if ids is None else ids
     edges = []
-    for x, y in itertools.combinations(ids, 2):
+    for x, y in candidate_pairs(corpus, ids):
         a, b = corpus.items[x], corpus.items[y]
         hits = None
         if hit_cache is not None:
