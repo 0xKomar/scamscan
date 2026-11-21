@@ -86,7 +86,7 @@ def test_link_sentence_separates_primary_and_corroborating(ex):
     link = ex["levels"]["campaign"]["links"]["campaign_a_v1|campaign_a_v2"]
     assert link["linked"] and link["strength"] in ("pewne", "mocne", "umiarkowane")
     corrob = [p for p in link["supporting"] if p["role"] == "corroborating"]
-    assert any(p["family"] == "ad_account" for p in corrob)   # operator tier: only corroborates at campaign level
+    assert any(p["family"] in ("ad_account", "operator_id") for p in corrob)   # operator tier: only corroborates at campaign level
     s = link["sentence"]
     assert "Potwierdzają:" in s
     head = s.split("Potwierdzają:")[0]

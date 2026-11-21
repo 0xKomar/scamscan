@@ -6,7 +6,7 @@ Narzędzie łączy pojedyncze podejrzane reklamy i strony docelowe w kampanie os
 - Przepływ danych przez etapy: [docs/DATA_FLOW.md](docs/DATA_FLOW.md)
 - API dla interfejsu: [docs/API.md](docs/API.md), interaktywnie pod `/docs` po uruchomieniu
 - Miejsce na interfejs i przykładowe odpowiedzi API: [frontend/](frontend/)
-- Wagi i rodziny dowodów (jedno miejsce strojenia): [config/relations.toml](config/relations.toml)
+- Wagi i rodziny dowodów (jedno miejsce strojenia): [config/relations.toml](config/relations.toml), czyli model domyślny z 15 rodzinami; pełny model z 43 rodzinami jest w [config/relations_full.toml](config/relations_full.toml) (porównanie w `docs/METHODOLOGY.md`, 5.3a)
 
 ## Szybki start
 

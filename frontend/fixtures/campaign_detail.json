@@ -82,7 +82,7 @@
    "linked": true,
    "hits": [
     {
-     "family": "ad_account",
+     "family": "operator_id",
      "tier": "operator",
      "corroboration_only": false,
      "strength": 1.0,
@@ -109,25 +109,6 @@
      "conflict_values": []
     },
     {
-     "family": "page_structure",
-     "tier": "tooling",
-     "corroboration_only": false,
-     "strength": 1.0,
-     "contribution": 0.8,
-     "values": [
-      "css_class=lead-form"
-     ],
-     "common_ignored": [
-      "css_class=article",
-      "css_class=copy",
-      "css_class=headline",
-      "css_class=lead"
-     ],
-     "detail": "",
-     "conflict": 0.0,
-     "conflict_values": []
-    },
-    {
      "family": "same_copy",
      "tier": "page",
      "corroboration_only": false,
@@ -143,19 +124,7 @@
      "conflict_values": []
     },
     {
-     "family": "dom_skeleton",
-     "tier": "tooling",
-     "corroboration_only": true,
-     "strength": 1.0,
-     "contribution": 0.5,
-     "values": [],
-     "common_ignored": [],
-     "detail": "structure similarity 1.00",
-     "conflict": 0.0,
-     "conflict_values": []
-    },
-    {
-     "family": "kit_template",
+     "family": "same_kit",
      "tier": "tooling",
      "corroboration_only": false,
      "strength": 0.5,
@@ -165,22 +134,6 @@
       "form_action_path=/api/v1/lead",
       "hidden_field_name=api_key",
       "url_path_pattern=/api/v1/lead"
-     ],
-     "common_ignored": [],
-     "detail": "",
-     "conflict": 0.0,
-     "conflict_values": []
-    },
-    {
-     "family": "narrative_entities",
-     "tier": "campaign",
-     "corroboration_only": true,
-     "strength": 1.0,
-     "contribution": 0.3,
-     "values": [
-      "person_name=start platf",
-      "price=4000 PLN",
-      "price=1000 PLN"
      ],
      "common_ignored": [],
      "detail": "",
@@ -200,21 +153,6 @@
      "conflict_values": []
     },
     {
-     "family": "url_parameters",
-     "tier": "tooling",
-     "corroboration_only": true,
-     "strength": 1.0,
-     "contribution": 0.1,
-     "values": [
-      "url_param_schema=utm_source",
-      "url_param_name=utm_source"
-     ],
-     "common_ignored": [],
-     "detail": "",
-     "conflict": 0.0,
-     "conflict_values": []
-    },
-    {
      "family": "same_layout",
      "tier": "page",
      "corroboration_only": false,
@@ -223,48 +161,6 @@
      "values": [],
      "common_ignored": [
       "dom_skeleton_hash=7c21510bed7841fa064a"
-     ],
-     "detail": "",
-     "conflict": 0.0,
-     "conflict_values": []
-    },
-    {
-     "family": "domain_shape",
-     "tier": "tooling",
-     "corroboration_only": true,
-     "strength": 0.0,
-     "contribution": 0.0,
-     "values": [],
-     "common_ignored": [
-      "domain_shape=words-medium-hyphen-.example"
-     ],
-     "detail": "",
-     "conflict": 0.0,
-     "conflict_values": []
-    },
-    {
-     "family": "server_fingerprint",
-     "tier": "tooling",
-     "corroboration_only": true,
-     "strength": 0.0,
-     "contribution": 0.0,
-     "values": [],
-     "common_ignored": [
-      "page_tld=example"
-     ],
-     "detail": "",
-     "conflict": 0.0,
-     "conflict_values": []
-    },
-    {
-     "family": "traffic_setup",
-     "tier": "tooling",
-     "corroboration_only": true,
-     "strength": 0.0,
-     "contribution": 0.0,
-     "values": [],
-     "common_ignored": [
-      "language=pl"
      ],
      "detail": "",
      "conflict": 0.0,

@@ -82,17 +82,11 @@
   "observed": null,
   "registered": null,
   "values_by_family": {
-   "page_structure": 9,
-   "kit_template": 4,
-   "narrative_entities": 3,
-   "ad_account": 2,
+   "(not scored)": 18,
+   "same_kit": 4,
+   "operator_id": 2,
    "same_copy": 2,
    "shared_domain": 2,
-   "url_parameters": 2,
-   "traffic_setup": 1,
-   "server_fingerprint": 1,
-   "referenced_hosts": 1,
-   "domain_shape": 1,
    "same_layout": 1
   }
  },
@@ -109,9 +103,9 @@
      "linked": true,
      "conflict": 0,
      "families": [
-      "ad_account",
+      "operator_id",
       "near_identical_text",
-      "page_structure"
+      "same_copy"
      ]
     },
     {
@@ -123,13 +117,6 @@
     },
     {
      "other": "campaign_b_v2",
-     "weight": 0.0,
-     "linked": false,
-     "conflict": 0,
-     "families": []
-    },
-    {
-     "other": "unrelated_page",
      "weight": 0.0,
      "linked": false,
      "conflict": 0,
@@ -149,9 +136,9 @@
      "linked": true,
      "conflict": 0,
      "families": [
-      "ad_account",
+      "operator_id",
       "near_identical_text",
-      "page_structure"
+      "same_copy"
      ]
     },
     {
@@ -163,13 +150,6 @@
     },
     {
      "other": "campaign_b_v2",
-     "weight": 0.0,
-     "linked": false,
-     "conflict": 0,
-     "families": []
-    },
-    {
-     "other": "unrelated_page",
      "weight": 0.0,
      "linked": false,
      "conflict": 0,
@@ -185,13 +165,13 @@
    "links": [
     {
      "other": "campaign_a_v2",
-     "weight": 3.896,
+     "weight": 3.607,
      "linked": true,
      "conflict": 0,
      "families": [
-      "ad_account",
+      "operator_id",
       "near_identical_text",
-      "page_structure"
+      "same_copy"
      ]
     },
     {
@@ -203,13 +183,6 @@
     },
     {
      "other": "campaign_b_v2",
-     "weight": 0.0,
-     "linked": false,
-     "conflict": 0,
-     "families": []
-    },
-    {
-     "other": "unrelated_page",
      "weight": 0.0,
      "linked": false,
      "conflict": 0,
@@ -225,13 +198,13 @@
    "links": [
     {
      "other": "campaign_a_v2",
-     "weight": 5.307,
+     "weight": 3.607,
      "linked": true,
      "conflict": 0,
      "families": [
-      "ad_account",
+      "operator_id",
       "near_identical_text",
-      "page_structure"
+      "same_copy"
      ]
     },
     {
@@ -243,13 +216,6 @@
     },
     {
      "other": "campaign_b_v2",
-     "weight": 0.0,
-     "linked": false,
-     "conflict": 0,
-     "families": []
-    },
-    {
-     "other": "unrelated_page",
      "weight": 0.0,
      "linked": false,
      "conflict": 0,

@@ -1,7 +1,7 @@
 {
- "id": "20261121T171147Z-bb2fc3",
+ "id": "20261121T173248Z-66a603",
  "dir": null,
- "created_at": "2026-11-21T17:11:47+00:00",
+ "created_at": "2026-11-21T17:32:48+00:00",
  "params": {
   "data": "<project>/tests/fixtures/materials",
   "features": null,
@@ -17,8 +17,8 @@
    "name": "ingest",
    "title": "Find items in the input folder",
    "status": "done",
-   "started_at": "2026-11-21T17:11:47+00:00",
-   "finished_at": "2026-11-21T17:11:47+00:00",
+   "started_at": "2026-11-21T17:32:48+00:00",
+   "finished_at": "2026-11-21T17:32:48+00:00",
    "seconds": 0.0,
    "inputs": {
     "data": "<project>/tests/fixtures/materials"
@@ -43,9 +43,9 @@
    "name": "extract",
    "title": "Extract a feature record per item",
    "status": "done",
-   "started_at": "2026-11-21T17:11:47+00:00",
-   "finished_at": "2026-11-21T17:11:47+00:00",
-   "seconds": 0.27,
+   "started_at": "2026-11-21T17:32:48+00:00",
+   "finished_at": "2026-11-21T17:32:48+00:00",
+   "seconds": 0.22,
    "inputs": {
     "data": "<project>/tests/fixtures/materials",
     "video": false
@@ -78,11 +78,11 @@
    "name": "enrich",
    "title": "Enrich: domain registration, kit-agnostic features, shared-infrastructure filter, image matching",
    "status": "done",
-   "started_at": "2026-11-21T17:11:47+00:00",
-   "finished_at": "2026-11-21T17:11:47+00:00",
+   "started_at": "2026-11-21T17:32:48+00:00",
+   "finished_at": "2026-11-21T17:32:48+00:00",
    "seconds": 0.01,
    "inputs": {
-    "features": "<tmp>/tmpa276r1q9/20261121T171147Z-bb2fc3/02_extract/features",
+    "features": "<tmp>/tmpjzgmuum7/20261121T173248Z-66a603/02_extract/features",
     "rdap": null,
     "raw_data_for_generic_features": "<project>/tests/fixtures/materials",
     "config": "<project>/config/relations.toml"
@@ -92,7 +92,7 @@
     "common_limit": 4,
     "background_values": 9467,
     "items_with_registration_date": 0,
-    "not_scored_types": 0
+    "not_scored_types": 10
    },
    "artifacts": [
     "03_enrich/corpus.json"
@@ -103,8 +103,8 @@
    "name": "link",
    "title": "Compare items pairwise and weigh the evidence per link level",
    "status": "done",
-   "started_at": "2026-11-21T17:11:47+00:00",
-   "finished_at": "2026-11-21T17:11:47+00:00",
+   "started_at": "2026-11-21T17:32:48+00:00",
+   "finished_at": "2026-11-21T17:32:48+00:00",
    "seconds": 0.01,
    "inputs": {
     "items": 5,
@@ -117,25 +117,25 @@
    },
    "outputs": {
     "page": {
-     "pairs_with_evidence": 10,
+     "pairs_with_evidence": 6,
      "linked": 2,
      "blocked_by_conflict": 0,
      "cut_by_guard": 0
     },
     "campaign": {
-     "pairs_with_evidence": 10,
+     "pairs_with_evidence": 6,
      "linked": 2,
      "blocked_by_conflict": 0,
      "cut_by_guard": 0
     },
     "operator": {
-     "pairs_with_evidence": 10,
+     "pairs_with_evidence": 6,
      "linked": 2,
      "blocked_by_conflict": 0,
      "cut_by_guard": 0
     },
     "tooling": {
-     "pairs_with_evidence": 10,
+     "pairs_with_evidence": 6,
      "linked": 2,
      "blocked_by_conflict": 0,
      "cut_by_guard": 0
@@ -150,8 +150,8 @@
    "name": "group",
    "title": "Group linked items and keep campaign ids stable",
    "status": "done",
-   "started_at": "2026-11-21T17:11:47+00:00",
-   "finished_at": "2026-11-21T17:11:47+00:00",
+   "started_at": "2026-11-21T17:32:48+00:00",
+   "finished_at": "2026-11-21T17:32:48+00:00",
    "seconds": 0.0,
    "inputs": {
     "previous_state": null
@@ -192,12 +192,12 @@
    "name": "report",
    "title": "Explain groups, items and links (Polish)",
    "status": "done",
-   "started_at": "2026-11-21T17:11:47+00:00",
-   "finished_at": "2026-11-21T17:11:47+00:00",
-   "seconds": 0.02,
+   "started_at": "2026-11-21T17:32:48+00:00",
+   "finished_at": "2026-11-21T17:32:48+00:00",
+   "seconds": 0.01,
    "inputs": {},
    "outputs": {
-    "lines": 95,
+    "lines": 97,
     "explained": {
      "page": {
       "links": 2,

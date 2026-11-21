@@ -134,6 +134,16 @@ describe = "Ten sam tekst przycisku wezwania do działania; tylko potwierdza."
 label = "ten sam generator lub edytor obrazów"
 describe = "Ten sam generator AI (C2PA) lub program do edycji w metadanych obrazu; tylko potwierdza."
 
+[families.campaign_id]
+label = "ten sam identyfikator kampanii lub reklamy"
+describe = "Ten sam identyfikator kampanii w trackerze lub systemie reklamowym, ta sama reklama albo ta sama strona reklamodawcy w bibliotece Meta."
+[families.operator_id]
+label = "ten sam piksel, konto reklamowe lub właściciel"
+describe = "Ten sam piksel reklamowy, konto reklamowe, właściciel konta w trackerze albo konfiguracja źródła ruchu."
+[families.same_kit]
+label = "ten sam kit strony"
+describe = "Ten sam szablon landingu, układ formularza, wywołania serwera, ścieżki plików kitu lub zmienne JavaScript kitu."
+
 [features]
 aio_landing_uuid = "identyfikator landingu w trackerze AIO"
 cdn_landing_path = "ścieżka landingu w CDN"

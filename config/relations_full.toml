@@ -1,0 +1,439 @@
+# Relation families for the evidence graph.
+#
+# Every feature type extracted from an item belongs to exactly one relation
+# family. Two items get an edge when they share values of one or more
+# families. Ideas adapted from Ledgerhound's clustering (typed relations,
+# corroboration-only relations, diversity bonus, stable campaign identity)
+# and from MISP's over-correlation cap. No code was copied.
+#
+# tier: the lowest link level at which this family can CREATE an edge.
+#   page      the same page re-hosted (same landing, same assets, same copy)
+#   campaign  the same campaign (tracker campaign ids, ad accounts, domains, offer)
+#   operator  the same operator account (tracker owner, affiliate keys)
+#   tooling   the same kit or platform only (templates, form layouts, page structure)
+# At a given level, families of a higher tier still add weight to an edge that
+# already exists, but cannot create one.
+#
+# corroboration_only: never creates an edge at any level, only strengthens one.
+#
+# min_shared (set kind): number of shared values needed for full strength; one
+# generic shared path (e.g. a tracker's "/click") must not link two kits.
+#
+# kind:
+#   id          one shared value is enough; strength = rarity of the rarest shared value
+#   set         many values per item; strength = rarity-weighted Jaccard of the sets
+#   similarity  continuous score computed from the item (text, structure)
+
+[scoring]
+# A value is "common, ignored" when it occurs in at least this share of items
+# AND in at least `over_correlation_min_items` items. Shown in the evidence, never scored.
+over_correlation_share = 0.4
+over_correlation_min_items = 4
+# ...and never more than this many items, however large the corpus (MISP uses 20).
+over_correlation_max_items = 25
+# Corroborating evidence can at most add this multiple of the primary evidence.
+corroboration_cap = 0.25
+# Added per extra PRIMARY relation family on an edge, up to `diversity_cap` families.
+diversity_bonus = 0.15
+diversity_cap = 3
+# Infrastructure families only count when both items were observed within this window.
+liveness_window_days = 90
+# Optional list of values seen on many benign pages (built by eval/background.py
+# from PhreshPhish): always treated as common. Path relative to the project root.
+background_common = "config/background/common_values.json"
+# Visual near-duplicates: maximum Hamming distance between 64-bit perceptual hashes.
+phash_max_distance = 6
+# When records carry pHash and dHash per image: both distances at most this.
+visual_pair_max_distance = 12
+
+[thresholds]
+# Minimum edge weight to link two items at each level.
+page = 0.8
+campaign = 0.8
+operator = 0.8
+tooling = 0.8
+# Assigning a new item: the best edge must reach the level threshold, and the
+# result is reported as "ambiguous" when the runner-up group is within this margin.
+ambiguity_margin = 0.25
+
+[guard]
+# Chaining guard: a single weak edge (a bridge) that joins two groups of two or
+# more items each is cut, and reported, unless it weighs at least this much.
+bridge_min_weight = 1.5
+
+[registry]
+# A newly computed group keeps a stored campaign id when at least this share
+# of the stored members is in it (so growing campaigns keep their id).
+same_campaign_jaccard = 0.5
+
+# ---------------------------------------------------------------- page tier
+[relations.same_landing]
+tier = "page"
+weight = 1.0
+kind = "id"
+features = ["aio_landing_uuid", "cdn_landing_path"]
+identifier = true
+describe = "Same landing page in the tracker"
+
+[relations.shared_page_assets]
+tier = "page"
+weight = 1.0
+kind = "set"
+features = ["asset_sha256", "media_sha256"]
+# one shared file is usually a widespread snippet (e.g. Cloudflare's email decoder)
+min_shared = 2
+describe = "Identical page files (public libraries removed)"
+
+[relations.shared_visuals]
+tier = "page"
+weight = 0.8
+kind = "set"
+features = ["visual_phash"]
+describe = "Near-identical images, screenshots or video frames"
+
+[relations.same_copy]
+tier = "page"
+weight = 0.7
+kind = "id"
+features = ["title", "headline", "meta_description"]
+describe = "Identical title or headline"
+
+[relations.same_layout]
+tier = "page"
+weight = 0.6
+kind = "id"
+features = ["dom_skeleton_hash"]
+describe = "Identical DOM skeleton (same layout even when text and classes rotate)"
+
+[relations.similar_html]
+tier = "page"
+weight = 0.7
+kind = "similarity"
+source = "tlsh"
+floor = 0.8
+describe = "Normalised HTML nearly identical (TLSH)"
+
+[relations.near_identical_text]
+tier = "page"
+weight = 0.8
+kind = "similarity"
+source = "text"
+floor = 0.85
+describe = "Visible text almost identical"
+
+# ---------------------------------------------------------------- campaign tier
+# conflict_features: identity values an item has only one of. When both items have
+# one and they differ, that is evidence AGAINST a link (Fellegi-Sunter style
+# disagreement weight). A conflict counts from the campaign level up to the
+# family's own tier; it never blocks "same page re-hosted".
+
+[relations.shared_inline_scripts]
+tier = "campaign"
+weight = 0.8
+kind = "set"
+features = ["inline_script_hash"]
+describe = "Identical inline scripts (trackers inject campaign config into them)"
+[relations.tracker_campaign]
+tier = "campaign"
+weight = 1.0
+kind = "id"
+features = ["aio_campaign_uuid", "aio_campaign_human_id", "aio_showcase_campaign", "aio_flow_uuid",
+            "fb_campaign_id", "fb_adset_id", "fb_ad_id", "google_campaign_id", "binom_trk_camp"]
+identifier = true
+conflict_features = ["aio_campaign_uuid", "binom_trk_camp"]
+# a tracker campaign id is one-to-one with a campaign: disagreement vetoes the link
+conflict_weight = 2.0
+conflict_veto = true
+describe = "Same campaign id in the tracker or ad platform"
+
+[relations.ad_account]
+# Operator tier: a pixel or ad account is reused across an operator's campaigns,
+# and one borrowed pixel merged two campaigns in the synthetic stress test.
+# Moving it here left campaign recall on the 113-item external set unchanged.
+tier = "operator"
+weight = 1.0
+kind = "id"
+features = ["fb_pixel", "google_ads_id", "push_sdk_client", "aio_launcher", "tracking_id"]
+identifier = true
+describe = "Same ad pixel, ad account, advertiser page or push-SDK client"
+
+[relations.ad_page]
+# The Meta advertiser page that ran the ad. For an ad-only input it is the only
+# identity there is. In 10.6k netlab-ufrj ads, 478 of 482 pages stayed within
+# one case study, so it is campaign evidence (unlike a borrowable pixel).
+tier = "campaign"
+weight = 1.0
+kind = "id"
+identifier = true
+features = ["ad_library_page_id"]
+describe = "Same Meta advertiser page"
+
+[relations.shared_domain]
+tier = "campaign"
+weight = 0.9
+kind = "id"
+features = ["page_domain", "page_reg_domain", "aio_domain_uuid"]
+describe = "Same landing domain"
+
+[relations.same_offer]
+tier = "campaign"
+weight = 0.6
+kind = "id"
+features = ["offer_name", "aio_campaign_name", "fb_campaign_name", "aio_landing_name",
+            "aio_landing_folder", "binom_land_id", "ad_library_page_name"]
+conflict_features = ["offer_name"]
+conflict_weight = 0.6
+describe = "Same offer, product or campaign name"
+
+# ---------------------------------------------------------------- operator tier
+[relations.operator_account]
+tier = "operator"
+weight = 0.9
+kind = "id"
+features = ["aio_owner_uuid", "aio_source_uuid", "binom_user_id", "aio_handle_key"]
+identifier = true
+conflict_features = ["aio_owner_uuid", "binom_user_id"]
+# an owner account id is one-to-one with an operator account: disagreement vetoes the link
+conflict_weight = 2.0
+conflict_veto = true
+describe = "Same tracker owner, traffic source config or affiliate key"
+
+[relations.shared_backend_host]
+# A third-party host that is not public infrastructure (a tracker, cloaker or
+# video zone) is shared by everything one operator runs, across campaigns.
+# Tested on 100 archive captures: as campaign evidence it gave 5 wrong
+# campaign links, as operator evidence none.
+tier = "operator"
+weight = 0.9
+kind = "id"
+features = ["har_host", "third_party_host", "cloaker_domain", "bunny_zone", "server_ip"]
+describe = "Same non-public third-party host (tracker, cloaker, media zone)"
+
+[relations.tracking_vocabulary]
+# Short tracking-parameter values in the ad click URL (e.g. bid=CK, acc=ab12_tv3)
+# and the media buyer's naming template for ad sets and campaigns. Mozo (2026)
+# separated four operators sharing one lure, registrar and registration days
+# only by such a token. Two shared values needed: a single one can be a default.
+tier = "operator"
+weight = 0.7
+kind = "set"
+min_shared = 2
+features = ["tracking_param_value", "ad_naming_template"]
+describe = "Same tracking-parameter vocabulary or ad naming template in click URLs"
+
+[relations.affiliate_keys]
+# Values that are per-affiliate in nutra and lead-gen kits, but also include
+# form-plugin defaults (e.g. gform_submission_method=iframe), so not identifiers.
+tier = "operator"
+weight = 0.8
+kind = "id"
+features = ["hidden_field_value", "cloaker_sid", "binom_trk", "binom_camp_id"]
+describe = "Same affiliate key, cloaker stream or tracker install"
+
+[relations.registrar_ns]
+tier = "operator"
+weight = 0.25
+kind = "id"
+features = ["registrar_ns"]
+corroboration_only = true
+infrastructure = true
+describe = "Same registrar and nameserver pair (common coincidence, corroboration only)"
+
+[relations.registration_batch]
+tier = "operator"
+weight = 0.5
+kind = "similarity"
+source = "registration"
+floor = 0.5
+corroboration_only = true
+infrastructure = true
+describe = "Domains registered within a day (full weight within an hour)"
+
+# ---------------------------------------------------------------- tooling tier
+[relations.kit_template]
+tier = "tooling"
+min_shared = 2
+weight = 0.8
+kind = "set"
+features = ["cdn_tenant", "aio_template_uuid", "aio_lander_type_uuid", "aio_form_uuid", "form_signature",
+            "form_action_path", "tracker_marker", "aio_field_name", "hidden_field_name", "url_path_pattern"]
+describe = "Same landing template, form layout or tracker markers"
+
+[relations.backend_shape]
+tier = "tooling"
+min_shared = 2
+weight = 0.8
+kind = "set"
+features = ["request_shape"]
+describe = "Same backend calls (method + templated path), i.e. same kit server side"
+
+[relations.kit_paths]
+tier = "tooling"
+min_shared = 2
+weight = 0.6
+kind = "set"
+features = ["asset_path", "landing_path_pattern"]
+describe = "Same uncommon asset or landing paths (kit file layout)"
+
+[relations.kit_runtime]
+tier = "tooling"
+weight = 0.6
+kind = "set"
+min_shared = 2
+features = ["window_var", "cookie_name"]
+describe = "Same custom JavaScript globals or cookie names set by the kit"
+
+[relations.reused_image]
+# One rare, non-trivial image reused on two pages (e.g. an edited fake
+# "payout proof" screenshot) points to shared content production even when
+# everything else differs. As a set it is drowned by the other images, so it
+# gets its own id-kind family. The extractor drops small and flat images.
+tier = "tooling"
+weight = 0.9
+kind = "id"
+features = ["visual_reuse"]
+exempt_from_common = true
+describe = "The same rare image reused (edited or recompressed copies included)"
+
+[relations.creative_text]
+# Word 4-grams of the text burned into the ad creative (OCR). Captions get
+# re-worded per page; the text inside the image usually does not.
+# Live Ad Library run: joined pages of one stock-tip lure without joining the
+# genuine broker page they impersonate.
+tier = "campaign"
+weight = 0.9
+kind = "set"
+min_shared = 3
+exempt_from_common = true
+features = ["ocr_shingle"]
+describe = "Same text inside the ad creative (OCR word 4-grams)"
+
+[relations.page_structure]
+tier = "tooling"
+weight = 0.8
+kind = "set"
+features = ["css_class"]
+describe = "Same CSS class vocabulary (rarity-weighted)"
+
+[relations.dom_skeleton]
+tier = "tooling"
+weight = 0.5
+kind = "similarity"
+# generic page builders share skeleton shingles; stress test: 2 of 6 look-alikes attached
+corroboration_only = true
+source = "structure"
+floor = 0.5
+describe = "Similar DOM tag sequence"
+
+# ---------------------------------------------------------------- corroboration only
+[relations.narrative]
+tier = "campaign"
+weight = 0.4
+kind = "similarity"
+source = "text"
+floor = 0.3
+ceiling = 0.85
+corroboration_only = true
+describe = "Overlapping wording (below near-identical)"
+
+[relations.narrative_entities]
+tier = "campaign"
+weight = 0.3
+kind = "set"
+features = ["person_name", "price"]
+corroboration_only = true
+describe = "Same people named or same prices"
+
+[relations.domain_shape]
+tier = "tooling"
+weight = 0.15
+kind = "id"
+features = ["domain_shape"]
+corroboration_only = true
+describe = "Same algorithmic domain-name shape"
+
+[relations.brand_favicon]
+# Clones copy the favicon of the brand they imitate (gazeta.pl, tvn24.pl), so a
+# shared favicon says "imitates the same brand", not "same kit".
+tier = "tooling"
+weight = 0.3
+kind = "id"
+features = ["favicon_sha256"]
+corroboration_only = true
+describe = "Same favicon (often the imitated brand's)"
+
+[relations.url_parameters]
+tier = "tooling"
+weight = 0.1
+kind = "set"
+features = ["url_param_schema", "url_param_name"]
+corroboration_only = true
+describe = "Same URL parameter names"
+
+[relations.generic_names]
+tier = "tooling"
+weight = 0.1
+kind = "set"
+features = ["script_name", "css_name", "asset_name_token"]
+corroboration_only = true
+describe = "Same generic file names"
+
+[relations.server_fingerprint]
+tier = "tooling"
+weight = 0.1
+kind = "id"
+features = ["server_header", "page_tld", "technology"]
+corroboration_only = true
+describe = "Same server header or TLD"
+
+[relations.referenced_hosts]
+tier = "tooling"
+weight = 0.2
+kind = "set"
+features = ["referenced_host"]
+corroboration_only = true
+describe = "Same hosts referenced in page code"
+
+[relations.traffic_setup]
+tier = "tooling"
+weight = 0.1
+kind = "id"
+features = ["aio_traffic_source", "aio_sub6", "binom_trafficsource", "aio_buyer_tag", "ad_account_tag",
+            "aio_source_name", "language"]
+corroboration_only = true
+describe = "Same traffic source or buyer tag"
+
+# ---------------------------------------------------------------- added by the extractor (ftf/extract.py)
+# Feature types read from ad screenshots, screen recordings and image metadata.
+
+[relations.ad_creative]
+tier = "campaign"
+weight = 1.0
+kind = "id"
+features = ["ad_library_id"]
+identifier = true
+describe = "Same Meta Ad Library ad id (the same ad, read from a library screenshot or yt-dlp metadata)"
+
+[relations.ad_display]
+tier = "campaign"
+weight = 0.4
+kind = "id"
+features = ["ad_display_domain"]
+corroboration_only = true
+describe = "Same domain shown in the ad caption (often a spoofed news outlet, so corroboration only)"
+
+[relations.ad_cta]
+tier = "tooling"
+weight = 0.1
+kind = "id"
+features = ["cta_text"]
+corroboration_only = true
+describe = "Same call-to-action button text"
+
+[relations.media_provenance]
+tier = "tooling"
+weight = 0.2
+kind = "set"
+features = ["c2pa_generator", "editing_software"]
+corroboration_only = true
+describe = "Same AI generator (C2PA) or image-editing software in image metadata"

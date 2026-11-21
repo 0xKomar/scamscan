@@ -337,11 +337,22 @@ class Similarities:
 
 # ---------------------------------------------------------------- corpus
 
+_PLACEHOLDER = re.compile(r"^\s*(0+|-+|null|none|undefined|nan|n/a|\{\{?[^}]*\}\}?|\[[^\]]*\]|x+)\s*$", re.I)
+
+
 class Corpus:
     def __init__(self, items: list[Item], cfg: Config):
         self.cfg = cfg
         self.items = {it.id: it for it in items}
         self.n = len(items)
+        # Placeholder ids (binom_user_id="0", "{clickid}", "null") are not identities: one such value
+        # linked 84 unrelated pages in PhreshPhish because identifiers are never treated as common.
+        id_types = {t for t, f in cfg.type_to_family.items() if cfg.families[f].identifier}
+        for it in items:
+            for t in id_types & set(it.features):
+                it.features[t] = {v for v in it.features[t] if not _PLACEHOLDER.match(v.split("=", 1)[-1])}
+                if not it.features[t]:
+                    del it.features[t]
         self.df: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
         for it in items:
             for t, vals in it.features.items():

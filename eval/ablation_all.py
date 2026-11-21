@@ -73,7 +73,7 @@ class Variant:
 
 
 def make_rule(strong: set[str], copy_fams: set[str], need_copies: int = 2, min_strength: float = 0.5,
-              name: str = ""):
+              name: str = "", strong_min: float | None = None):
     """Link when one strong family matches, or >= need_copies copy families match (each at
     strength >= min_strength, tier <= level, not corroboration-only). Conflict vetoes still apply.
     Edge weight = number of matching signals (so the chaining guard cuts single-signal bridges)."""
@@ -81,7 +81,8 @@ def make_rule(strong: set[str], copy_fams: set[str], need_copies: int = 2, min_s
         rank = LEVEL_RANK[level]
         ok = [h for h in hits if not h.corroboration_only and LEVEL_RANK[h.tier] <= rank
               and h.strength >= min_strength]
-        n_strong = sum(h.family in strong for h in ok)
+        smin = min_strength if strong_min is None else strong_min
+        n_strong = sum(h.family in strong and h.strength >= smin for h in ok)
         n_copy = sum(h.family in copy_fams for h in ok)
         vetoed = any(h.veto and level != "page" and rank <= LEVEL_RANK[h.tier] for h in hits)
         linked = (n_strong >= 1 or n_copy >= need_copies) and not vetoed
@@ -594,6 +595,14 @@ def simple_rule_variants() -> list[Variant]:
                 rule=make_rule(strong - {"shared_visuals"}, weak | {"shared_visuals"})),
         Variant("rule G: E, strength >= 0.3", "relations_simple",
                 rule=make_rule(strong, weak, min_strength=0.3)),
+        Variant("rule H: one strong signal (rarity >= 0.9) or any 2 signals (>= 0.3)", "relations_simple",
+                rule=make_rule(strong, strong | weak, min_strength=0.3, strong_min=0.9)),
+        Variant("rule I: H with strong rarity >= 0.8", "relations_simple",
+                rule=make_rule(strong, strong | weak, min_strength=0.3, strong_min=0.8)),
+        Variant("rule J: one strong signal (>= 0.9) or 2 weak (>= 0.5)", "relations_simple",
+                rule=make_rule(strong, weak, min_strength=0.5, strong_min=0.9)),
+        Variant("rule K: one strong signal (>= 0.9) or any 2 signals (>= 0.5)", "relations_simple",
+                rule=make_rule(strong, strong | weak, min_strength=0.5, strong_min=0.9)),
     ]
 
 

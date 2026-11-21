@@ -3,38 +3,7 @@
  "level": "campaign",
  "group": null,
  "size": 1,
- "sentence": "unrelated_page nie ma grupy na poziomie „kampania”. Najbliżej jest campaign_a_v1 (grupa C-001), ale wspólne są tylko wartości zbyt powszechne, żeby coś znaczyć; brak wspólnej rzadkiej wartości.",
+ "sentence": "unrelated_page nie ma grupy na poziomie „kampania”: nie dzieli z żadnym materiałem żadnej wartości ani podobieństwa.",
  "links": [],
- "nearest": [
-  {
-   "item": "campaign_a_v1",
-   "group": "C-001",
-   "status": "common_only",
-   "raw_weight": 0.0,
-   "weight": 0.0,
-   "reason": "wspólne są tylko wartości zbyt powszechne, żeby coś znaczyć",
-   "missing": "brak wspólnej rzadkiej wartości",
-   "sentence": "campaign_a_v1 i unrelated_page: brak połączenia na poziomie „kampania”, bo wspólne są tylko wartości zbyt powszechne, żeby coś znaczyć."
-  },
-  {
-   "item": "campaign_a_v2",
-   "group": "C-001",
-   "status": "common_only",
-   "raw_weight": 0.0,
-   "weight": 0.0,
-   "reason": "wspólne są tylko wartości zbyt powszechne, żeby coś znaczyć",
-   "missing": "brak wspólnej rzadkiej wartości",
-   "sentence": "campaign_a_v2 i unrelated_page: brak połączenia na poziomie „kampania”, bo wspólne są tylko wartości zbyt powszechne, żeby coś znaczyć."
-  },
-  {
-   "item": "campaign_b_v1",
-   "group": "C-002",
-   "status": "common_only",
-   "raw_weight": 0.0,
-   "weight": 0.0,
-   "reason": "wspólne są tylko wartości zbyt powszechne, żeby coś znaczyć",
-   "missing": "brak wspólnej rzadkiej wartości",
-   "sentence": "campaign_b_v1 i unrelated_page: brak połączenia na poziomie „kampania”, bo wspólne są tylko wartości zbyt powszechne, żeby coś znaczyć."
-  }
- ]
+ "nearest": []
 }

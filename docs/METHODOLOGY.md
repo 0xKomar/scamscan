@@ -299,6 +299,19 @@ Usunięcie każdej z 33 pozostałych rodzin nie zmienia żadnej zmierzonej liczb
 
 **Ocena.** Na tym zbiorze wynik niosą cztery proste rodziny: domena, identyczne pliki, obrazy i tytuł. Większość połączeń jest nadmiarowo uzasadniona. Nie znaczy to, że pozostałe rodziny są zbędne. Archiwalne skany urlscan prawie nie mają obiektów trackera, identyfikatorów reklam ani kreacji, więc rodziny na takie wejścia (`tracker_campaign`, `ad_page`, `creative_text`, `reused_image`) nie mają tu na czym działać. Działają na materiałach organizatora i na reklamach z biblioteki Meta. Dla NASK ważny wniosek jest taki: przy przechwyceniach samej strony najbardziej opłaca się zbierać kompletne pliki strony i HAR. Przy reklamach opłaca się zbierać identyfikatory biblioteki i kreacje.
 
+### 5.3a Model domyślny: 15 rodzin zamiast 43
+
+Ablację powtórzyliśmy na wszystkich siedmiu zbiorach: 113 zewnętrznych, 13 organizatora, test syntetycznych wariantów, reklamy z biblioteki Meta, Purino, NetLab, PhreshPhish (`eval/ablation_all.py`, `eval/ablation_all_report.md`). Rodziny, które nigdzie nic nie zmieniały, usunęliśmy. Pokrewne identyfikatory i elementy kitu połączyliśmy w jedną rodzinę każde (`campaign_id`, `operator_id`, `same_kit`). Zostawiliśmy też dwie rodziny szablonu HTML (`similar_html`, `same_layout`), bo materiały z DOM nie mają w naszych danych etykiet, a te rodziny łączą klony phishingu tej samej marki. Pełny model z 43 rodzinami jest w `config/relations_full.toml`.
+
+| Model | 113: kampania P/R · operator P/R | 13: LOO | warianty syntetyczne: kampania · narzędzie (błędne) | PhreshPhish: fałszywe połączenia kampania · operator |
+|---|---|---|---|---|
+| pełny (43 rodziny) | 1.00/0.84 · 0.97/0.89 | 13/13 | 193+36 (0) · 199+24 (12) | 2/9 · 188/26 |
+| domyślny (15 rodzin) | 1.00/0.84 · 0.97/0.90 | 13/13 | 193+36 (0) · 199+30 (6) | 1/2 · 130/9 |
+
+PhreshPhish: liczby to połączenia zwykła strona–inna strona / zwykła strona–phishing. Na reklamach Meta, Purino i NetLab oba modele dają identyczne grupy. Przy okazji wyszedł błąd: identyfikator zastępczy `binom_user_id = "0"` łączył 84 niezwiązane strony, bo identyfikatory nigdy nie są „powszechne”. Silnik odrzuca teraz wartości zastępcze identyfikatorów (`0`, `null`, `{clickid}` itp.).
+
+Sprawdziliśmy też regułę bez wag: „połącz przy jednym mocnym sygnale albo dwóch słabych”. Na poziomie kampanii jest blisko modelu ważonego, ale precyzja operatora spada do 0.84. Dlatego służy jako sposób tłumaczenia połączeń, a nie zamiast wag.
+
 ### 5.4 Zbiory publiczne (`eval/datasets_report.md`)
 
 Pomiary wykonano przed wprowadzeniem trzech zmian, które obecna konfiguracja już zawiera: identyfikatorów bez limitu powszechności, rodziny `ad_page` na poziomie kampanii i listy tła. Ich efekt zmierzyliśmy osobno, łatając silnik w skrypcie (`eval/datasets_proposals.md`), i podajemy go w kolumnie „po”.
