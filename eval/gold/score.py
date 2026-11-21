@@ -230,7 +230,7 @@ def main():
               f"- final labels: {dict(finals)}; scored (resolved, not unclear): {len(labelled)}",
               f"- A/B raw agreement {agree}/{len(both)}; Cohen's kappa 4-class {fmt(k4)}, binary same_campaign {fmt(k2)}",
               "- **Caveat:** A and B are two runs of the same model family (Claude). Their agreement overstates real "
-              "reliability; human review of contested pairs and of the 10% hash sample is mandatory.",
+              "reliability; contested pairs and the 5% hash sample go to review (human or a Claude adjudicator, recorded in reviewed_by).",
               f"- human override rate: {overridden}/{len(resolved)}" + (" (no human decisions yet)" if not resolved else ""),
               ""]
     if not labelled:

@@ -57,7 +57,16 @@ class Family:
     min_shared: int = 1             # set kind: shared values needed for full strength
     exempt_from_common: bool = False  # mass reuse IS the signal (one creative on many throwaway pages)
     identifier: bool = False         # one-to-one ids: never common, always full strength
+    level_weights: tuple[tuple[str, float], ...] = ()  # weight from a higher link level up, e.g. (("operator", 1.0),)
     describe: str = ""
+
+    def scale_at(self, level: str) -> float:
+        """Factor on this family's contribution at a link level (1.0 unless level_weights says otherwise)."""
+        best = None
+        for lvl, w in self.level_weights:
+            if LEVEL_RANK[lvl] <= LEVEL_RANK[level] and (best is None or LEVEL_RANK[lvl] > LEVEL_RANK[best[0]]):
+                best = (lvl, w)
+        return best[1] / self.weight if best and self.weight else 1.0
 
 
 @dataclass
@@ -87,6 +96,7 @@ class Config:
                 conflict_veto=bool(r.get("conflict_veto", False)), min_shared=int(r.get("min_shared", 1)),
                 exempt_from_common=bool(r.get("exempt_from_common", False)),
                 identifier=bool(r.get("identifier", False)),
+                level_weights=tuple((k, float(v)) for k, v in r.get("level_weights", {}).items()),
                 describe=r.get("describe", ""))
             if fams[name].tier not in LEVEL_RANK:
                 raise ValueError(f"relation {name}: unknown tier {fams[name].tier}")
@@ -495,16 +505,17 @@ def edge_at(a: Item, b: Item, level: str, corpus: Corpus, hits: list[Hit] | None
     cfg = corpus.cfg
     hits = pair_hits(a, b, corpus) if hits is None else hits
     rank = LEVEL_RANK[level]
-    primary = sum(h.contribution for h in hits
+    scale = {h.family: cfg.families[h.family].scale_at(level) for h in hits if h.family in cfg.families}
+    primary = sum(h.contribution * scale.get(h.family, 1.0) for h in hits
                   if not h.corroboration_only and LEVEL_RANK[h.tier] <= rank)
-    corr_raw = sum(h.contribution for h in hits
+    corr_raw = sum(h.contribution * scale.get(h.family, 1.0) for h in hits
                    if h.corroboration_only or LEVEL_RANK[h.tier] > rank)
     # disagreement on identity values: counts from campaign level up to the family's tier
     against = [h for h in hits if h.conflict and level != "page" and rank <= LEVEL_RANK[h.tier]]
     conflict = sum(h.conflict for h in against)
     vetoed = any(h.veto for h in against)
     fams = [h.family for h in hits if h.contribution > 0]
-    primary_fams = [h.family for h in hits if h.contribution >= 0.2 and not h.corroboration_only
+    primary_fams = [h.family for h in hits if h.contribution * scale.get(h.family, 1.0) >= 0.2 and not h.corroboration_only
                     and LEVEL_RANK[h.tier] <= rank]
     if primary <= 0:
         return Edge(a.id, b.id, level, 0.0, 0.0, round(corr_raw, 3), 0.0, round(conflict, 3), fams, hits)

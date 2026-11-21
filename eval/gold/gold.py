@@ -76,6 +76,7 @@ class GoldEntry(BaseModel):
     labeller_b_family: str = "claude (same family as A)"
     human_label: Label | None = None
     human_note: str = ""
+    reviewed_by: str = ""          # "human" or "claude-adjudicator"; a model ruling is not a human label
     review_status: ReviewStatus = ReviewStatus.pending
 
     @property

@@ -103,11 +103,28 @@ kind = "id"
 identifier = true
 features = ["aio_campaign_uuid", "aio_campaign_human_id", "aio_showcase_campaign", "aio_flow_uuid",
             "fb_campaign_id", "fb_adset_id", "fb_ad_id", "google_campaign_id", "binom_trk_camp",
-            "ad_library_page_id", "ad_library_id", "social_account"]
+            "ad_library_id"]
 conflict_features = ["aio_campaign_uuid", "binom_trk_camp"]
 conflict_weight = 2.0
 conflict_veto = true
-describe = "Same campaign id in the tracker, same Meta ad or advertiser page, same posting account on X"
+describe = "Same campaign id in the tracker or the same Meta ad"
+
+[relations.ad_page]
+# Same advertiser page on Meta or posting account on X. One page runs several
+# promotions (real advertisers: different shows, offers, products), so at campaign
+# level the page alone is not enough (0.5 < threshold 0.8) and needs a second signal
+# (same text, creative, landing); from operator level up it counts in full.
+# Gold set, campaign truth (P / R / F1), page as campaign id -> this:
+#   dev 0.84/0.88/0.86 -> 0.96/0.85/0.90, validation 0.77/0.89/0.83 -> 0.92/0.89/0.91;
+#   operator level unchanged (dev 0.99/0.89, validation 0.98/0.90).
+# Sample, external 113 and stress unchanged. Page as operator-only: campaign F1 0.79.
+tier = "campaign"
+weight = 0.5
+level_weights = { operator = 1.0 }
+kind = "id"
+identifier = true
+features = ["ad_library_page_id", "social_account"]
+describe = "Same advertiser page on Meta or posting account on X"
 
 [relations.shared_domain]
 # ext: campaign recall 0.84 -> 0.71, operator P 0.97 -> 0.87; sample LOO 13 -> 12;

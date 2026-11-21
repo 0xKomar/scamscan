@@ -45,7 +45,7 @@ label = "ten sam piksel lub konto reklamowe"
 describe = "Ten sam piksel reklamowy, konto reklamowe, klient push lub launcher."
 [families.ad_page]
 label = "ta sama strona reklamodawcy"
-describe = "Ta sama strona reklamodawcy w Meta."
+describe = "Ta sama strona reklamodawcy w Meta lub to samo konto publikujące na X. Na poziomie kampanii potrzebny drugi sygnał (ta sama treść, kreacja, strona docelowa); od poziomu operatora liczy się w pełni."
 [families.shared_domain]
 label = "ta sama domena"
 describe = "Ta sama domena strony docelowej."
@@ -136,7 +136,7 @@ describe = "Ten sam generator AI (C2PA) lub program do edycji w metadanych obraz
 
 [families.campaign_id]
 label = "ten sam identyfikator kampanii lub reklamy"
-describe = "Ten sam identyfikator kampanii w trackerze lub systemie reklamowym, ta sama reklama albo ta sama strona reklamodawcy w bibliotece Meta."
+describe = "Ten sam identyfikator kampanii w trackerze lub systemie reklamowym albo ta sama reklama w bibliotece Meta."
 [families.operator_id]
 label = "ten sam piksel, konto reklamowe lub właściciel"
 describe = "Ten sam piksel reklamowy, konto reklamowe, właściciel konta w trackerze albo konfiguracja źródła ruchu."

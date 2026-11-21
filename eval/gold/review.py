@@ -57,7 +57,7 @@ def build(rnd: str | None, first: int | None, out: str) -> int:
     return len(entries)
 
 
-def apply(path: str) -> None:
+def apply(path: str, by: str = "human") -> None:
     decisions = json.load(open(path, encoding="utf-8"))
     entries = load_entries()
     byid = {e.pair_id: e for e in entries}
@@ -75,9 +75,10 @@ def apply(path: str) -> None:
             continue
         byid[pid].human_label = Label(label)
         byid[pid].human_note = note or ""
+        byid[pid].reviewed_by = by
         done += 1
     save_entries(entries)
-    print(f"recorded {done} human labels; {skipped} left unresolved; unknown ids: {unknown or 'none'}")
+    print(f"recorded {done} labels by {by}; {skipped} left unresolved; unknown ids: {unknown or 'none'}")
 
 
 def main():
@@ -89,11 +90,12 @@ def main():
     b.add_argument("--out", default=os.path.join(REVIEW_DIR, "worksheet.md"))
     a = sub.add_parser("apply")
     a.add_argument("--decisions", required=True)
+    a.add_argument("--by", default="human", choices=["human", "claude-adjudicator"])
     args = ap.parse_args()
     if args.cmd == "build":
         build(args.round, args.first, args.out)
     else:
-        apply(args.decisions)
+        apply(args.decisions, args.by)
 
 
 if __name__ == "__main__":
