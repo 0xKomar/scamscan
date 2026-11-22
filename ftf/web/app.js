@@ -811,41 +811,156 @@ function renderAssign(r) {
 }
 
 // ------------------------------------------------------------ Meta Ad Library
+// ready-made phrases (same list as ftf/discover/run_once.py KEYWORDS_PL)
+const PHRASES = ["Sweet Bonanza", "kasyno online", "darmowe spiny", "Aviator gra", "Plinko", "Brzoska", "InPost akcje",
+  "platforma inwestycyjna", "Baltic Pipe", "bitcoin zarabiaj", "Nawrocki", "Olejnik", "Tusk inwestycja",
+  "zarobić 1000 zł dziennie", "prostata", "bóle stawów", "odchudzanie"];
+const DSTEPS = [["search", "Wyszukiwanie"], ["records", "Pobieranie reklam"], ["grouping", "Grupowanie"]];
+const roundWhen = (r) => { const m = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)/.exec(r || ""); return m ? `${Number(m[3])} ${["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"][m[2] - 1]}, ${m[4]}:${m[5]}` : r; };
+
 function renderLibrary() {
+  S.lib = S.lib || { picked: new Set(["platforma inwestycyjna", "Sweet Bonanza"]) };
+  const organizer = latestPerSource().find((r) => /udost/.test(r.source || ""));
   $("app").innerHTML = `<div class="wrap">
-    <div class="pagehead"><h1>Biblioteka reklam Meta</h1><p>Znajdź reklamy po słowach kluczowych i przeanalizuj je jednym kliknięciem.</p></div>
-    <form class="formcard" id="discoverForm">
-      <label class="field grow"><span>Słowa kluczowe, po przecinku</span><input id="keywords" type="text" value="inwestycja, zarabiaj, kasyno"></label>
-      <label class="field narrow"><span>Dni wstecz</span><input id="days" type="number" value="14" min="1" max="90"></label>
-      <label class="field narrow"><span>Maks. reklam</span><input id="maxAds" type="number" value="60" min="10" max="300"></label>
-      <button type="submit" class="btn" id="discoverBtn">Szukaj reklam</button>
-      <button type="button" class="btn line" id="discoverRunBtn" ${S.discoverJob?.done ? "" : "disabled"}>Analizuj znalezione</button>
-    </form>
-    <p class="runline" id="discoverState"></p><pre class="log" id="discoverLog" hidden></pre></div>`;
-  $("discoverForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const keywords = $("keywords").value.split(",").map((s) => s.trim()).filter(Boolean);
-    if (!keywords.length) { toast("Podaj co najmniej jedno słowo kluczowe.", true); return; }
-    try {
-      const j = await post("/discover", { keywords, days: +$("days").value, max_total: +$("maxAds").value, no_video: true });
-      S.discoverJob = j;
-      $("discoverLog").hidden = false; $("discoverBtn").disabled = true; $("discoverRunBtn").disabled = true;
-      $("discoverState").innerHTML = `<span class="loading" style="padding:0">Szukam reklam</span>`;
-      const t = setInterval(async () => {
-        if (!$("discoverLog")) { clearInterval(t); return; }
-        try {
-          const s = await get(`/discover/${enc(j.id)}`);
-          $("discoverLog").textContent = s.log_tail || "start…"; $("discoverLog").scrollTop = 1e9;
-          if (s.status !== "running") {
-            clearInterval(t); $("discoverBtn").disabled = false; S.discoverJob.done = s.status === "done";
-            $("discoverRunBtn").disabled = !S.discoverJob.done;
-            $("discoverState").textContent = s.status === "done" ? "Gotowe. Znalezione reklamy można przeanalizować." : `Wyszukiwanie zakończone: ${STATUS_PL[s.status] || s.status}.`;
-          }
-        } catch (err) { clearInterval(t); $("discoverBtn").disabled = false; fail("Biblioteka reklam")(err); }
-      }, 2000);
-    } catch (err) { fail("Biblioteka reklam")(err); }
-  };
-  $("discoverRunBtn").onclick = () => startRun({ features: S.discoverJob.features, keep_registry: true });
+    <div class="pagehead"><h1>Biblioteka reklam Meta</h1><p>Wyszukaj reklamy i sprawdź, czy łączą się ze znanymi kampaniami.</p></div>
+    <div class="libsplit">
+      <aside class="libside">
+        <form class="card libform" id="discoverForm">
+          <p class="fieldlabel">Czego szukać</p>
+          <div class="phrases">${PHRASES.map((k) => `<button type="button" class="phrase" aria-pressed="${S.lib.picked.has(k)}" data-k="${esc(k)}">${esc(k)}</button>`).join("")}</div>
+          <label class="field"><span>Własne słowa, po przecinku</span><input id="keywords" type="text" placeholder="np. darmowa platforma, dywidenda"></label>
+          <div class="row2">
+            <label class="field"><span>Dni wstecz</span><input id="days" type="number" value="14" min="1" max="90"></label>
+            <label class="field"><span>Limit reklam</span><input id="maxAds" type="number" value="60" min="10" max="300"></label>
+          </div>
+          <label class="field"><span>Dopasuj do analizy</span><select id="baseRun">
+            <option value="">bez dopasowania</option>
+            ${latestPerSource().filter((r) => r.status === "done").map((r) => `<option value="${esc(r.id)}" ${r.id === organizer?.id ? "selected" : ""}>${esc(runLabel(r))}</option>`).join("")}
+          </select></label>
+          <button type="submit" class="btn" id="discoverBtn">Szukaj reklam</button>
+        </form>
+        <section class="card history"><h2>Historia</h2><div id="rounds"><p class="loading">Wczytuję…</p></div></section>
+      </aside>
+      <section id="libOut" aria-live="polite"><div class="emptystate" style="margin-top:0"><h2>Wybierz frazy i szukaj</h2><p>Albo otwórz wcześniejsze wyszukiwanie z historii.</p></div></section>
+    </div></div>`;
+  document.querySelectorAll(".phrase").forEach((b) => b.onclick = () => {
+    const k = b.dataset.k; S.lib.picked.has(k) ? S.lib.picked.delete(k) : S.lib.picked.add(k);
+    b.setAttribute("aria-pressed", String(S.lib.picked.has(k)));
+  });
+  $("discoverForm").onsubmit = startDiscover;
+  loadRounds();
+  if (S.lib.job && S.lib.jobRunning) pollDiscover(S.lib.job);
+  else if (S.lib.round) openRound(S.lib.round);
+}
+
+async function loadRounds() {
+  try {
+    const rounds = await get("/discover/rounds");
+    S.lib.rounds = rounds;
+    $("rounds").innerHTML = rounds.length ? rounds.map((r) => `<button type="button" class="roundrow ${r.round === S.lib.round ? "on" : ""}" data-round="${esc(r.round)}">
+      <span class="rw">${esc(roundWhen(r.round))}${r.blocked ? ` <em class="blk">zablokowane</em>` : ""}</span>
+      <span class="rk">${esc((r.keywords || []).join(", "))}</span>
+      <span class="rn">${esc(plural(r.ads || 0, "reklama", "reklamy", "reklam"))}${r.formed ? `, ${plural(r.formed, "nowa kampania", "nowe kampanie", "nowych kampanii")}` : ""}${r.attached ? `, ${r.attached} dołączyło` : ""}</span>
+    </button>`).join("") : `<p class="hint">Jeszcze nic nie szukano.</p>`;
+    $("rounds").querySelectorAll("[data-round]").forEach((b) => b.onclick = () => openRound(b.dataset.round));
+  } catch (err) { $("rounds").innerHTML = `<p class="hint">${esc(err.message)}</p>`; }
+}
+
+async function startDiscover(e) {
+  e.preventDefault();
+  const own = $("keywords").value.split(",").map((x) => x.trim()).filter(Boolean);
+  const keywords = [...S.lib.picked, ...own];
+  if (!keywords.length) { toast("Wybierz frazę albo wpisz własną.", true); return; }
+  try {
+    const j = await post("/discover", { keywords, days: +$("days").value, max_total: +$("maxAds").value, no_video: true, base_run: $("baseRun").value || null });
+    S.lib.job = j; S.lib.jobRunning = true; S.lib.round = null;
+    pollDiscover(j);
+  } catch (err) { fail("Biblioteka reklam")(err); }
+}
+
+function stepper(stage, detail) {
+  const idx = stage === "done" ? 3 : DSTEPS.findIndex(([k]) => k === stage);
+  return `<div class="card dprog"><div class="dsteps">${DSTEPS.map(([k, pl], n) => `<div class="dstep ${n < idx ? "done" : n === idx ? "now" : ""}">
+      <i>${n < idx ? "✓" : n + 1}</i><b>${esc(pl)}</b>${n === idx && detail ? `<span>${esc(detail)}</span>` : ""}</div>`).join("")}</div>
+    ${idx < 3 ? `<div class="progress wide"><i></i></div>` : ""}</div>`;
+}
+function pollDiscover(j) {
+  $("discoverBtn").disabled = true;
+  $("libOut").innerHTML = stepper("search", "");
+  clearInterval(S.lib.timer);
+  S.lib.timer = setInterval(async () => {
+    if (!$("libOut")) { clearInterval(S.lib.timer); return; }
+    let s;
+    try { s = await get(`/discover/${enc(j.id)}`); } catch (err) { clearInterval(S.lib.timer); fail("Biblioteka reklam")(err); return; }
+    const log = `<details class="more"><summary>Szczegóły</summary><pre class="log">${esc(s.log_tail || "")}</pre></details>`;
+    if (s.stage === "blocked") {
+      clearInterval(S.lib.timer); S.lib.jobRunning = false; $("discoverBtn").disabled = false;
+      $("libOut").innerHTML = `<div class="card calm"><h2>Meta wstrzymała wyszukiwanie</h2><p>Biblioteka reklam poprosiła o weryfikację albo ograniczyła liczbę zapytań. Nie ponawiamy automatycznie. Spróbuj później albo z mniejszym limitem.</p>${log}</div>`;
+      loadRounds(); return;
+    }
+    if (s.status === "running") { $("libOut").innerHTML = stepper(s.stage, s.stage_detail) + log; return; }
+    clearInterval(S.lib.timer); S.lib.jobRunning = false; $("discoverBtn").disabled = false;
+    if (s.status === "done" && s.round) { await loadRounds(); openRound(s.round); }
+    else $("libOut").innerHTML = `<div class="card calm"><h2>Wyszukiwanie się nie udało</h2><p>Szczegóły poniżej.</p>${log}</div>`;
+  }, 1500);
+}
+
+function adCard(c) {
+  const sig = c.signals || {};
+  const chips = [...(sig.scam_category || []), ...(sig.brand_impersonated || []), ...(sig.person_ref || []), ...(sig.persuasion_technique || [])].slice(0, 4);
+  const dates = c.start ? `${day(c.start)}${c.end ? ` – ${day(c.end)}` : ""}` : "";
+  return `<article class="adcard">
+    <div class="adpic">${c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy" onerror="this.remove()">` : ""}</div>
+    <div class="adbody">
+      <p class="adwho">${esc(c.page_name || "")}${c.active ? `<span class="live">aktywna</span>` : ""}</p>
+      <p class="adtext">${esc([c.title, c.text].filter(Boolean).join(" · "))}</p>
+      ${chips.length ? `<div class="adchips">${chips.map((x) => `<span>${esc(x.label || x.value)}</span>`).join("")}</div>` : ""}
+      <p class="admeta">${esc(dates)}${c.display_domain ? `<span class="mono">${esc(c.display_domain)}</span>` : ""}</p>
+      <a class="textlink" href="${esc(c.library_url)}" target="_blank" rel="noopener noreferrer">Otwórz w Bibliotece reklam</a>
+    </div></article>`;
+}
+function groupSection(g, cards, kind) {
+  const ids = g.members || [...(g.new || []), ...(g.known || [])];
+  const mine = ids.map((id) => cards.get(id)).filter(Boolean);
+  const mats = g.materials || [];
+  return `<section class="card dgroup ${mats.length ? "hl" : ""}">
+    ${mats.length ? `<p class="matflag">Łączy się z ${mats.length === 1 ? "materiałem" : "materiałami"} ${mats.map((m) => `<b>${esc(m)}</b>`).join(", ")}</p>` : ""}
+    <header class="dghead">
+      <div><span class="tag mono">${esc(g.group)}</span> <span class="tag conf ${esc(g.confidence)}">${esc(CONF_PL[g.confidence] || g.confidence || "")}</span>
+        <h3>${esc(kind === "attached" ? "Dołączyły do znanej kampanii" : "Nowa kampania")}: ${esc(plural(g.size || ids.length, "reklama", "reklamy", "reklam"))}, ${esc(plural(g.pages || 1, "strona", "strony", "stron"))}</h3>
+        <p class="dgsub">${esc((g.page_names || []).join(", "))}${(g.landing_domains || []).length ? ` → <span class="mono">${esc(g.landing_domains.join(", "))}</span>` : ""}</p>
+        ${g.sample_text ? `<p class="dgquote">„${esc(g.sample_text.slice(0, 180))}${g.sample_text.length > 180 ? "…" : ""}”</p>` : ""}</div>
+      <div class="strip">${mine.filter((c) => c.thumb).slice(0, 5).map((c) => `<img src="${esc(c.thumb)}" alt="" loading="lazy" onerror="this.remove()">`).join("")}</div>
+    </header>
+    <details class="more"><summary>Pokaż reklamy (${mine.length})</summary><div class="adgrid">${mine.map(adCard).join("")}</div></details>
+  </section>`;
+}
+async function openRound(round) {
+  S.lib.round = round;
+  document.querySelectorAll(".roundrow").forEach((b) => b.classList.toggle("on", b.dataset.round === round));
+  $("libOut").innerHTML = `<p class="loading">Wczytuję wyniki…</p>`;
+  let d;
+  try { d = await get(`/discover/rounds/${enc(round)}`); } catch (err) { $("libOut").innerHTML = `<div class="card calm"><p>${esc(err.message)}</p></div>`; return; }
+  const cards = new Map((d.cards || []).map((c) => [c.id, c]));
+  const att = d.attached || [], formed = d.formed || [];
+  const solo = (d.cards || []).filter((c) => !c.campaign);
+  const order = (a, b) => (b.materials?.length || 0) - (a.materials?.length || 0) || (b.size || 0) - (a.size || 0);
+  $("libOut").innerHTML = `
+    <div class="dsum">
+      <div><b>${nf(d.ads || 0)}</b><span>znalezionych reklam</span></div>
+      <div><b>${nf(d.new_ads || 0)}</b><span>nowych</span></div>
+      <div><b>${nf(att.reduce((a, g) => a + (g.new || g.members || []).length, 0))}</b><span>dołączyło do znanych kampanii</span></div>
+      <div><b>${nf(formed.length)}</b><span>nowych kampanii</span></div>
+    </div>
+    ${d.blocked ? `<div class="card calm"><p>Część zapytań zablokowała Meta: ${esc(d.blocked)}. Pokazujemy to, co udało się pobrać.</p></div>` : ""}
+    ${(d.per_query || []).length ? `<div class="perq">${d.per_query.map((q) => `<span>${esc(q.query)} <b>${q.ads}</b></span>`).join("")}</div>` : ""}
+    ${[...att].sort(order).map((g) => groupSection(g, cards, "attached")).join("")}
+    ${[...formed].sort(order).map((g) => groupSection(g, cards, "formed")).join("")}
+    ${!att.length && !formed.length ? `<div class="card calm"><p>Żadna z nowych reklam nie łączy się w kampanię.</p></div>` : ""}
+    ${solo.length ? `<details class="card solos2"><summary>Bez kampanii <small>${esc(plural(solo.length, "reklama", "reklamy", "reklam"))}</small></summary><div class="adgrid">${solo.map(adCard).join("")}</div></details>` : ""}
+    <div class="nextstep"><p>Dodaj znalezione reklamy do pełnej analizy, żeby zobaczyć je na stronie kampanii.</p>
+      <button type="button" class="btn" id="discoverRunBtn">Analizuj znalezione</button></div>`;
+  $("discoverRunBtn").onclick = () => startRun({ features: S.health.discover_features, keep_registry: true });
 }
 
 // ------------------------------------------------------------ start
