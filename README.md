@@ -170,6 +170,12 @@ curl -s -XPOST "localhost:8000/api/runs/$RUN/assign" \
      -F 'files=@a/page.html;filename=a/page.html' -F 'files=@b/page.html;filename=b/page.html'
 ```
 
+## Jak grupujemy i jak to wyjaśniamy
+
+Materiały łączy krawędź tylko wtedy, gdy mają konkretne wspólne dowody (identyfikator kampanii, domena, obraz, tekst, kit strony), ważone rzadkością; sprzeczne identyfikatory blokują połączenie (weto). Grupy to spójne składowe grafu. Słabe połączenia, które skleiłyby dwie kampanie, są przecinane: najpierw słabe mosty (Tarjan), potem podział na społeczności (Louvain, rozdzielczość 0.1). Każde połączenie, brak połączenia i przecięcie ma w interfejsie i w `graph.json` status i powód po polsku („dlaczego połączone” / „dlaczego nie”). Złoty zbiór par: F1 kampanii 0.94 (dev) / 0.96 (walidacja), operatora 0.97 / 0.99.
+
+Opis krok po kroku, statusy wyjaśnień i parametry: [docs/CLUSTERING.md](docs/CLUSTERING.md).
+
 ## Struktura
 
 ```

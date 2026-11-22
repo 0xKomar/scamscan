@@ -236,6 +236,8 @@ Na każdym poziomie liczymy krawędzie dla wszystkich par. Grupy to spójne skł
 
 **Ochrona przed łańcuchowaniem.** Spójne składowe łączą łańcuchowo, więc jedna słaba krawędź może scalić dwie prawdziwe kampanie. Szukamy mostów (krawędzi, których usunięcie rozspaja składową, algorytm Tarjana). Most o wadze poniżej 1.5, który łączy dwie części po co najmniej dwa materiały, jest przecinany i raportowany. Powtarzamy, zaczynając od najsłabszego mostu, aż nie zostanie żaden taki most. Ochrona nie działa, gdy jedna strona mostu to pojedynczy materiał (patrz 5.3).
 
+**Podział na społeczności.** Po moście grupy od trzech materiałów dzielimy ważonym algorytmem Louvain (rozdzielczość 0.1, `[guard]` w `config/relations.toml`) i przecinamy krawędzie między społecznościami. Łapie to dwie gęste części trzymane przez kilka słabych połączeń, gdzie żadne nie jest mostem. Rozdzielczość wybrana na dev złotego zbioru: od 0.5 w górę dzielone są prawdziwe kampanie. Przecięte krawędzie mają w wyjaśnieniu status `cut_by_community`. Całość grupowania z wyjaśnialnością każdego kroku: `docs/CLUSTERING.md`.
+
 ### 4.2 Stałe identyfikatory kampanii
 
 Rejestr (`state.json`) zachowuje identyfikatory między przebiegami, na przykład `C-014`. Nowa grupa dziedziczy identyfikator, jeśli zawiera co najmniej połowę członków zapisanej grupy (`|g ∩ m| / |m| ≥ 0.5`). Dzięki temu kampania, która urosła z 11 do 24 reklam, zachowuje identyfikator. Rejestr zapisuje zdarzenia: nowa grupa, zmiana składu, scalenie wcześniejszych grup, rozpad grupy (pomysł z Ledgerhound).

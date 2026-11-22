@@ -1,4 +1,15 @@
-"""Grouping: connected components of linked edges, the chaining guard, candidate blocking and group shape."""
+"""Grouping: from scored pair edges to campaign groups. Overview with the explanation of each step: docs/CLUSTERING.md.
+
+Steps, in the order build_graph runs them:
+  1. candidate_pairs        blocking: only pairs sharing a rare value, a top text term or an HTML hash
+  2. edge_at (evidence.py)  edge weight from rarity-weighted evidence; vetoes and [requires] rules zero it
+  3. components             connected components of edges with weight > 0 (union-find)
+  4a. apply_chaining_guard  cut weak bridges between two parts of >= 2 items (Tarjan)   -> cut_reason "bridge"
+  4b. split_communities     weighted Louvain at low resolution cuts loosely joined parts -> cut_reason "community"
+  5. score_group, group_shape, spanning_edges   confidence, representative, weakest link, backbone
+
+Every cut edge keeps its weight and cut_reason, so ftf/explain.py can say why two items are apart.
+"""
 
 from __future__ import annotations
 
@@ -263,7 +274,7 @@ def cut_edges(ids: list[str], edges: list[Edge], guard: dict) -> list[Edge]:
     """Apply the [guard] rules to the linked edges (marks them cut) and return the cut edges.
 
     bridge_min_weight: the chaining guard (weak bridges between two groups).
-    community = "louvain" (experimental, off by default): also split groups into modularity communities.
+    community = "louvain" (on in config/relations.toml): also split groups into modularity communities.
     """
     cut = apply_chaining_guard(ids, edges, guard.get("bridge_min_weight", 0.0))
     if guard.get("community") == "louvain":
@@ -274,8 +285,8 @@ def cut_edges(ids: list[str], edges: list[Edge], guard: dict) -> list[Edge]:
 def split_communities(ids: list[str], edges: list[Edge], resolution: float) -> list[Edge]:
     """Split each connected group into weighted modularity communities (Louvain) and cut the edges between them.
 
-    Experimental alternative to the bridge guard: a group held together by a few weak links between two
-    dense parts comes apart even when no single link is a bridge. Deterministic (fixed node order).
+    Runs after the bridge guard: a group held together by a few weak links between two dense parts
+    comes apart even when no single link is a bridge. Deterministic (fixed node order).
 
     Measured (gold dev to choose, validation once; test untouched). Campaign F1 on dev: guard only 0.94;
     with Louvain at resolution 0.5 0.88, 1.0 0.62, 2.0 0.12: modularity splits large campaigns of uneven
