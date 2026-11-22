@@ -45,7 +45,10 @@ Przykładowe odpowiedzi każdego endpointu leżą w `frontend/fixtures/`. Powsta
 | `GET /api/materials?source=` | materiały zebrane w bazie, z podziałem na źródła | – |
 | `GET /api/materials/{id}/history?level=` | do jakiej kampanii materiał należał w kolejnych przebiegach (najnowszy pierwszy) | – |
 | `POST /api/discover` | wyszukiwanie w bibliotece reklam Meta w tle (`keywords`, `country`, `days`, `max_total`) | – |
-| `GET /api/discover/{job_id}` | status i koniec logu wyszukiwania | – |
+| `GET /api/discover/{job_id}` | status wyszukiwania: `stage` (`search` → `records` → `grouping` → `done` albo `blocked`), `stage_detail`, `round`, `summary`, koniec logu | – |
+| `GET /api/discover/rounds` | historia rund (z interfejsu i z harmonogramu), od najnowszej: liczba reklam, nowe, dołączone do kampanii, nowe kampanie, frazy, blokada | – |
+| `GET /api/discover/rounds/{round}` | jedna runda: podsumowanie, `attached` / `formed` (z `members` i `materials`: materiały spoza biblioteki w tej samej kampanii) oraz `cards`: karta każdej reklamy (link do biblioteki, strona, tekst, daty, miniatura, kampania, sygnały) | – |
+| `GET /api/discover/media/{round}/media/{file}?w=` | pobrana kreacja reklamy, tylko obrazy rastrowe; `w` = miniatura JPEG | – |
 
 **Sygnały ostrzegawcze** (`signals`, w śladzie materiału i w każdym elemencie `items` odpowiedzi `POST /assign`): co materiał oferuje, jak naciska i pod kogo się podszywa, bez werdyktu.
 `{"scam_category":[{"value","label"}], "persuasion_technique":[…], "brand_impersonated":[…], "person_ref":[…], "keyword":[do 8 słów], "registered":"<iso>"|null}`.

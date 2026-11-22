@@ -1120,9 +1120,155 @@ def start_discover(req: DiscoverRequest) -> dict:
         cmd += ["--base-features", base]
     with _lock:
         fh = open(log, "w", encoding="utf-8")  # noqa: SIM115  handle is the child's stdout; must outlive this request
-        proc = subprocess.Popen(cmd, cwd=HERE, stdout=fh, stderr=subprocess.STDOUT)
+        env = {**os.environ, "PYTHONUNBUFFERED": "1"}  # progress lines reach the log as they happen
+        proc = subprocess.Popen(cmd, cwd=HERE, stdout=fh, stderr=subprocess.STDOUT, env=env)
         _discover_jobs[jid] = dict(id=jid, pid=proc.pid, log=log, proc=proc, keywords=req.keywords)
     return {"id": jid, "poll": f"/api/discover/{jid}", "features": os.path.join(HERE, "data", "discover", "features")}
+
+
+# ---------------------------------------------------------------- discovery rounds (history and results)
+
+DISCOVER_ROOT = os.path.join(HERE, "data", "discover")
+_ROUND = re.compile(r"^\d{8}T\d{6}Z$")
+
+
+def _round_dir(round_id: str) -> str:
+    if not _ROUND.match(round_id) or not os.path.isfile(os.path.join(DISCOVER_ROOT, round_id, "summary.json")):
+        raise HTTPException(404, f"discovery round not found: {round_id}")
+    return os.path.join(DISCOVER_ROOT, round_id)
+
+
+def _round_ads(d: str) -> list[dict]:
+    p = os.path.join(d, "ads.jsonl")
+    if not os.path.exists(p):
+        return []
+    with open(p, encoding="utf-8") as fh:
+        return [json.loads(line) for line in fh if line.strip()]
+
+
+@app.get(
+    "/api/discover/rounds",
+    tags=["discovery"],
+    summary="Past discovery rounds (UI and scheduler), newest first, with what each one found",
+)
+def discover_rounds(limit: int = 30) -> list[dict]:
+    if not os.path.isdir(DISCOVER_ROOT):
+        return []
+    out = []
+    for name in sorted(os.listdir(DISCOVER_ROOT), reverse=True):
+        if not _ROUND.match(name) or not os.path.isfile(os.path.join(DISCOVER_ROOT, name, "summary.json")):
+            continue
+        sm = _json(os.path.join(DISCOVER_ROOT, name, "summary.json"))
+        queries = sm.get("keywords") or sorted(
+            {a.get("query") for a in _round_ads(os.path.join(DISCOVER_ROOT, name)) if a.get("query")}
+        )
+        # "page:<id> (C-023)" are follow-up queries the round adds itself (all ads of a suspicious page)
+        keywords = [q for q in queries if not q.startswith("page:")]
+        out.append(
+            dict(
+                round=name,
+                ads=sm.get("ads", 0),
+                new_ads=sm.get("new_ads", 0),
+                attached=len(sm.get("attached", [])),
+                formed=len(sm.get("formed", [])),
+                unlinked_new=sm.get("unlinked_new", 0),
+                blocked=sm.get("blocked"),
+                keywords=keywords,
+                followed_pages=len(queries) - len(keywords),
+            )
+        )
+        if len(out) >= limit:
+            break
+    return out
+
+
+@app.get(
+    "/api/discover/rounds/{round_id}",
+    tags=["discovery"],
+    summary="One discovery round: summary, campaigns joined or formed, and a card per ad found",
+)
+def discover_round(round_id: str) -> dict:
+    """Each ad card: library link, advertiser page, text, dates, thumbnail, the campaign it is in
+    (latest grouping of the discovery corpus) and its warning signals."""
+    from ftf.explain import signals
+
+    d = _round_dir(round_id)
+    sm = _json(os.path.join(d, "summary.json"))
+    level = sm.get("level", "campaign")
+    graph_path = os.path.join(DISCOVER_ROOT, "out", "graph.json")
+    groups = _json(graph_path)["levels"][level]["groups"] if os.path.exists(graph_path) else []
+    group_of = {m: g for g in groups for m in g["members"]}
+    feats = os.path.join(DISCOVER_ROOT, "features")
+    cards = []
+    for ad in _round_ads(d):
+        iid = f"fb_{ad['ad_archive_id']}"
+        rp = os.path.join(feats, iid + ".json")
+        rec = _json(rp) if os.path.exists(rp) else {}
+        g = group_of.get(iid)
+        thumb = next(
+            (
+                f"/api/discover/media/{quote(m)}?w=320"
+                for m in (rec.get("sources") or {}).get("media", [])
+                if os.path.splitext(m)[1].lower() in IMAGE_TYPES
+            ),
+            None,
+        )
+        body = next((b for b in ad.get("body") or [] if b and len(b) > 20), "")
+        cards.append(
+            dict(
+                id=iid,
+                library_url=ad.get("library_url") or f"https://www.facebook.com/ads/library/?id={ad['ad_archive_id']}",
+                page_name=ad.get("page_name"),
+                page_id=ad.get("page_id"),
+                page_likes=ad.get("page_like_count"),
+                title=(ad.get("titles") or [None])[0],
+                text=body[:400],
+                display_domain=(ad.get("display_domains") or [None])[0],
+                landing_url=(ad.get("landing_urls") or [None])[0],
+                start=ad.get("start_date"),
+                end=ad.get("end_date"),
+                active=ad.get("is_active"),
+                format=ad.get("display_format"),
+                query=ad.get("query"),
+                thumb=thumb,
+                campaign=g
+                and dict(
+                    id=g["id"],
+                    size=len(g["members"]),
+                    confidence=g.get("confidence"),
+                    materials=[m for m in g["members"] if not m.startswith("fb_")][:10],
+                ),
+                triage=rec.get("triage", []),
+                signals=signals(rec.get("title", ""), rec.get("text", ""), rec.get("features")) if rec else None,
+            )
+        )
+    # ads in a campaign first (largest first), then the rest
+    cards.sort(key=lambda c: (c["campaign"] is None, -(c["campaign"] or {}).get("size", 0), c["id"]))
+    return {**sm, "cards": cards}
+
+
+@app.get("/api/discover/media/{path:path}", tags=["discovery"], summary="A downloaded ad creative (raster only)")
+def discover_media(path: str, w: int | None = None):
+    root = os.path.realpath(DISCOVER_ROOT)
+    full = os.path.realpath(os.path.join(root, path))
+    parts = os.path.relpath(full, root).split(os.sep)
+    if not full.startswith(root + os.sep) or len(parts) != 3 or not _ROUND.match(parts[0]) or parts[1] != "media":
+        raise HTTPException(404, "no such image")
+    ext = os.path.splitext(full)[1].lower()
+    if ext not in IMAGE_TYPES or not os.path.isfile(full) or not _is_raster_image(full):
+        raise HTTPException(404, "no such image")
+    media_type = IMAGE_TYPES[ext]
+    if w is not None:
+        full, media_type = _thumbnail(root, full, max(80, min(int(w), 1600))), "image/jpeg"
+    return FileResponse(
+        full,
+        media_type=media_type,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'",
+            "Cache-Control": "private, max-age=3600",
+        },
+    )
 
 
 @app.get("/api/discover/{job_id}", tags=["discovery"], summary="Discovery job status and log tail")
@@ -1132,8 +1278,14 @@ def discover_status(job_id: str) -> dict:
         raise HTTPException(404, "job not found (jobs are kept in memory only)")
     code = job["proc"].poll()
     log = Path(job["log"]).read_text(encoding="utf-8", errors="replace")
-    summary = None
+    summary, stage, detail, round_id = None, "start", "", None
     for line in log.splitlines():
+        if line.startswith("[run_once] round: "):
+            round_id = line.split(": ", 1)[1].strip()
+        elif line.startswith("[run_once] stage: "):
+            stage, _, detail = line.split(": ", 1)[1].strip().partition(" ")
+        elif line.startswith("[run_once] STOPPED"):
+            stage, detail = "blocked", line.split(": ", 1)[1].strip()
         if line.startswith("[run_once] summary: "):
             path = line.split(": ", 1)[1].strip()
             if os.path.exists(path):
@@ -1144,6 +1296,10 @@ def discover_status(job_id: str) -> dict:
         "status": "running" if code is None else ("done" if code == 0 else "failed"),
         "exit_code": code,
         "keywords": job["keywords"],
+        # search -> records -> grouping -> done (or blocked): for a progress bar instead of the log
+        "stage": "done" if code == 0 and summary else stage,
+        "stage_detail": detail,
+        "round": round_id,
         "summary": summary,
         "log_tail": log[-4000:],
     }

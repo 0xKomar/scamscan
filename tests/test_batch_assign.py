@@ -154,3 +154,45 @@ def test_media_never_serves_html_or_svg_renamed_as_an_image(client_run):
     body = c.post(f"/api/runs/{run.id}/assign", files=files).json()
     assert body["items"][0]["media"] == []
     assert "risk_flags" in body["items"][0] and "archives" in body
+
+
+def test_discovery_round_endpoints_only_serve_round_media(tmp_path, monkeypatch) -> None:
+    import json
+
+    from fastapi.testclient import TestClient
+    from PIL import Image
+
+    import ftf.api as api
+
+    rnd = tmp_path / "20260101T000000Z"
+    (rnd / "media").mkdir(parents=True)
+    Image.new("RGB", (40, 30), "red").save(rnd / "media" / "a.png")
+    (rnd / "media" / "evil.png").write_text("<svg onload=alert(1)>")
+    (rnd / "summary.json").write_text(
+        json.dumps({"ads": 1, "attached": [], "formed": [], "keywords": ["x", "page:1 (C-1)"]})
+    )
+    ad = {"ad_archive_id": "1", "page_name": "P", "body": ["tekst reklamy dość długi żeby był"], "query": "x"}
+    (rnd / "ads.jsonl").write_text(json.dumps(ad) + "\n")
+    (tmp_path / "features").mkdir()
+    (tmp_path / "features" / "fb_1.json").write_text(
+        json.dumps(
+            {
+                "id": "fb_1",
+                "title": "",
+                "text": "",
+                "features": {},
+                "sources": {"media": ["20260101T000000Z/media/a.png"]},
+            }
+        )
+    )
+    monkeypatch.setattr(api, "DISCOVER_ROOT", str(tmp_path))
+    c = TestClient(api.app)
+    rounds = c.get("/api/discover/rounds").json()
+    assert rounds[0]["keywords"] == ["x"] and rounds[0]["followed_pages"] == 1
+    card = c.get("/api/discover/rounds/20260101T000000Z").json()["cards"][0]
+    assert card["library_url"].endswith("id=1") and card["campaign"] is None
+    assert c.get(card["thumb"]).headers["content-type"] == "image/jpeg"
+    assert c.get("/api/discover/media/20260101T000000Z/media/evil.png").status_code == 404
+    assert c.get("/api/discover/media/20260101T000000Z/summary.json").status_code == 404
+    assert c.get("/api/discover/rounds/%2e%2e%2fx").status_code == 404
+    assert c.get("/api/discover/rounds/notaround").status_code == 404

@@ -149,6 +149,10 @@ def run_once(args) -> int:
     known_before = {f[:-5] for f in os.listdir(features) if f.endswith(".json")} if os.path.isdir(features) else set()
     prev_state = load_json(state, {})
 
+    # progress lines for the API (/api/discover/{job}): "[run_once] stage: <name> <detail>"
+    print(f"[run_once] round: {run}", flush=True)
+    print(f"[run_once] stage: search {len(queries)} queries", flush=True)
+
     # 1. search
     try:
         results = meta_ads.search(
@@ -173,6 +177,7 @@ def run_once(args) -> int:
         return 2 if blocked else 1
 
     # 2. records
+    print(f"[run_once] stage: records {len(ads)} ads", flush=True)
     status = to_records.write_records(
         list(ads.values()), features, run_dir, root, run, run_video=not args.no_video, run_ocr=not args.no_ocr
     )
@@ -184,6 +189,7 @@ def run_once(args) -> int:
         build_dir = combined_features(root, [features, *args.base_features])
         for d in args.base_features:
             known_before |= {f[:-5] for f in os.listdir(d) if f.endswith(".json")}
+    print("[run_once] stage: grouping", flush=True)
     console = build(build_dir, out, state)
     with open(os.path.join(run_dir, "build.log"), "w", encoding="utf-8") as fh:
         fh.write(console)
@@ -250,6 +256,9 @@ def run_once(args) -> int:
             confidence=g["confidence"],
             landing_domains=list(ev["landing_domains"])[:8] if ev["landing_domains"] else [],
             sample_text=ev["sample_text"],
+            members=mem[:60],
+            # members that are not Ad Library ads (organizer materials, reports): the link the demo is about
+            materials=[m for m in mem if not m.startswith("fb_")][:20],
         )
         if new_here and (old or prev):
             attached.append([f"- {desc}: +{len(new_here)} new ads joined {len(old)} known", *detail])
@@ -293,6 +302,13 @@ def run_once(args) -> int:
         new_ads=sum(s == "new" for s in status.values()),
         blocked=blocked,
         unlinked_new=sum(1 for x in singles if status.get(x) == "new"),
+        keywords=keywords,
+        country=args.country,
+        window=[str(lo), str(hi)],
+        per_query=[
+            {"query": r.query.q, "ads": len(r.ads), "reported": r.total_reported, "page_id": r.query.page_id}
+            for r in results
+        ],
     )
     with open(os.path.join(run_dir, "summary.json"), "w", encoding="utf-8") as fh:
         json.dump(structured, fh, ensure_ascii=False, indent=1, default=list)
