@@ -34,7 +34,7 @@ numpy==2.5.5
 opencv-contrib-python-headless==5.1.0.95
 opentelemetry-api==1.45.2
 packaging==26.3
-pillow==13.0.0
+pillow==12.3.0  # streamlit 1.54 needs pillow<13
 playwright==1.65.2
 pluggy==1.7.0
 ppdeep==20260221

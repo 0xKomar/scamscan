@@ -110,6 +110,7 @@ class Api:
         urls: str | None = None,
         separate: bool = False,
         no_video: bool = True,
+        fetch: bool = False,
     ) -> dict:
         multipart = [("files", (short_name(name), body, "application/octet-stream")) for name, body in files or []]
         data = {"urls": urls} if urls and urls.strip() else {}
@@ -118,7 +119,11 @@ class Api:
             f"/api/runs/{run_id}/assign",
             files=multipart or None,
             data=data,
-            params={"separate": str(separate).lower(), "no_video": str(no_video).lower()},
+            params={
+                "separate": str(separate).lower(),
+                "no_video": str(no_video).lower(),
+                "fetch": str(fetch).lower(),
+            },
             timeout=600,
         )
 

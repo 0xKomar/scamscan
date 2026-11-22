@@ -39,7 +39,7 @@ STAGE_PL = {
 STATUS_PL = {"done": "gotowe", "running": "w toku", "failed": "błąd", "pending": "czeka", "skipped": "pominięte"}
 CONF_PL = {"high": "wysoka", "medium": "średnia", "low": "niska"}
 DECISION_PL = {"attach": "dołącz", "ambiguous": "niejednoznaczne", "new": "nowa grupa"}
-INPUT_PL = {"files": "pliki", "url": "adres", "name": "nazwa produktu"}
+INPUT_PL = {"files": "pliki", "url": "adres", "url_fetched": "adres (otwarta strona)", "name": "nazwa produktu"}
 LINK_STATUS_PL = {
     "linked": "połączone",
     "cut_by_guard": "przecięte (zabezpieczenie przed łańcuchowaniem)",
@@ -569,6 +569,14 @@ def item_name(it: dict) -> str:
 
 
 def show_assignment(res: dict, level: str) -> None:
+    for cap in res.get("captures") or []:
+        if cap.get("ok"):
+            st.caption(
+                f"Otwarto {cap['url']} → {cap.get('final')} (HTTP {cap.get('status')}, {cap.get('seconds')} s): "
+                f"{', '.join(cap.get('saved') or [])}"
+            )
+        else:
+            st.warning(f"Nie udało się otworzyć {cap['url']}: {cap.get('error')}. Użyto samego adresu.")
     rows = []
     for it in res.get("items", []):
         lv = (it.get("levels") or {}).get(level) or {}
@@ -648,7 +656,9 @@ def section_new() -> None:
         return
     st.caption(
         "Każdy materiał dostaje decyzję wobec kampanii z wybranego przebiegu: dołącz, niejednoznaczne "
-        "albo nowa grupa. Adresy **nie są otwierane**: liczy się sam napis (domena, ścieżka, parametry)."
+        "albo nowa grupa. Domyślnie adresy **nie są otwierane**: liczy się sam napis (domena, ścieżka, "
+        "parametry). Po zaznaczeniu „otwórz stronę” adres jest raz otwierany w przeglądarce bez interfejsu "
+        "(tylko publiczne adresy, bez pobierania plików) i zapisywany jako HTML + HAR + zrzut ekranu."
     )
     urls = st.text_area(
         "Adres, domena albo nazwa produktu (po jednej w wierszu)",
@@ -657,9 +667,14 @@ def section_new() -> None:
     files = st.file_uploader(
         "Pliki: zrzut ekranu, HAR, HTML, MHTML, wideo (jeden materiał albo partia)", accept_multiple_files=True
     )
-    c1, c2 = st.columns(2)
+    c1, c2, c3 = st.columns(3)
     separate = c1.checkbox("każdy plik to osobny materiał (partia)", value=len(files or []) > 1)
     no_video = c2.checkbox("bez wideo (szybciej)", value=True)
+    fetch = c3.checkbox(
+        "otwórz stronę pod adresem",
+        value=False,
+        help="Otwiera stronę oszustwa z Twojej sieci (ok. 20 s na adres, najwyżej 10 adresów).",
+    )
     if st.button("Przypisz", type="primary"):
         st.session_state.pop("assign_result", None)  # never show an old decision under a new error
         if not (urls or "").strip() and not files:
@@ -667,7 +682,9 @@ def section_new() -> None:
         else:
             payload = [(f.name, f.getvalue()) for f in files or []]
             with st.spinner("Analizuję i przypisuję…"):
-                res = call(api().assign, rid, files=payload, urls=urls, separate=separate, no_video=no_video)
+                res = call(
+                    api().assign, rid, files=payload, urls=urls, separate=separate, no_video=no_video, fetch=fetch
+                )
             if res:
                 st.session_state["assign_result"] = res
     res = st.session_state.get("assign_result")

@@ -327,7 +327,12 @@ def search(
                     html, conns = "", []
                     for _ in range(10):
                         time.sleep(2)
-                        html = page.content()
+                        try:
+                            html = page.content()
+                        except Exception as e:  # the JS challenge reloads the page mid-read; try again
+                            if "navigating" not in str(e):
+                                raise
+                            continue
                         _check_blocked(page, html)
                         conns = html_connections(html)
                         if conns:

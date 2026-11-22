@@ -58,6 +58,9 @@ def test_network_calls_live_only_in_named_modules() -> None:
         "ftf/discover/to_records.py",  # downloads ad creatives from the Ad Library CDN, never landing pages
         "ftf/intake/xposts.py",
         "ftf/api.py",
+        # opens a URL a person pasted, only on an explicit `fetch=true` (public hosts, no downloads);
+        # nothing in the pipeline imports it (test_capture_only_from_the_api)
+        "ftf/capture.py",
     }
     offenders = []
     for path in FTF.rglob("*.py"):
@@ -68,6 +71,16 @@ def test_network_calls_live_only_in_named_modules() -> None:
         if mods & NETWORK_MODULES or any(m.startswith(("requests", "httpx", "playwright")) for m in mods):
             offenders.append(rel)
     assert not offenders, f"network access outside the allowed modules: {offenders}"
+
+
+def test_capture_only_from_the_api() -> None:
+    """Landing pages are never opened by the pipeline: only the API (per-request opt-in) imports ftf.capture."""
+    users = [
+        str(p.relative_to(ROOT))
+        for p in FTF.rglob("*.py")
+        if str(p.relative_to(ROOT)) not in ("ftf/api.py", "ftf/capture.py") and "ftf.capture" in _imports(p)
+    ]
+    assert not users, f"ftf.capture imported outside the API: {users}"
 
 
 def test_no_secrets_in_tracked_config() -> None:

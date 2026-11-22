@@ -7,7 +7,7 @@ Vocabulary: `CONTEXT.md`. Pipeline: `docs/DATA_FLOW.md`. Method: `docs/METHODOLO
 - Organizer materials, downloaded datasets, crawler output, runs and the database stay out of git (`data/`, `runs/`, `out/`, `state/` are ignored). The challenge rules forbid redistributing the materials, and they hold third-party tokens and visitor IPs.
 - Material folders are only read; nothing in them is executed or rendered.
 - Tokens, sessions and visitor data are kept as hashes only.
-- Landing pages linked from ads or posts are stored as URLs and never opened.
+- Landing pages linked from ads or posts are stored as URLs and never opened. The one exception is a URL a person pastes into `assign` with an explicit `fetch=true`: `ftf/capture.py` opens it once (public hosts only, no downloads). Nothing in the pipeline imports it (`tests/architecture/test_rules.py`).
 - Keys stay in `.env`.
 
 ## Where code goes
