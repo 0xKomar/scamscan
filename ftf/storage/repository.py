@@ -1,4 +1,5 @@
 """The storage port: what the pipeline and the API need from a database, independent of the backend."""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod

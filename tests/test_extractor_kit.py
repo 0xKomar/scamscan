@@ -1,4 +1,5 @@
 """Kit leftovers and lead sinks (ftf/extractor/kit.py) on synthetic pages; no real tokens or addresses."""
+
 import json
 
 from ftf.extract import Context, extract_item
@@ -9,7 +10,7 @@ from ftf.extractor.items import Item
 from ftf.extractor.page import page_features, parse_html
 from ftf.generic import tracking_ids
 
-TG_TOKEN = "123456789:AA" + "x" * 33          # shape of a bot token, not a real one
+TG_TOKEN = "123456789:AA" + "x" * 33  # shape of a bot token, not a real one
 
 PAGE = f"""<!DOCTYPE html><!-- saved from url=(31)https://landing.example/offer/ -->
 <html lang="pl"><head><title>Oferta</title>
@@ -63,8 +64,12 @@ def test_pinned_repos_kept_libraries_dropped():
 
 def test_intl_tel_config_and_geoip():
     f = _record()
-    assert {"preferredCountries=sk,cz", "initialCountry=auto", "geoIpLookup=ipapi.co",
-            "utilsScript=cdn.jsdelivr.net/npm/intl-tel-input@18.2.1/build/js/utils.js"} <= f["intl_tel_config"]
+    assert {
+        "preferredCountries=sk,cz",
+        "initialCountry=auto",
+        "geoIpLookup=ipapi.co",
+        "utilsScript=cdn.jsdelivr.net/npm/intl-tel-input@18.2.1/build/js/utils.js",
+    } <= f["intl_tel_config"]
     assert {"ipapi.co/json", "ipinfo.io/json?lang"} <= f["geoip_service"]
     assert f["geoip_key"] == {"sha16:" + h16("ipinfo.io|abcdef123456")}
 
@@ -79,15 +84,18 @@ def test_cloaker_markers_and_tokens_are_hashed():
 
 def test_build_paths_hashed_and_filtered():
     f = _record()
-    assert f["build_user"] == {"sha16:" + h16("user:kitauthor")}       # runner (CI) and file:// analyst skipped
+    assert f["build_user"] == {"sha16:" + h16("user:kitauthor")}  # runner (CI) and file:// analyst skipped
     assert f["source_map"] == {"sha16:" + h16("app.5f3c9d.js.map")}
 
 
 def test_lead_sinks():
     f = _record()
-    assert {"45.13.7.9:5000/integration/send-lead", "crm-leads.example/api/v2/lead",
-            "lead-sink.example/submit.php"} <= f["lead_sink"]
-    assert not any("brand-site" in v or "local/send" in v for v in f["lead_sink"])   # JSON-LD url, relative action
+    assert {
+        "45.13.7.9:5000/integration/send-lead",
+        "crm-leads.example/api/v2/lead",
+        "lead-sink.example/submit.php",
+    } <= f["lead_sink"]
+    assert not any("brand-site" in v or "local/send" in v for v in f["lead_sink"])  # JSON-LD url, relative action
     assert not any("ipapi" in v or "ipinfo" in v or "jsdelivr" in v for v in f["lead_sink"])
 
 
@@ -105,10 +113,12 @@ def test_telegram_and_messengers_hash_secrets():
 
 def test_wallets_validated():
     f = _record()
-    assert f["crypto_wallet"] == {"btc:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2",
-                                  "btc:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
-                                  "trx:TJCnKsPa7y5okkXvQAidZBzqx3QyQ6sxMW",
-                                  "eth:0x52908400098527886e0f7030069857d2e4169ee7"}
+    assert f["crypto_wallet"] == {
+        "btc:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2",
+        "btc:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+        "trx:TJCnKsPa7y5okkXvQAidZBzqx3QyQ6sxMW",
+        "eth:0x52908400098527886e0f7030069857d2e4169ee7",
+    }
 
 
 def test_new_tracking_ids():
@@ -116,23 +126,48 @@ def test_new_tracking_ids():
     assert {"adsense:ca-pub-1234567890123456", "yandex_metrika:98765432", "tiktok_pixel:C1ABCDEFGHIJKLMNOPQR"} <= ids
     assert "yandex_metrika:44556677" in tracking_ids('<img src="https://mc.yandex.ru/watch/44556677" />')
     assert "tiktok_pixel:CABCDEFGHIJ123456789" in tracking_ids(
-        "https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=CABCDEFGHIJ123456789&lib=ttq")
+        "https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=CABCDEFGHIJ123456789&lib=ttq"
+    )
     assert "google_tag:GTM-AB12CD3" in tracking_ids("googletagmanager.com/gtm.js?id=GTM-AB12CD3")
     assert "tracking_id" in _record()
 
 
 def test_har_post_targets_and_requests(tmp_path):
-    har = {"log": {"creator": {"name": "test"}, "pages": [{"title": "https://landing.example/"}], "entries": [
-        {"request": {"method": "GET", "url": "https://landing.example/"}, "_resourceType": "document",
-         "response": {"status": 200, "content": {"mimeType": "text/html", "text": "<html></html>"}}},
-        {"request": {"method": "POST", "url": "https://landing.example/api/lead"}, "response": {"status": 200}},
-        {"request": {"method": "POST", "url": "https://leads-crm.example/api/v1/lead/12345"}, "response": {"status": 200}},
-        {"request": {"method": "POST", "url": "https://www.google-analytics.com/g/collect?v=2"}, "response": {"status": 204}},
-        {"request": {"method": "POST", "url": "https://o12345.ingest.sentry.io/api/1/envelope/"}, "response": {"status": 200}},
-        {"request": {"method": "POST", "url": "http://104.16.1.1:8080/send"}, "response": {"status": 200}},
-        {"request": {"method": "GET", "url": "https://ip-api.com/json/?fields=countryCode,query"}, "response": {"status": 200}},
-        {"request": {"method": "GET", "url": "https://cdn.jsdelivr.net/gh/kitdev77/form@3f2a9c1/form.js"},
-         "response": {"status": 200}}]}}
+    har = {
+        "log": {
+            "creator": {"name": "test"},
+            "pages": [{"title": "https://landing.example/"}],
+            "entries": [
+                {
+                    "request": {"method": "GET", "url": "https://landing.example/"},
+                    "_resourceType": "document",
+                    "response": {"status": 200, "content": {"mimeType": "text/html", "text": "<html></html>"}},
+                },
+                {"request": {"method": "POST", "url": "https://landing.example/api/lead"}, "response": {"status": 200}},
+                {
+                    "request": {"method": "POST", "url": "https://leads-crm.example/api/v1/lead/12345"},
+                    "response": {"status": 200},
+                },
+                {
+                    "request": {"method": "POST", "url": "https://www.google-analytics.com/g/collect?v=2"},
+                    "response": {"status": 204},
+                },
+                {
+                    "request": {"method": "POST", "url": "https://o12345.ingest.sentry.io/api/1/envelope/"},
+                    "response": {"status": 200},
+                },
+                {"request": {"method": "POST", "url": "http://104.16.1.1:8080/send"}, "response": {"status": 200}},
+                {
+                    "request": {"method": "GET", "url": "https://ip-api.com/json/?fields=countryCode,query"},
+                    "response": {"status": 200},
+                },
+                {
+                    "request": {"method": "GET", "url": "https://cdn.jsdelivr.net/gh/kitdev77/form@3f2a9c1/form.js"},
+                    "response": {"status": 200},
+                },
+            ],
+        }
+    }
     path = tmp_path / "page.har"
     path.write_text(json.dumps(har))
     h = parse_har(str(path), "page.har", "x")
@@ -140,7 +175,9 @@ def test_har_post_targets_and_requests(tmp_path):
     urls = ["https://landing.example/"]
     kit.har_kit_features(rec, h.requests, urls)
     f = rec.features
-    assert f["lead_sink"] == {"leads-crm.example/api/v1/lead/{n}"} or f["lead_sink"] == {"leads-crm.example/api/v1/lead/12345"}
+    assert f["lead_sink"] == {"leads-crm.example/api/v1/lead/{n}"} or f["lead_sink"] == {
+        "leads-crm.example/api/v1/lead/12345"
+    }
     assert f["geoip_service"] == {"ip-api.com/json/?fields"}
     assert f["cdn_repo_pin"] == {"gh:kitdev77/form@3f2a9c1"}
 
@@ -158,12 +195,17 @@ def test_extract_item_end_to_end(tmp_path):
 
 def test_kit_script_disguised_as_library_is_read():
     from ftf.extractor.assets import Asset, disguised_js
-    kit_js = b"function f(){var d=document.createElement('div');d.classList.add('binom-analog-overlay');" \
-             b"fetch('https://cookie-check.example/kei',{method:'GET'});}" + b" " * 64
+
+    kit_js = (
+        b"function f(){var d=document.createElement('div');d.classList.add('binom-analog-overlay');"
+        b"fetch('https://cookie-check.example/kei',{method:'GET'});}" + b" " * 64
+    )
     real_lib = b"/*! lazysizes - v5.3.2 */ function lazySizes(){}" + b" " * 64
-    files = [Asset("lazysizes.min.js", kit_js, None, "files", None),
-             Asset("lazysizes.min.js", real_lib, None, "files", None),
-             Asset("jquery.min.js", kit_js, "code.jquery.com", "har", None)]
+    files = [
+        Asset("lazysizes.min.js", kit_js, None, "files", None),
+        Asset("lazysizes.min.js", real_lib, None, "files", None),
+        Asset("jquery.min.js", kit_js, "code.jquery.com", "har", None),
+    ]
     texts = disguised_js(files)
     assert len(texts) == 1
     rec = Record("d", "d")

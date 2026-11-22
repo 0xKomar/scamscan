@@ -4,6 +4,7 @@ A gold entry is a pair (A, B), never a clustering. Each entry keeps both labelle
 decision (if any), the review status, the stratum it was drawn from (a sampling device, never a label),
 the round, the sources of both materials, and the rendered pair text exactly as the labellers saw it.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -25,7 +26,7 @@ class Label(StrEnum):
     same_campaign = "same_campaign"
     same_operator_or_tooling = "same_operator_or_tooling"
     different = "different"
-    unclear = "unclear"            # excluded from every metric
+    unclear = "unclear"  # excluded from every metric
 
 
 class Confidence(StrEnum):
@@ -35,40 +36,41 @@ class Confidence(StrEnum):
 
 
 class ReviewStatus(StrEnum):
-    not_needed = "not_needed"      # both labellers agree, confidently, outside the audit sample
-    pending = "pending"            # needs a human, waiting for labels or a decision
-    resolved = "resolved"          # a human recorded human_label
+    not_needed = "not_needed"  # both labellers agree, confidently, outside the audit sample
+    pending = "pending"  # needs a human, waiting for labels or a decision
+    resolved = "resolved"  # a human recorded human_label
 
 
 class Round(StrEnum):
-    dev = "dev"                    # tune and read errors
-    validation = "validation"      # choose among finalists, no tuning
-    test = "test"                  # plain random from the pool, held out, scored once at the end
+    dev = "dev"  # tune and read errors
+    validation = "validation"  # choose among finalists, no tuning
+    test = "test"  # plain random from the pool, held out, scored once at the end
 
 
 class Answer(BaseModel):
     """One labeller's answer for one pair."""
+
     model_config = ConfigDict(extra="forbid")
 
     label: Label
     confidence: Confidence
     note: str = Field(default="", max_length=400)
-    by: str = ""                   # who answered: agent batch id or API model name
+    by: str = ""  # who answered: agent batch id or API model name
 
 
 class GoldEntry(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     pair_id: str
-    a: str                         # item id of material A (sorted: a < b)
+    a: str  # item id of material A (sorted: a < b)
     b: str
-    sources: tuple[str, str]       # source of A and of B: meta_ad, external, organizer
-    stratum: str                   # the stratum this pair was drawn for (one of strata.Stratum)
-    strata: list[str] = Field(default_factory=list)   # every stratum the pair matched at draw time
+    sources: tuple[str, str]  # source of A and of B: meta_ad, external, organizer
+    stratum: str  # the stratum this pair was drawn for (one of strata.Stratum)
+    strata: list[str] = Field(default_factory=list)  # every stratum the pair matched at draw time
     round: Round
-    draw_rank: int                 # order within the round's draw (the pilot is the first k of dev)
-    rendered: str                  # pair text shown to labeller A, frozen at draw time
-    rendered_b: str                # the same materials with sides swapped, shown to labeller B, frozen
+    draw_rank: int  # order within the round's draw (the pilot is the first k of dev)
+    rendered: str  # pair text shown to labeller A, frozen at draw time
+    rendered_b: str  # the same materials with sides swapped, shown to labeller B, frozen
     labeller_a: Answer | None = None
     labeller_b: Answer | None = None
     # Both labellers are Claude subagents (same model family): A reads RUBRIC.md, B is a fresh agent with the
@@ -76,7 +78,7 @@ class GoldEntry(BaseModel):
     labeller_b_family: str = "claude (same family as A)"
     human_label: Label | None = None
     human_note: str = ""
-    reviewed_by: str = ""          # "human" or "claude-adjudicator"; a model ruling is not a human label
+    reviewed_by: str = ""  # "human" or "claude-adjudicator"; a model ruling is not a human label
     review_status: ReviewStatus = ReviewStatus.pending
 
     @property
@@ -86,16 +88,17 @@ class GoldEntry(BaseModel):
 
 class PoolPair(BaseModel):
     """A candidate pair in the pool, with the facts used for stratification (not shown to labellers)."""
+
     model_config = ConfigDict(extra="forbid")
 
     pair_id: str
     a: str
     b: str
     sources: tuple[str, str]
-    reasons: list[str]             # why it is a candidate: shared, near_threshold, baseline_only, engine_linked, random
+    reasons: list[str]  # why it is a candidate: shared, near_threshold, baseline_only, engine_linked, random
     strata: list[str]
-    families: list[str] = Field(default_factory=list)   # positive-contribution families, full config
-    campaign_raw: float = 0.0      # engine campaign weight before the threshold (default config)
+    families: list[str] = Field(default_factory=list)  # positive-contribution families, full config
+    campaign_raw: float = 0.0  # engine campaign weight before the threshold (default config)
 
 
 def pair_id(a: str, b: str) -> str:
@@ -105,7 +108,7 @@ def pair_id(a: str, b: str) -> str:
 
 def unit_hash(key: str, salt: str = "") -> float:
     """Deterministic number in [0, 1) from a string."""
-    return int(hashlib.sha256((salt + key).encode()).hexdigest()[:12], 16) / float(16 ** 12)
+    return int(hashlib.sha256((salt + key).encode()).hexdigest()[:12], 16) / float(16**12)
 
 
 AUDIT_SHARE = 0.05
@@ -150,13 +153,18 @@ def final_label(e: GoldEntry) -> Label | None:
     review. Anything unresolved stays None: never default to one labeller."""
     if e.human_label is not None:
         return e.human_label
-    if e.review_status == ReviewStatus.not_needed and e.labeller_a and e.labeller_b \
-            and e.labeller_a.label == e.labeller_b.label:
+    if (
+        e.review_status == ReviewStatus.not_needed
+        and e.labeller_a
+        and e.labeller_b
+        and e.labeller_a.label == e.labeller_b.label
+    ):
         return e.labeller_a.label
     return None
 
 
 # ---------------------------------------------------------------- storage
+
 
 def read_jsonl(path: str, model):
     if not os.path.exists(path):

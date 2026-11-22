@@ -6,6 +6,7 @@
 
 Everything runs locally on data/reference/ (scripts/build_reference.py) and data/eval/meta_pl/.
 """
+
 from __future__ import annotations
 
 import glob
@@ -19,7 +20,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from ftf.extractor import identify as idf  # noqa: E402
+from ftf.extractor import identify as idf
 
 REF = idf.REFERENCE_DIR
 SWEEP = [(s, m) for s in (0.0, 0.04, 0.06, 0.08, 0.10, 0.12) for m in (55.0, 60.0, 65.0, 70.0, 1e9)]
@@ -57,12 +58,15 @@ def faces() -> None:
     base = [(k, p, c) for k, p, c in crops("faces") if c is not None]
     held = crops("faces_heldout")
     neg = crops("negatives")
-    print(f"base: {len(base)} faces of {len({k for k, _, _ in base})} people; held-out photos {len(held)}; "
-          f"negative photos {len(neg)} of {len({k for k, _, _ in neg})} people")
+    print(
+        f"base: {len(base)} faces of {len({k for k, _, _ in base})} people; held-out photos {len(held)}; "
+        f"negative photos {len(neg)} of {len({k for k, _, _ in neg})} people"
+    )
     bg = [(idf.BACKGROUND, p, c) for _, p, c in neg if c is not None]
 
     def model_of(items):
         return idf.FaceModel([c for _, _, c in items], [k for k, _, _ in items])
+
     model = model_of(base + bg)
     r_held = [(k, model.distances(c) if c is not None else {}) for k, _, c in held]
     # negatives: background without the tested person (leave-one-person-out)
@@ -76,8 +80,10 @@ def faces() -> None:
         if sum(1 for kk, _, _ in rest if kk == k) == 0:
             continue
         r_loo.append((k, model_of(rest + bg).distances(c)))
-    print(f"faces detected: held-out {sum(1 for _, _, c in held if c is not None)}/{len(held)}, "
-          f"negatives {sum(1 for _, _, c in neg if c is not None)}/{len(neg)}")
+    print(
+        f"faces detected: held-out {sum(1 for _, _, c in held if c is not None)}/{len(held)}, "
+        f"negatives {sum(1 for _, _, c in neg if c is not None)}/{len(neg)}"
+    )
     print("min_score max_dist | held-out P R (correct/wrong/total) | LOO P R | negatives FP")
     for s, m in SWEEP:
         row = []
@@ -93,12 +99,15 @@ def faces() -> None:
     negd = [min(v for kk, v in d.items() if kk != idf.BACKGROUND) for _, d in r_neg if d]
     for name, xs in (("same person", same), ("other person", other), ("negative (nearest)", negd)):
         if xs:
-            print(f"{name}: distance median {np.median(xs):.1f}, p10 {np.percentile(xs, 10):.1f}, "
-                  f"p90 {np.percentile(xs, 90):.1f}")
+            print(
+                f"{name}: distance median {np.median(xs):.1f}, p10 {np.percentile(xs, 10):.1f}, "
+                f"p90 {np.percentile(xs, 90):.1f}"
+            )
 
 
 def _jpeg(img):
     from PIL import Image
+
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=70)
     return Image.open(io.BytesIO(buf.getvalue())).convert("RGB")
@@ -106,6 +115,7 @@ def _jpeg(img):
 
 def logos(seed: int = 7) -> None:
     from PIL import Image
+
     rng = random.Random(seed)
     model = idf.logo_model()
     backgrounds = [p for _, p in idf._files("negatives")] + [p for _, p in idf._files("faces_heldout")]
@@ -114,7 +124,7 @@ def logos(seed: int = 7) -> None:
     per = {}
     for bgp in backgrounds:
         bg = Image.open(bgp).convert("RGB")
-        bg = bg.resize((1080, round(bg.height * 1080 / bg.width)))   # feed ad width
+        bg = bg.resize((1080, round(bg.height * 1080 / bg.width)))  # feed ad width
         res = model.find(idf.load_grey(bg))
         bg_fp += len(res)
         for key, lp in rng.sample(files, 3):
@@ -134,8 +144,10 @@ def logos(seed: int = 7) -> None:
             per.setdefault(key, [0, 0])
             per[key][0] += ok
             per[key][1] += 1
-    print(f"composites {total}: recall {hit / max(total, 1):.2f} ({hit}), wrong-brand hits {wrong}; "
-          f"hits on {len(backgrounds)} logo-free photos: {bg_fp}")
+    print(
+        f"composites {total}: recall {hit / max(total, 1):.2f} ({hit}), wrong-brand hits {wrong}; "
+        f"hits on {len(backgrounds)} logo-free photos: {bg_fp}"
+    )
     print("per brand:", ", ".join(f"{k} {a}/{b}" for k, (a, b) in sorted(per.items())))
 
 
@@ -158,9 +170,12 @@ def meta(n: int = 300, out: str | None = None, seed: int = 1) -> None:
         logos_n += len(res["logos"])
         if res["faces"] or res["logos"]:
             hits.append(dict(id=rid, source=src, **res))
-    print(f"{min(n, len(recs))} ads: {sum(1 for h in hits if h['faces'])} with a named face ({faces} faces), "
-          f"{sum(1 for h in hits if h['logos'])} with a logo ({logos_n} logos)")
+    print(
+        f"{min(n, len(recs))} ads: {sum(1 for h in hits if h['faces'])} with a named face ({faces} faces), "
+        f"{sum(1 for h in hits if h['logos'])} with a logo ({logos_n} logos)"
+    )
     from collections import Counter
+
     print("faces:", dict(Counter(f["value"] for h in hits for f in h["faces"])))
     print("logos:", dict(Counter(f["value"] for h in hits for f in h["logos"])))
     if out:

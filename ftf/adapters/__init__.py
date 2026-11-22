@@ -9,6 +9,7 @@ Downloaded content is untrusted. Adapters only parse it (HTML with
 BeautifulSoup, images with Pillow); nothing is executed, rendered or fetched.
 Run them through eval/adapt.py with ``python -I``.
 """
+
 from __future__ import annotations
 
 import json
@@ -37,8 +38,9 @@ def write(out_dir: str, rec: dict) -> None:
         json.dump(rec, fh, ensure_ascii=False, indent=1, default=sorted)
 
 
-def html_record(item_id: str, html: str, url: str | None, extra: dict, html_rel: str | None = None,
-                observed: str | None = None) -> dict:
+def html_record(
+    item_id: str, html: str, url: str | None, extra: dict, html_rel: str | None = None, observed: str | None = None
+) -> dict:
     """Record of one saved page: the production page and URL extractors plus the
     kit-agnostic DOM skeleton and tracking ids that graph.enrich_generic adds."""
     rec = Record(item_id, item_id)
@@ -57,8 +59,16 @@ def html_record(item_id: str, html: str, url: str | None, extra: dict, html_rel:
     return finish(rec, extra)
 
 
-def ad_record(item_id: str, text: str | None, image: bytes | None, page_id: str | None, page_name: str | None,
-              ad_id: str | None, extra: dict, observed: str | None = None) -> dict:
+def ad_record(
+    item_id: str,
+    text: str | None,
+    image: bytes | None,
+    page_id: str | None,
+    page_name: str | None,
+    ad_id: str | None,
+    extra: dict,
+    observed: str | None = None,
+) -> dict:
     """Record of an ad without its landing page: advertiser page, ad id, ad text, image hashes."""
     rec = Record(item_id, item_id)
     rec.add("ad_library_page_id", page_id)

@@ -44,3 +44,50 @@ include = ["ftf*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# ---------------------------------------------------------------- quality gates (run in CI: .github/workflows/ci.yml)
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+extend-exclude = ["data", "runs", "out", "state", "ftf/web"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F",   # pycodestyle, pyflakes
+    "I",             # import order
+    "B",             # bugbear: real bug patterns (loop closures, mutable defaults, raise-from)
+    "UP",            # modern syntax for the target version
+    "SIM", "C4", "PIE", "RET",  # simpler, clearer code
+    "RUF",           # ruff's own checks
+    "BLE",           # no blind `except Exception` without handling
+    "LOG", "G",      # logging calls: no f-strings, correct logger use
+    "DTZ",           # timezone-aware datetimes only
+    "S",             # security (bandit)
+    "N",             # naming
+    "PERF",          # avoidable slow patterns
+]
+ignore = [
+    "E501",    # line length is the formatter's job
+    "RUF001", "RUF002", "RUF003",  # Polish text and Cyrillic look-alikes are data here (homoglyph lures)
+    "S101",    # assert is fine in tests and invariants
+    "S311",    # random is used for sampling, not security
+    "S603", "S607",  # subprocess with fixed argument lists (ffmpeg, fpcalc, tesseract, our own CLI)
+    "S310",    # urllib with fixed https endpoints (RDAP, crt.sh, Decisions); never on material URLs
+    "N802", "N806",  # names that mirror external schemas (HAR, Meta API fields)
+    "RET504",  # named intermediate before return reads better in scoring code
+    "SIM108",  # ternaries are not always clearer
+    "C408",    # dict(a=1) is as clear as {"a": 1}
+]
+
+[tool.ruff.lint.per-file-ignores]
+# CLIs, eval scripts and tests print by design and may assert freely
+"eval/**" = ["S", "BLE", "N"]
+"scripts/**" = ["S", "BLE"]
+"tests/**" = ["S", "BLE", "N", "PERF"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["ftf", "app"]
+
+[tool.ruff.format]
+docstring-code-format = true

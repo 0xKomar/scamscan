@@ -14,6 +14,7 @@ first ("narratives, templates, variants, delivery"). In scoring they only corrob
 (a celebrity or a category is shared by many unrelated operators), but they feed the
 explanations and the campaign descriptions.
 """
+
 from __future__ import annotations
 
 import collections
@@ -25,13 +26,138 @@ import unicodedata
 
 CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "narrative_pl.toml")
 
-_STOP = set("""
-a aby ale albo bardzo bez bo by byc byl byla byli bylo co czy dla do dzis gdy gdzie go i ich ile im ja jak jako jakie
-je jego jej jest jestem jesli juz ktora ktore ktorego ktory ktorzy kto ma maja mam mi mnie moze mozna my na nad nam nas
-nawet nic nie niego niej nim no o od oraz po pod przed przez przy sa sie sobie swoje swoj ta tak takze tam te tego tej
-ten teraz tez to tu tutaj tym u w we wiec wszystko wszystkich z za ze zeby oraz the and to of in for is on you your with
-lubie odpowiedz godz min temu komentarz komentarze czytaj wiecej zobacz kliknij tutaj strona www http https com pl
-""".split())
+_STOP = set(
+    [
+        "a",
+        "aby",
+        "ale",
+        "albo",
+        "bardzo",
+        "bez",
+        "bo",
+        "by",
+        "byc",
+        "byl",
+        "byla",
+        "byli",
+        "bylo",
+        "co",
+        "czy",
+        "dla",
+        "do",
+        "dzis",
+        "gdy",
+        "gdzie",
+        "go",
+        "i",
+        "ich",
+        "ile",
+        "im",
+        "ja",
+        "jak",
+        "jako",
+        "jakie",
+        "je",
+        "jego",
+        "jej",
+        "jest",
+        "jestem",
+        "jesli",
+        "juz",
+        "ktora",
+        "ktore",
+        "ktorego",
+        "ktory",
+        "ktorzy",
+        "kto",
+        "ma",
+        "maja",
+        "mam",
+        "mi",
+        "mnie",
+        "moze",
+        "mozna",
+        "my",
+        "na",
+        "nad",
+        "nam",
+        "nas",
+        "nawet",
+        "nic",
+        "nie",
+        "niego",
+        "niej",
+        "nim",
+        "no",
+        "o",
+        "od",
+        "oraz",
+        "po",
+        "pod",
+        "przed",
+        "przez",
+        "przy",
+        "sa",
+        "sie",
+        "sobie",
+        "swoje",
+        "swoj",
+        "ta",
+        "tak",
+        "takze",
+        "tam",
+        "te",
+        "tego",
+        "tej",
+        "ten",
+        "teraz",
+        "tez",
+        "to",
+        "tu",
+        "tutaj",
+        "tym",
+        "u",
+        "w",
+        "we",
+        "wiec",
+        "wszystko",
+        "wszystkich",
+        "z",
+        "za",
+        "ze",
+        "zeby",
+        "oraz",
+        "the",
+        "and",
+        "to",
+        "of",
+        "in",
+        "for",
+        "is",
+        "on",
+        "you",
+        "your",
+        "with",
+        "lubie",
+        "odpowiedz",
+        "godz",
+        "min",
+        "temu",
+        "komentarz",
+        "komentarze",
+        "czytaj",
+        "wiecej",
+        "zobacz",
+        "kliknij",
+        "tutaj",
+        "strona",
+        "www",
+        "http",
+        "https",
+        "com",
+        "pl",
+    ]
+)
 
 
 def fold(text: str) -> str:
@@ -46,14 +172,15 @@ def fold(text: str) -> str:
 def reference() -> dict[str, dict[str, list[re.Pattern]]]:
     with open(CONFIG, "rb") as fh:
         raw = tomllib.load(fh)
-    return {section: {name: [re.compile(p) for p in pats] for name, pats in entries.items()}
-            for section, entries in raw.items()}
+    return {
+        section: {name: [re.compile(p) for p in pats] for name, pats in entries.items()}
+        for section, entries in raw.items()
+    }
 
 
 def _matches(text: str, section: str, min_hits: int = 1) -> set[str]:
     """Entries of a reference section with at least `min_hits` distinct patterns found in the text."""
-    return {name for name, pats in reference()[section].items()
-            if sum(1 for p in pats if p.search(text)) >= min_hits}
+    return {name for name, pats in reference()[section].items() if sum(1 for p in pats if p.search(text)) >= min_hits}
 
 
 def keywords(text: str, n: int = 8) -> list[str]:
@@ -75,16 +202,60 @@ def narrative_features(title: str, text: str) -> dict[str, set[str]]:
     }
     return {k: v for k, v in out.items() if v}
 
+
 # Light Polish stemmer: strips common inflectional endings from accent-folded words, keeping a
 # stem of at least 4 letters ("inwestycji", "inwestycja" -> "inwestycj"; "zarabiac", "zarabiaj"
 # kept apart from "zarobek"). Rule based, no dictionary or model.
-_SUFFIXES = sorted("""
-owania owanie owaniu owaniem ościami ościach osciami osciach ości osci ach ami owi ego emu ymi imi ych ich
-iej ej om ow owie ie ia ii iu io y a e i o u em am cie ac ow""".split(), key=len, reverse=True)
+_SUFFIXES = sorted(
+    [
+        "owania",
+        "owanie",
+        "owaniu",
+        "owaniem",
+        "ościami",
+        "ościach",
+        "osciami",
+        "osciach",
+        "ości",
+        "osci",
+        "ach",
+        "ami",
+        "owi",
+        "ego",
+        "emu",
+        "ymi",
+        "imi",
+        "ych",
+        "ich",
+        "iej",
+        "ej",
+        "om",
+        "ow",
+        "owie",
+        "ie",
+        "ia",
+        "ii",
+        "iu",
+        "io",
+        "y",
+        "a",
+        "e",
+        "i",
+        "o",
+        "u",
+        "em",
+        "am",
+        "cie",
+        "ac",
+        "ow",
+    ],
+    key=len,
+    reverse=True,
+)
 
 
 def stem(word: str) -> str:
     for suf in _SUFFIXES:
         if word.endswith(suf) and len(word) - len(suf) >= 4:
-            return word[:-len(suf)]
+            return word[: -len(suf)]
     return word

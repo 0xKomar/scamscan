@@ -11,6 +11,7 @@ are collapsed into one transcript.
 Frames are streamed through a pipe, never written to disk. Decoding is slow, so
 the caller caches results per file content (see media.cached).
 """
+
 from __future__ import annotations
 
 import difflib
@@ -27,21 +28,34 @@ from scipy import ndimage
 
 from ftf.extractor import images, ocr
 
-MAX_FRAMES = 240          # frames sampled per video (1 fps, or spread evenly over longer videos)
-FRAME_WIDTH = 720         # frames are scaled down to at most this width
-MAX_OCR_FRAMES = 160      # frames read per video, spread evenly over the changed frames
-OCR_CHANGE_BITS = 10      # 256-bit dHash distance below which a frame is "the same text" as the last one read
+MAX_FRAMES = 240  # frames sampled per video (1 fps, or spread evenly over longer videos)
+FRAME_WIDTH = 720  # frames are scaled down to at most this width
+MAX_OCR_FRAMES = 160  # frames read per video, spread evenly over the changed frames
+OCR_CHANGE_BITS = 10  # 256-bit dHash distance below which a frame is "the same text" as the last one read
 OCR_WORKERS = min(8, os.cpu_count() or 2)
-FRAME_DUP_BITS = 6        # 64-bit pHash distance below which a frame hash is a repeat within the video
-EDITORS = re.compile(rb"(CapCut|Adobe Premiere[\w .]*|After Effects|DaVinci Resolve|Final Cut[\w ]*|iMovie|InShot|"
-                     rb"VivaVideo|KineMaster|Filmora|Movavi|Clipchamp|Canva|Camtasia|HandBrake|Runway|HeyGen|"
-                     rb"Synthesia)")
+FRAME_DUP_BITS = 6  # 64-bit pHash distance below which a frame hash is a repeat within the video
+EDITORS = re.compile(
+    rb"(CapCut|Adobe Premiere[\w .]*|After Effects|DaVinci Resolve|Final Cut[\w ]*|iMovie|InShot|"
+    rb"VivaVideo|KineMaster|Filmora|Movavi|Clipchamp|Canva|Camtasia|HandBrake|Runway|HeyGen|"
+    rb"Synthesia)"
+)
 
 
 def probe(path: str) -> dict:
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
-                        "format=duration:format_tags:stream=width,height,codec_name,codec_type:stream_tags",
-                        "-of", "json", path], capture_output=True, timeout=120)
+    r = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration:format_tags:stream=width,height,codec_name,codec_type:stream_tags",
+            "-of",
+            "json",
+            path,
+        ],
+        capture_output=True,
+        timeout=120,
+    )
     return json.loads(r.stdout or b"{}")
 
 
@@ -55,10 +69,29 @@ def _tags(meta: dict) -> dict:
 def frames(path: str, duration: float) -> list[np.ndarray]:
     """Grey frames sampled evenly (1 fps, at most MAX_FRAMES), scaled to at most FRAME_WIDTH wide."""
     fps = 1.0 if duration <= MAX_FRAMES else MAX_FRAMES / max(duration, 1.0)
-    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", path, "-an", "-sn",
-                        "-vf", f"fps={fps:.4f},scale=w='min({FRAME_WIDTH},iw)':h=-2,format=gray",
-                        "-frames:v", str(MAX_FRAMES), "-f", "image2pipe", "-c:v", "pgm", "-"],
-                       capture_output=True, timeout=1800)
+    r = subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-i",
+            path,
+            "-an",
+            "-sn",
+            "-vf",
+            f"fps={fps:.4f},scale=w='min({FRAME_WIDTH},iw)':h=-2,format=gray",
+            "-frames:v",
+            str(MAX_FRAMES),
+            "-f",
+            "image2pipe",
+            "-c:v",
+            "pgm",
+            "-",
+        ],
+        capture_output=True,
+        timeout=1800,
+    )
     return list(_read_pgm_stream(r.stdout))
 
 
@@ -89,8 +122,12 @@ def ad_region(fr: list[np.ndarray]) -> tuple[int, int, int, int] | None:
         return None
     h, w = fr[0].shape
     px, py = w // 10, h // 20
-    box = (max(0, int(cols.min()) * 4 - px), max(0, int(rows.min()) * 4 - py),
-           min(w, int(cols.max()) * 4 + 4 + px), min(h, int(rows.max()) * 4 + 4 + py))
+    box = (
+        max(0, int(cols.min()) * 4 - px),
+        max(0, int(rows.min()) * 4 - py),
+        min(w, int(cols.max()) * 4 + 4 + px),
+        min(h, int(rows.max()) * 4 + 4 + py),
+    )
     share = (box[2] - box[0]) * (box[3] - box[1]) / (w * h)
     big_enough = min(box[2] - box[0], box[3] - box[1]) >= images.MIN_SIDE
     return box if big_enough and 0.15 <= share <= 0.9 else None
@@ -189,9 +226,17 @@ def analyse(path: str) -> dict:
     lines, n_read = onscreen_lines(full) if ocr.available() else ([], 0)
     h, w = fr[0].shape if fr else (0, 0)
     return dict(
-        duration=round(duration, 2), n_frames=len(fr), region=box,
-        stream=dict(codec=vstreams[0].get("codec_name"), width=vstreams[0].get("width"),
-                    height=vstreams[0].get("height")) if vstreams else None,
-        creation_time=tags.get("creation_time"), frame_hashes=frame_hashes(crops), ocr_frames=n_read,
-        ocr=ocr.lines_to_json(lines, h, h > 1.5 * w), provenance=video_provenance(path, tags))
-
+        duration=round(duration, 2),
+        n_frames=len(fr),
+        region=box,
+        stream=dict(
+            codec=vstreams[0].get("codec_name"), width=vstreams[0].get("width"), height=vstreams[0].get("height")
+        )
+        if vstreams
+        else None,
+        creation_time=tags.get("creation_time"),
+        frame_hashes=frame_hashes(crops),
+        ocr_frames=n_read,
+        ocr=ocr.lines_to_json(lines, h, h > 1.5 * w),
+        provenance=video_provenance(path, tags),
+    )

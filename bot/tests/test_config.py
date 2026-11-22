@@ -20,13 +20,20 @@ class ConfigTest(unittest.TestCase):
         with self.assertRaises(ConfigError) as ctx:
             Settings.from_env({})
         msg = str(ctx.exception)
-        for name in ("X_API_KEY", "X_API_SECRET", "X_ACCESS_TOKEN",
-                     "X_ACCESS_TOKEN_SECRET", "X_BOT_USER_ID",
-                     "SMTP_USER", "SMTP_PASSWORD", "EMAIL_TO"):
+        for name in (
+            "X_API_KEY",
+            "X_API_SECRET",
+            "X_ACCESS_TOKEN",
+            "X_ACCESS_TOKEN_SECRET",
+            "X_BOT_USER_ID",
+            "SMTP_USER",
+            "SMTP_PASSWORD",
+            "EMAIL_TO",
+        ):
             self.assertIn(name, msg)
 
     def test_empty_strings_are_missing(self):
-        env = {k: "   " for k in BASE}
+        env = dict.fromkeys(BASE, "   ")
         with self.assertRaises(ConfigError) as ctx:
             Settings.from_env(env)
         self.assertIn("X_API_KEY", str(ctx.exception))

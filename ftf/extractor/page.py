@@ -7,6 +7,7 @@ ad pixels and tags, the ``window.aio`` landing object, and Binom/Keitaro-style
 click parameters. Values that identify the visitor rather than the operator are
 hashed (session, IP, fingerprint, click ids) and never emitted as features.
 """
+
 from __future__ import annotations
 
 import collections
@@ -18,22 +19,36 @@ from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 
-from ftf.extractor.common import (SECRET_KEYS, STATIC_IMAGE_EXT, UUID_RE, Record, flatten, h16, is_public_host,
-                                  js_unescape, norm_asset_name, path_pattern, redact)
 from ftf.extractor import kit
+from ftf.extractor.common import (
+    SECRET_KEYS,
+    STATIC_IMAGE_EXT,
+    UUID_RE,
+    Record,
+    flatten,
+    h16,
+    is_public_host,
+    js_unescape,
+    norm_asset_name,
+    path_pattern,
+    redact,
+)
 from ftf.extractor.har import add_cdn_and_push_ids
 
 CAPTURE_ARTIFACT_CLASS = re.compile(r"^(VIpgJd|goog-|skiptranslate|translated-)", re.I)  # Google Translate overlay
-WIDGET_CLASS = re.compile(r"^iti")   # intl-tel-input country picker: library widget text, not page copy
-LIB_RE = re.compile(r"(jquery|swiper|sweetalert|fbevents|gtag|hls\.js|hls\.min|shaka-player|lazysizes|embla|"
-                    r"font-?awesome|all\.min\.css|bootstrap|^css2$|^js$|^js\?|video\.js|video\.min|intl-tel|"
-                    r"react|webpack|polyfill|bundle\.umd|lucide|svg-help|signals|config\?|^\d{12,}$)", re.I)
+WIDGET_CLASS = re.compile(r"^iti")  # intl-tel-input country picker: library widget text, not page copy
+LIB_RE = re.compile(
+    r"(jquery|swiper|sweetalert|fbevents|gtag|hls\.js|hls\.min|shaka-player|lazysizes|embla|"
+    r"font-?awesome|all\.min\.css|bootstrap|^css2$|^js$|^js\?|video\.js|video\.min|intl-tel|"
+    r"react|webpack|polyfill|bundle\.umd|lucide|svg-help|signals|config\?|^\d{12,}$)",
+    re.I,
+)
 
 
 @dataclass
 class Page:
-    label: str              # relative path of the file the HTML came from
-    txt: str                # decoded source
+    label: str  # relative path of the file the HTML came from
+    txt: str  # decoded source
     saved_from: str | None  # Chrome's <!-- saved from url=(N)URL --> comment
     title: str
     lang_attr: str | None
@@ -48,10 +63,11 @@ class Page:
     inline: list
     links: list
     imgs: list
-    icons: list = field(default_factory=list)   # href of <link rel=icon / shortcut icon / apple-touch-icon>
+    icons: list = field(default_factory=list)  # href of <link rel=icon / shortcut icon / apple-touch-icon>
 
 
 # ---------------------------------------------------------------- parsing
+
 
 def _has_artifact_class(tag) -> bool:
     classes = tag.get("class") or []
@@ -64,7 +80,7 @@ def visible_text(soup: BeautifulSoup) -> str:
     for t in s2(["script", "style", "noscript", "template", "svg"]):
         t.decompose()
     for t in s2.find_all(_has_artifact_class):
-        if t.name not in ("html", "body"):   # Google Translate marks <html> itself
+        if t.name not in ("html", "body"):  # Google Translate marks <html> itself
             t.decompose()
     return re.sub(r"\s+", " ", (s2.body or s2).get_text(" ")).strip()
 
@@ -72,14 +88,25 @@ def visible_text(soup: BeautifulSoup) -> str:
 def _forms(soup: BeautifulSoup) -> list[dict]:
     out = []
     for f in soup.find_all("form"):
-        if any(CAPTURE_ARTIFACT_CLASS.match(c) for c in (f.get("class") or [])) or (f.get("id") or "").startswith("goog-"):
+        if any(CAPTURE_ARTIFACT_CLASS.match(c) for c in (f.get("class") or [])) or (f.get("id") or "").startswith(
+            "goog-"
+        ):
             continue
         act = f.get("action") or ""
         pu = urlparse(act)
-        inputs = [(i.get("type") or "text", i.get("name"), i.get("value"))
-                  for i in f.find_all(["input", "select", "textarea"])]
-        out.append(dict(action_path=pu.path if act else "", method=(f.get("method") or "").upper(),
-                        id=f.get("id"), cls=" ".join(f.get("class") or []), inputs=inputs))
+        inputs = [
+            (i.get("type") or "text", i.get("name"), i.get("value"))
+            for i in f.find_all(["input", "select", "textarea"])
+        ]
+        out.append(
+            dict(
+                action_path=pu.path if act else "",
+                method=(f.get("method") or "").upper(),
+                id=f.get("id"),
+                cls=" ".join(f.get("class") or []),
+                inputs=inputs,
+            )
+        )
     return out
 
 
@@ -101,43 +128,212 @@ def parse_html(raw: bytes, label: str) -> Page:
                 classes[c] += 1
     scripts = soup.find_all("script")
     return Page(
-        label=label, txt=txt, saved_from=m.group(1) if m else None,
+        label=label,
+        txt=txt,
+        saved_from=m.group(1) if m else None,
         title=(soup.title.get_text() if soup.title else "").strip(),
-        lang_attr=html_tag.get("lang") if html_tag else None, meta=meta,
+        lang_attr=html_tag.get("lang") if html_tag else None,
+        meta=meta,
         h1=[re.sub(r"\s+", " ", h.get_text(" ")).strip() for h in soup.find_all("h1")],
-        text=visible_text(soup), classes=classes, tags=tags, forms=_forms(soup),
+        text=visible_text(soup),
+        classes=classes,
+        tags=tags,
+        forms=_forms(soup),
         hidden=[(i.get("name"), i.get("value")) for i in soup.find_all("input", attrs={"type": "hidden"})],
         scripts_src=[s.get("src") for s in scripts if s.get("src")],
         inline=[s.string or s.get_text() for s in scripts if not s.get("src")],
         links=[ln.get("href") for ln in soup.find_all("link") if ln.get("href")],
         imgs=[(i.get("src") or i.get("data-src") or "", i.get("alt") or "") for i in soup.find_all("img")],
-        icons=[ln.get("href") for ln in soup.find_all("link")
-               if ln.get("href") and "icon" in " ".join(ln.get("rel") or []).lower()])
+        icons=[
+            ln.get("href")
+            for ln in soup.find_all("link")
+            if ln.get("href") and "icon" in " ".join(ln.get("rel") or []).lower()
+        ],
+    )
 
 
 # ---------------------------------------------------------------- text-level features
 
-PL_STOP = set("i w na nie się z do że to jak o co jest od ale po za tak jego już tylko czy przez ten dla są był by".split())
-EN_STOP = set("the and of to in is that for it with as on was be this are by at from or".split())
-DE_STOP = set("und der die das ist nicht mit sie ich ein zu den von".split())
+PL_STOP = set(
+    [
+        "i",
+        "w",
+        "na",
+        "nie",
+        "się",
+        "z",
+        "do",
+        "że",
+        "to",
+        "jak",
+        "o",
+        "co",
+        "jest",
+        "od",
+        "ale",
+        "po",
+        "za",
+        "tak",
+        "jego",
+        "już",
+        "tylko",
+        "czy",
+        "przez",
+        "ten",
+        "dla",
+        "są",
+        "był",
+        "by",
+    ]
+)
+EN_STOP = set(
+    [
+        "the",
+        "and",
+        "of",
+        "to",
+        "in",
+        "is",
+        "that",
+        "for",
+        "it",
+        "with",
+        "as",
+        "on",
+        "was",
+        "be",
+        "this",
+        "are",
+        "by",
+        "at",
+        "from",
+        "or",
+    ]
+)
+DE_STOP = set(["und", "der", "die", "das", "ist", "nicht", "mit", "sie", "ich", "ein", "zu", "den", "von"])
 
 
 def detect_lang(text: str) -> str | None:
     """pl / en / de by stop-word counts; None when fewer than 5 stop words match."""
     words = re.findall(r"[a-ząćęłńóśźż]+", text.lower())
-    score = {lang: sum(1 for w in words if w in stop) for lang, stop in (("pl", PL_STOP), ("en", EN_STOP), ("de", DE_STOP))}
+    score = {
+        lang: sum(1 for w in words if w in stop) for lang, stop in (("pl", PL_STOP), ("en", EN_STOP), ("de", DE_STOP))
+    }
     best = max(score, key=score.get)
     return best if score[best] >= 5 else None
 
 
 CAP = r"[A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż]{2,}"
-NAME_STOP = set("""Polska Polski Polsce Warszawa Warszawie Facebook Instagram Google Twitter Komentarze Odpowiedz Lubię
-Udostępnij Czytaj Więcej Zobacz Kliknij Zarejestruj Rejestracja Gazeta Wyborcza Onet Fakty Wiadomości Strona Główna
-Pan Pani Panie Premier Prezes Prezydent Minister Narodowy Bank Banku Unia Europejska App Store Sweet Bonanza Metabo
-Uromexil Forte Trwały Działunek Poland Invest Summit Nagranie Tak Nie Jak Kiedy Gdzie Dlaczego Dziś Wczoraj Teraz
-Ten Ta To Te Ale Oraz Więc Lecz Jednak Wtedy Potem Ich Jego Jej Mój Moja Nasz Nasza Wasz Twój Kto Co Czy Już Także
-Styczeń Luty Marzec Kwiecień Maj Czerwiec Lipiec Sierpień Wrzesień Październik Listopad Grudzień Poniedziałek
-Wtorek Środa Czwartek Piątek Sobota Niedziela TVN Polsat""".split())
+NAME_STOP = set(
+    [
+        "Polska",
+        "Polski",
+        "Polsce",
+        "Warszawa",
+        "Warszawie",
+        "Facebook",
+        "Instagram",
+        "Google",
+        "Twitter",
+        "Komentarze",
+        "Odpowiedz",
+        "Lubię",
+        "Udostępnij",
+        "Czytaj",
+        "Więcej",
+        "Zobacz",
+        "Kliknij",
+        "Zarejestruj",
+        "Rejestracja",
+        "Gazeta",
+        "Wyborcza",
+        "Onet",
+        "Fakty",
+        "Wiadomości",
+        "Strona",
+        "Główna",
+        "Pan",
+        "Pani",
+        "Panie",
+        "Premier",
+        "Prezes",
+        "Prezydent",
+        "Minister",
+        "Narodowy",
+        "Bank",
+        "Banku",
+        "Unia",
+        "Europejska",
+        "App",
+        "Store",
+        "Sweet",
+        "Bonanza",
+        "Metabo",
+        "Uromexil",
+        "Forte",
+        "Trwały",
+        "Działunek",
+        "Poland",
+        "Invest",
+        "Summit",
+        "Nagranie",
+        "Tak",
+        "Nie",
+        "Jak",
+        "Kiedy",
+        "Gdzie",
+        "Dlaczego",
+        "Dziś",
+        "Wczoraj",
+        "Teraz",
+        "Ten",
+        "Ta",
+        "To",
+        "Te",
+        "Ale",
+        "Oraz",
+        "Więc",
+        "Lecz",
+        "Jednak",
+        "Wtedy",
+        "Potem",
+        "Ich",
+        "Jego",
+        "Jej",
+        "Mój",
+        "Moja",
+        "Nasz",
+        "Nasza",
+        "Wasz",
+        "Twój",
+        "Kto",
+        "Co",
+        "Czy",
+        "Już",
+        "Także",
+        "Styczeń",
+        "Luty",
+        "Marzec",
+        "Kwiecień",
+        "Maj",
+        "Czerwiec",
+        "Lipiec",
+        "Sierpień",
+        "Wrzesień",
+        "Październik",
+        "Listopad",
+        "Grudzień",
+        "Poniedziałek",
+        "Wtorek",
+        "Środa",
+        "Czwartek",
+        "Piątek",
+        "Sobota",
+        "Niedziela",
+        "TVN",
+        "Polsat",
+    ]
+)
 
 
 def person_names(text: str) -> set[str]:
@@ -150,7 +346,9 @@ def person_names(text: str) -> set[str]:
     return out
 
 
-PRICE_RE = re.compile(r"(\d{1,3}(?:[  .]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s?(zł|PLN|złotych|EUR|€|USD|\$)", re.I)
+PRICE_RE = re.compile(
+    r"(\d{1,3}(?:[  .]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s?(zł|PLN|złotych|EUR|€|USD|\$)", re.I
+)
 CURRENCY = {"zł": "PLN", "złotych": "PLN", "€": "EUR", "$": "USD"}
 
 
@@ -203,9 +401,14 @@ def text_features(rec: Record, p: Page) -> None:
 # ---------------------------------------------------------------- ad pixels and tags
 
 TRACK_PATTERNS = {
-    "fb_pixel": [r"fbq\(\s*['\"]init['\"]\s*,\s*['\"]?(\d{12,17})", r"facebook\.com/tr/?\?id=(\d{12,17})",
-                 r"[?&](?:pxl|fbpx|pixel|fb_pixel|pixel_id)=(\d{12,17})", r"name=['\"]fb_pixel['\"][^>]*value=['\"](\d{12,17})",
-                 r"\"fb_pixel\"\s*:\s*\"(\d{12,17})", r"fbevents[^\"']*['\"]\s*,\s*['\"](\d{12,17})"],
+    "fb_pixel": [
+        r"fbq\(\s*['\"]init['\"]\s*,\s*['\"]?(\d{12,17})",
+        r"facebook\.com/tr/?\?id=(\d{12,17})",
+        r"[?&](?:pxl|fbpx|pixel|fb_pixel|pixel_id)=(\d{12,17})",
+        r"name=['\"]fb_pixel['\"][^>]*value=['\"](\d{12,17})",
+        r"\"fb_pixel\"\s*:\s*\"(\d{12,17})",
+        r"fbevents[^\"']*['\"]\s*,\s*['\"](\d{12,17})",
+    ],
     "google_ads_id": [r"\b(AW-\d{8,12})\b"],
     "ga4_id": [r"\b(G-[A-Z0-9]{8,12})\b"],
     "gtm_id": [r"\b(GTM-[A-Z0-9]{5,9})\b"],
@@ -231,25 +434,48 @@ def tracker_features(rec: Record, p: Page) -> None:
 # ---------------------------------------------------------------- window.aio landing object
 
 AIO_KEEP = {
-    "landing.uuid": "aio_landing_uuid", "landing.name": "aio_landing_name", "landing.lander_template_uuid": "aio_template_uuid",
-    "landing.lander_type_uuid": "aio_lander_type_uuid", "campaign.uuid": "aio_campaign_uuid", "campaign.name": "aio_campaign_name",
-    "campaign.owner_uuid": "aio_owner_uuid", "source.uuid": "aio_source_uuid", "source.name": "aio_source_name",
-    "handle.key": "aio_handle_key", "visit.flow_uuid": "aio_flow_uuid", "visit.form_uuid": "aio_form_uuid",
-    "visit.domain_uuid": "aio_domain_uuid", "visit.campaign_human_id": "aio_campaign_human_id",
-    "visit.fields.fb_pixel": "fb_pixel", "visit.fields.offer_name": "offer_name", "visit.fields.launcher": "aio_launcher",
-    "visit.fields.fb_campaign_id": "fb_campaign_id", "visit.fields.fb_ad_set_id": "fb_adset_id", "visit.fields.fb_ad_id": "fb_ad_id",
-    "visit.fields.fb_campaign_name": "fb_campaign_name", "visit.fields.showcase_campaign": "aio_showcase_campaign",
-    "visit.fields.bridge_buyer_utm": "aio_buyer_tag", "visit.fields.cl_domain": "cloaker_domain", "visit.fields.cl_sid": "cloaker_sid",
-    "visit.fields.gl_gtag_id": "google_ads_id", "visit.fields.gl_gtag_conversion_id": "google_ads_id",
-    "visit.fields.gl_campaignid": "google_campaign_id", "visit.fields.traffic_source": "aio_traffic_source",
+    "landing.uuid": "aio_landing_uuid",
+    "landing.name": "aio_landing_name",
+    "landing.lander_template_uuid": "aio_template_uuid",
+    "landing.lander_type_uuid": "aio_lander_type_uuid",
+    "campaign.uuid": "aio_campaign_uuid",
+    "campaign.name": "aio_campaign_name",
+    "campaign.owner_uuid": "aio_owner_uuid",
+    "source.uuid": "aio_source_uuid",
+    "source.name": "aio_source_name",
+    "handle.key": "aio_handle_key",
+    "visit.flow_uuid": "aio_flow_uuid",
+    "visit.form_uuid": "aio_form_uuid",
+    "visit.domain_uuid": "aio_domain_uuid",
+    "visit.campaign_human_id": "aio_campaign_human_id",
+    "visit.fields.fb_pixel": "fb_pixel",
+    "visit.fields.offer_name": "offer_name",
+    "visit.fields.launcher": "aio_launcher",
+    "visit.fields.fb_campaign_id": "fb_campaign_id",
+    "visit.fields.fb_ad_set_id": "fb_adset_id",
+    "visit.fields.fb_ad_id": "fb_ad_id",
+    "visit.fields.fb_campaign_name": "fb_campaign_name",
+    "visit.fields.showcase_campaign": "aio_showcase_campaign",
+    "visit.fields.bridge_buyer_utm": "aio_buyer_tag",
+    "visit.fields.cl_domain": "cloaker_domain",
+    "visit.fields.cl_sid": "cloaker_sid",
+    "visit.fields.gl_gtag_id": "google_ads_id",
+    "visit.fields.gl_gtag_conversion_id": "google_ads_id",
+    "visit.fields.gl_campaignid": "google_campaign_id",
+    "visit.fields.traffic_source": "aio_traffic_source",
     "visit.fields.sub6": "aio_sub6",
 }
 # visit.* keys describing the visitor (the analyst who captured the page), not the operator
-COLLECTOR_KEYS = re.compile(r"^visit\.(ip_address|asn_organization|location_|country_code|useragent|os_|device_|client_|"
-                            r"browser_|language_code|fingerprint|uuid$|session|created_at|maximum_scroll|scroll_|time_|query)", re.I)
+COLLECTOR_KEYS = re.compile(
+    r"^visit\.(ip_address|asn_organization|location_|country_code|useragent|os_|device_|client_|"
+    r"browser_|language_code|fingerprint|uuid$|session|created_at|maximum_scroll|scroll_|time_|query)",
+    re.I,
+)
 # collector values safe to keep in clear; everything else (IP, session, query, location ...) is hashed
-COLLECTOR_CLEAR = re.compile(r"^visit\.(country_code|language_code|client_name|os_name|os_version|device_name|"
-                             r"created_at|asn_organization|browser_time_zone|location_timezone)$")
+COLLECTOR_CLEAR = re.compile(
+    r"^visit\.(country_code|language_code|client_name|os_name|os_version|device_name|"
+    r"created_at|asn_organization|browser_time_zone|location_timezone)$"
+)
 
 
 def parse_aio(txt: str) -> dict | None:
@@ -259,9 +485,15 @@ def parse_aio(txt: str) -> dict | None:
 
 
 def _aio_extra(flat: dict) -> dict:
-    return {k: redact(k, v) for k, v in flat.items()
-            if v not in (None, "", [], {}) and not (isinstance(v, str) and v.startswith("{{aio."))
-            and not COLLECTOR_KEYS.match(k) and "relations" not in k and not k.startswith("form.")}
+    return {
+        k: redact(k, v)
+        for k, v in flat.items()
+        if v not in (None, "", [], {})
+        and not (isinstance(v, str) and v.startswith("{{aio."))
+        and not COLLECTOR_KEYS.match(k)
+        and "relations" not in k
+        and not k.startswith("form.")
+    }
 
 
 def aio_features(rec: Record, p: Page, page_urls: list[str]) -> None:
@@ -304,13 +536,17 @@ def binom_features(rec: Record, p: Page) -> None:
     for k in BINOM_KEYS:
         for m in re.finditer(r"[\"']?" + re.escape(k) + r"[\"']?\s*[:=]\s*[\"']?([A-Za-z0-9_\-]{1,64})", p.txt):
             found.setdefault(k, set()).add(m.group(1))
-    markers = set(re.findall(r"\b(BINOM_[A-Z_]+|KEITARO[A-Z_]*|aio-sdk-form|iti-aio|_aio_h\w*|cloakerson)\b", p.txt, re.I))
+    markers = set(
+        re.findall(r"\b(BINOM_[A-Z_]+|KEITARO[A-Z_]*|aio-sdk-form|iti-aio|_aio_h\w*|cloakerson)\b", p.txt, re.I)
+    )
     for mk in sorted(markers):
         rec.add("tracker_marker", mk.upper() if mk.upper().startswith("BINOM") else mk.lower())
     if not found:
         return
-    rec.info["binom_like"] = {k: sorted(v)[:5] if k not in BINOM_HASHED else ["sha16:" + h16(x) for x in sorted(v)][:5]
-                              for k, v in found.items()}
+    rec.info["binom_like"] = {
+        k: sorted(v)[:5] if k not in BINOM_HASHED else ["sha16:" + h16(x) for x in sorted(v)][:5]
+        for k, v in found.items()
+    }
     for k in ("land_id", "_camp_id", "user_id", "trafficsource", "_trk"):
         for v in found.get(k, []):
             rec.add(f"binom_{k.strip('_')}", v)
@@ -320,6 +556,7 @@ def binom_features(rec: Record, p: Page) -> None:
 
 
 # ---------------------------------------------------------------- forms and hidden fields
+
 
 def form_features(rec: Record, p: Page) -> None:
     """Form action path pattern, method/id/class/input-name signature, hidden field names and stable values."""
@@ -339,6 +576,7 @@ def form_features(rec: Record, p: Page) -> None:
 
 # ---------------------------------------------------------------- referenced URLs, scripts, styles
 
+
 def _is_library(name: str, host: str | None) -> bool:
     return bool((host and is_public_host(host)) or LIB_RE.search(name))
 
@@ -355,8 +593,12 @@ def reference_features(rec: Record, p: Page) -> None:
         add_cdn_and_push_ids(rec, host, pu.path)
         if len(pu.path) > 1:
             pp = path_pattern(pu.path)
-            if (not in_cdn or re.search(r"/landing-cdn/[^/]+/[0-9a-f\-]{36}", pu.path)) \
-                    and re.fullmatch(r"/[\w\-.{}/@~%]+", pp) and pp.count("/") >= 2 and not STATIC_IMAGE_EXT.search(pp):
+            if (
+                (not in_cdn or re.search(r"/landing-cdn/[^/]+/[0-9a-f\-]{36}", pu.path))
+                and re.fullmatch(r"/[\w\-.{}/@~%]+", pp)
+                and pp.count("/") >= 2
+                and not STATIC_IMAGE_EXT.search(pp)
+            ):
                 rec.add("url_path_pattern", pp[:120])
         if host:
             rec.add("referenced_host", host)

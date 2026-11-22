@@ -12,6 +12,7 @@ so every prefix of the draw is balanced: the pilot is the first k entries of dev
 A material appears at most --max-per-item times per round (diversity). Re-running `draw` keeps existing
 entries and their labels; it only adds pairs missing from a round.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -22,9 +23,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from gold import (POOL_PATH, GoldEntry, PoolPair, Round, load_entries, read_jsonl, save_entries,  # noqa: E402
-                  unit_hash)
 from strata import DRAW_ORDER, primary_stratum  # noqa: E402
+
+from gold import POOL_PATH, GoldEntry, PoolPair, Round, load_entries, read_jsonl, save_entries, unit_hash  # noqa: E402
 
 SHARDS = {Round.test: (0.0, 0.25), Round.validation: (0.25, 0.45), Round.dev: (0.45, 1.0)}
 
@@ -56,6 +57,7 @@ def stratified_order(pairs: list[PoolPair], salt: str) -> list[tuple[PoolPair, s
 def draw(sizes: dict, max_per_item: int) -> list[GoldEntry]:
     from labelling import has_content, render_pair
     from pool import Materials
+
     pool = read_jsonl(POOL_PATH, PoolPair)
     existing = load_entries()
     have = {e.pair_id for e in existing}
@@ -64,7 +66,9 @@ def draw(sizes: dict, max_per_item: int) -> list[GoldEntry]:
     for rnd, n in sizes.items():
         shard = [p for p in pool if round_of(p.pair_id) == rnd]
         if rnd == Round.test:
-            ordered = [(p, primary_stratum(p.strata)) for p in sorted(shard, key=lambda p: unit_hash(p.pair_id, "test:"))]
+            ordered = [
+                (p, primary_stratum(p.strata)) for p in sorted(shard, key=lambda p: unit_hash(p.pair_id, "test:"))
+            ]
         else:
             ordered = stratified_order(shard, f"{rnd.value}:")
         mine = [e for e in existing if e.round == rnd]
@@ -85,10 +89,20 @@ def draw(sizes: dict, max_per_item: int) -> list[GoldEntry]:
             count += 1
             uses.update((p.a, p.b))
             have.add(p.pair_id)
-            out.append(GoldEntry(pair_id=p.pair_id, a=p.a, b=p.b, sources=p.sources, stratum=s, strata=p.strata,
-                                 round=rnd, draw_rank=rank,
-                                 rendered=render_pair(ra, rb, p.sources, ("A", "B")),
-                                 rendered_b=render_pair(rb, ra, (p.sources[1], p.sources[0]), ("1", "2"))))
+            out.append(
+                GoldEntry(
+                    pair_id=p.pair_id,
+                    a=p.a,
+                    b=p.b,
+                    sources=p.sources,
+                    stratum=s,
+                    strata=p.strata,
+                    round=rnd,
+                    draw_rank=rank,
+                    rendered=render_pair(ra, rb, p.sources, ("A", "B")),
+                    rendered_b=render_pair(rb, ra, (p.sources[1], p.sources[0]), ("1", "2")),
+                )
+            )
     return out
 
 

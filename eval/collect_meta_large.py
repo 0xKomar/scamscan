@@ -23,6 +23,7 @@ in <root>/labels.json.
 Terms: automated collection from the Ad Library web UI conflicts with Meta's terms;
 this is a one-off research crawl at low rate, no login, only search terms sent.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -43,23 +44,64 @@ from ftf.discover import meta_ads, to_records  # noqa: E402
 # Uromexil Forte, Metabo RX, Słodka Bonanza app, "wyprowadzono go w kajdankach" fake-news hook) and
 # from the red-flag rate per keyword of the earlier small crawl (data/discover).
 KEYWORDS = {
-    "investment": ["Brzoska", "InPost akcje", "platforma inwestycyjna", "Baltic Pipe", "Orlen inwestycja",
-                   "Olejnik", "Kwaśniewski", "Lewandowski inwestycja", "Kuczyński akcje", "Glapiński",
-                   "Morawiecki inwestycja", "Hołownia", "Mentzen", "XTB", "PKO inwestycje",
-                   "zarobić 1000 zł dziennie", "zarabiaj", "pasywny dochód", "dochód pasywny", "inwestuj 1000 zł",
-                   "Poland Invest Summit", "wyprowadzono go w kajdankach", "nagranie usunięto", "skandal w studiu",
-                   "grupa WhatsApp akcje"],
+    "investment": [
+        "Brzoska",
+        "InPost akcje",
+        "platforma inwestycyjna",
+        "Baltic Pipe",
+        "Orlen inwestycja",
+        "Olejnik",
+        "Kwaśniewski",
+        "Lewandowski inwestycja",
+        "Kuczyński akcje",
+        "Glapiński",
+        "Morawiecki inwestycja",
+        "Hołownia",
+        "Mentzen",
+        "XTB",
+        "PKO inwestycje",
+        "zarobić 1000 zł dziennie",
+        "zarabiaj",
+        "pasywny dochód",
+        "dochód pasywny",
+        "inwestuj 1000 zł",
+        "Poland Invest Summit",
+        "wyprowadzono go w kajdankach",
+        "nagranie usunięto",
+        "skandal w studiu",
+        "grupa WhatsApp akcje",
+    ],
     "crypto": ["bitcoin zarabiaj", "kryptowaluty inwestycja", "Quantum AI", "trading AI", "Elon Musk krypto"],
-    "health": ["prostata", "bóle stawów", "odchudzanie", "cukrzyca", "nadciśnienie", "grzybica stóp",
-               "potencja", "lekarz ujawnia", "Uromexil", "Metabo RX", "cudowny lek", "profesor odkrył"],
-    "gambling": ["kasyno online", "Sweet Bonanza", "Słodka Bonanza", "darmowe spiny", "Plinko", "Aviator gra",
-                 "Gates of Olympus", "bonus kasyno"],
+    "health": [
+        "prostata",
+        "bóle stawów",
+        "odchudzanie",
+        "cukrzyca",
+        "nadciśnienie",
+        "grzybica stóp",
+        "potencja",
+        "lekarz ujawnia",
+        "Uromexil",
+        "Metabo RX",
+        "cudowny lek",
+        "profesor odkrył",
+    ],
+    "gambling": [
+        "kasyno online",
+        "Sweet Bonanza",
+        "Słodka Bonanza",
+        "darmowe spiny",
+        "Plinko",
+        "Aviator gra",
+        "Gates of Olympus",
+        "bonus kasyno",
+    ],
     "shop": ["tylko dziś", "ostatnie sztuki", "likwidacja magazynu", "wyprzedaż -70%", "zamknięcie sklepu wyprzedaż"],
     "loan": ["pożyczka bez BIK", "chwilówka", "pożyczka dla zadłużonych", "kredyt bez zaświadczeń"],
     "giveaway": ["bon Biedronka", "konkurs wygraj iPhone", "darmowy bon", "karta podarunkowa Lidl"],
     "control": ["kawiarnia", "księgarnia", "kurs językowy", "biuro podróży", "przedszkole", "fotograf ślubny"],
 }
-CONTROL_CAP = 40      # control keywords: ~10-15% of the corpus
+CONTROL_CAP = 40  # control keywords: ~10-15% of the corpus
 CATEGORY = {k: c for c, ks in KEYWORDS.items() for k in ks}
 
 
@@ -84,8 +126,10 @@ def strip_label(path: str) -> None:
 
 def crawl(a) -> int:
     lo, hi = meta_ads.default_window(a.days)
-    todo = [(kw, meta_ads.Query(kw, "PL", "all", lo, hi), cat,
-             CONTROL_CAP if cat == "control" else a.max_per_query) for kw, cat in CATEGORY.items()]
+    todo = [
+        (kw, meta_ads.Query(kw, "PL", "all", lo, hi), cat, CONTROL_CAP if cat == "control" else a.max_per_query)
+        for kw, cat in CATEGORY.items()
+    ]
     if a.only:
         todo = [t for t in todo if t[0] in a.only]
     return run_queries(a, todo)
@@ -109,8 +153,9 @@ def follow(a) -> int:
     todo = []
     for page, n in score.most_common(a.follow_pages):
         pid = page[2:]
-        todo.append((f"page:{pid}", meta_ads.Query(f"page:{pid}", "PL", "all", lo, hi, page_id=pid),
-                     cat_of[page], a.follow_cap))
+        todo.append(
+            (f"page:{pid}", meta_ads.Query(f"page:{pid}", "PL", "all", lo, hi, page_id=pid), cat_of[page], a.follow_cap)
+        )
     return run_queries(a, todo)
 
 
@@ -131,12 +176,13 @@ def run_queries(a, todo) -> int:
     log(f"{len(todo)} queries to go, {len(seen)} ads already")
     for n, (key, q, cat, cap) in enumerate(todo):
         try:
-            res = meta_ads.search([q], cap, cap, a.pause,
-                                  raw_dir=os.path.join(run_dir, "raw", f"k{len(done):03d}"), log=log)
+            res = meta_ads.search(
+                [q], cap, cap, a.pause, raw_dir=os.path.join(run_dir, "raw", f"k{len(done):03d}"), log=log
+            )
         except meta_ads.Blocked as exc:
             log(f"STOPPED (blocked): {exc}")
             return 2
-        except Exception as exc:     # timeouts etc.: note and move on
+        except Exception as exc:  # timeouts etc.: note and move on
             log(f"error on {key!r}: {type(exc).__name__}: {exc}")
             done[key] = dict(error=str(exc)[:200])
             json.dump(done, open(done_path, "w"), ensure_ascii=False, indent=1)
@@ -152,21 +198,82 @@ def run_queries(a, todo) -> int:
             for ad in new:
                 fh.write(json.dumps(ad, ensure_ascii=False) + "\n")
         if new:
-            to_records.write_records(new, feats, run_dir, root, run, run_video=False, run_ocr=True, jobs=4,
-                                     log=lambda *_: None)
+            to_records.write_records(
+                new, feats, run_dir, root, run, run_video=False, run_ocr=True, jobs=4, log=lambda *_: None
+            )
             for ad in new:
                 strip_label(os.path.join(feats, f"fb_{ad['ad_archive_id']}.json"))
-        done[key] = dict(kept=len(r.ads), new=len(new), reported=r.total_reported, pages=r.pages,
-                         warnings=r.warnings)
+        done[key] = dict(kept=len(r.ads), new=len(new), reported=r.total_reported, pages=r.pages, warnings=r.warnings)
         json.dump(done, open(done_path, "w"), ensure_ascii=False, indent=1)
         log(f"[{n + 1}/{len(todo)}] {key!r}: {len(r.ads)} ads, {len(new)} new, total {len(seen)}")
         time.sleep(8 + random.uniform(0, 6))
     return 0
 
 
-PL_WORDS = set("i w na się z do nie jest to dla jak że od po za już tylko oraz są być może przez twoje "
-               "twój ty pan pani ich który która które czy też bardzo teraz dziś zł".split())
-EN_WORDS = set("the and to of for you your is are with this that on in our we now get free".split())
+PL_WORDS = set(
+    [
+        "i",
+        "w",
+        "na",
+        "się",
+        "z",
+        "do",
+        "nie",
+        "jest",
+        "to",
+        "dla",
+        "jak",
+        "że",
+        "od",
+        "po",
+        "za",
+        "już",
+        "tylko",
+        "oraz",
+        "są",
+        "być",
+        "może",
+        "przez",
+        "twoje",
+        "twój",
+        "ty",
+        "pan",
+        "pani",
+        "ich",
+        "który",
+        "która",
+        "które",
+        "czy",
+        "też",
+        "bardzo",
+        "teraz",
+        "dziś",
+        "zł",
+    ]
+)
+EN_WORDS = set(
+    [
+        "the",
+        "and",
+        "to",
+        "of",
+        "for",
+        "you",
+        "your",
+        "is",
+        "are",
+        "with",
+        "this",
+        "that",
+        "on",
+        "in",
+        "our",
+        "we",
+        "now",
+        "get",
+        "free",
+    ]
+)
 
 
 def lang_pl(text: str) -> bool:
@@ -199,8 +306,8 @@ def labels(a) -> None:
     feats = os.path.join(root, "features")
     dropped_dir = os.path.join(root, "features_dropped")
     drop = set(a.drop or [])
-    hard = set(a.as_control or [])      # lure keywords that returned mostly brand ads: kept as hard negatives
-    if os.path.isdir(dropped_dir):           # re-runs start from the full set
+    hard = set(a.as_control or [])  # lure keywords that returned mostly brand ads: kept as hard negatives
+    if os.path.isdir(dropped_dir):  # re-runs start from the full set
         for f in os.listdir(dropped_dir):
             os.replace(os.path.join(dropped_dir, f), os.path.join(feats, f))
     items, info = {}, {}
@@ -220,47 +327,60 @@ def labels(a) -> None:
         strong = [f for f in flags if not f.startswith("page has")]
         text = " ".join(ad["body"] + ad["titles"] + ad["link_descriptions"]) + " " + (rec.get("ocr_text") or "")
         cat = "control-hard" if ad.get("query") in hard else ad.get("category")
-        items[rid] = dict(collation=f"c:{ad['collation_id']}" if ad.get("collation_id") else None,
-                          collation_count_reported=ad.get("versions"),
-                          page=f"p:{ad['page_id']}" if ad.get("page_id") else None,
-                          query=ad.get("query"), category=cat,
-                          domain="control" if cat.startswith("control") else "on-topic",
-                          red_flags=flags, lang_pl=lang_pl(text))
-        info[rid] = dict(flag=bool(flags), strong=bool(strong), pl=items[rid]["lang_pl"],
-                         media=bool(rec.get("visual_hashes")))
+        items[rid] = dict(
+            collation=f"c:{ad['collation_id']}" if ad.get("collation_id") else None,
+            collation_count_reported=ad.get("versions"),
+            page=f"p:{ad['page_id']}" if ad.get("page_id") else None,
+            query=ad.get("query"),
+            category=cat,
+            domain="control" if cat.startswith("control") else "on-topic",
+            red_flags=flags,
+            lang_pl=lang_pl(text),
+        )
+        info[rid] = dict(
+            flag=bool(flags), strong=bool(strong), pl=items[rid]["lang_pl"], media=bool(rec.get("visual_hashes"))
+        )
     out = dict(
         dataset="meta_ad_library_pl",
         domain="on-topic (Polish Meta ads from scam-lure keywords; category 'control' = neutral keywords)",
         label_source=dict(
-            collation=("Meta Ad Library collation_id: Meta's own grouping of ads that share creative and text "
-                       "('this ad has multiple versions'). Assigned by Meta, not by us. Independent of our "
-                       "features after the eval records dropped the 'collation:<id>' ad_library_id value. "
-                       "Caveat: it means 'same ad, variants' (page level), not 'same campaign'; and it is "
-                       "partly correlated with visual hashes, OCR and text by definition (same creative). "
-                       "null = Meta gave no collation id (treat as unlabelled, not as singleton)."),
-            page=("Advertiser page id from the Ad Library. Weak campaign proxy and CIRCULAR: the records "
-                  "carry it as the ad_library_page_id feature (campaign_id family, identifier). Drop that "
-                  "feature (and ad_library_page_name) before scoring against this label. Collation is nested in page "
-                  "(no collation group spans two pages), so the page id also links every same-collation pair: "
-                  "score collation on features_nopage/ (page id, page name removed) as well."),
+            collation=(
+                "Meta Ad Library collation_id: Meta's own grouping of ads that share creative and text "
+                "('this ad has multiple versions'). Assigned by Meta, not by us. Independent of our "
+                "features after the eval records dropped the 'collation:<id>' ad_library_id value. "
+                "Caveat: it means 'same ad, variants' (page level), not 'same campaign'; and it is "
+                "partly correlated with visual hashes, OCR and text by definition (same creative). "
+                "null = Meta gave no collation id (treat as unlabelled, not as singleton)."
+            ),
+            page=(
+                "Advertiser page id from the Ad Library. Weak campaign proxy and CIRCULAR: the records "
+                "carry it as the ad_library_page_id feature (campaign_id family, identifier). Drop that "
+                "feature (and ad_library_page_name) before scoring against this label. Collation is nested in page "
+                "(no collation group spans two pages), so the page id also links every same-collation pair: "
+                "score collation on features_nopage/ (page id, page name removed) as well."
+            ),
             query="Search keyword that returned the ad (our choice, not a label of campaign identity).",
             category="Coarse theme of the keyword (investment, crypto, gambling, health, shop, loan, giveaway, "
-                     "control; control-hard = lure keywords that returned mostly "
-                     "legitimate brand ads, kept as hard negatives). Not a scam label: Meta's keyword search returns benign ads too.",
+            "control; control-hard = lure keywords that returned mostly "
+            "legitimate brand ads, kept as hard negatives). Not a scam label: Meta's keyword search returns benign ads too.",
             red_flags="ftf.discover.to_records.triage heuristics (regex on ad text, page likes). Not ground truth.",
-            lang_pl="crude Polish-language check on ad text + OCR (diacritics / function words)."),
+            lang_pl="crude Polish-language check on ad text + OCR (diacritics / function words).",
+        ),
         dropped_keywords=sorted(drop),
         hard_negative_keywords=sorted(hard),
-        items=items)
+        items=items,
+    )
     with open(os.path.join(root, "labels.json"), "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, indent=1)
     write_nopage(root)
     for key in ("collation", "page"):
         groups = collections.Counter(v[key] for v in items.values() if v[key])
         sizes = collections.Counter(groups.values())
-        print(f"{key}: items {len(items)}, labelled {sum(groups.values())}, groups {len(groups)}, "
-              f"multi {sum(1 for s in groups.values() if s > 1)}, singletons {sizes.get(1, 0)}, "
-              f"sizes {sorted(sizes.items())}")
+        print(
+            f"{key}: items {len(items)}, labelled {sum(groups.values())}, groups {len(groups)}, "
+            f"multi {sum(1 for s in groups.values() if s > 1)}, singletons {sizes.get(1, 0)}, "
+            f"sizes {sorted(sizes.items())}"
+        )
     # relevance per keyword
     by_kw = collections.defaultdict(list)
     for rid, v in items.items():
@@ -273,21 +393,31 @@ def labels(a) -> None:
     print("|---|---|---|---|---|---|---|")
     pct = lambda xs: f"{100 * sum(xs) / max(1, len(xs)):.0f}%"
     for (cat, kw), rids in sorted(by_kw.items()):
-        print(f"| {cat} | {kw} | {len(rids)} | {pct([info[r]['flag'] for r in rids])} | "
-              f"{pct([info[r]['strong'] for r in rids])} | {pct([info[r]['pl'] for r in rids])} | "
-              f"{pct([info[r]['media'] for r in rids])} |")
+        print(
+            f"| {cat} | {kw} | {len(rids)} | {pct([info[r]['flag'] for r in rids])} | "
+            f"{pct([info[r]['strong'] for r in rids])} | {pct([info[r]['pl'] for r in rids])} | "
+            f"{pct([info[r]['media'] for r in rids])} |"
+        )
     for cat in sorted({v["category"] for v in items.values()}):
         rids = [r for r, v in items.items() if v["category"] == cat]
-        print(f"| {cat} | (all) | {len(rids)} | {pct([info[r]['flag'] for r in rids])} | "
-              f"{pct([info[r]['strong'] for r in rids])} | {pct([info[r]['pl'] for r in rids])} | "
-              f"{pct([info[r]['media'] for r in rids])} |")
+        print(
+            f"| {cat} | (all) | {len(rids)} | {pct([info[r]['flag'] for r in rids])} | "
+            f"{pct([info[r]['strong'] for r in rids])} | {pct([info[r]['pl'] for r in rids])} | "
+            f"{pct([info[r]['media'] for r in rids])} |"
+        )
     allr = list(items)
-    print(f"| all | | {len(allr)} | {pct([info[r]['flag'] for r in allr])} | {pct([info[r]['strong'] for r in allr])} "
-          f"| {pct([info[r]['pl'] for r in allr])} | {pct([info[r]['media'] for r in allr])} |")
-    multi = [c for c, n in collections.Counter(v["collation"] for v in items.values() if v["collation"]).items() if n > 1]
+    print(
+        f"| all | | {len(allr)} | {pct([info[r]['flag'] for r in allr])} | {pct([info[r]['strong'] for r in allr])} "
+        f"| {pct([info[r]['pl'] for r in allr])} | {pct([info[r]['media'] for r in allr])} |"
+    )
+    multi = [
+        c for c, n in collections.Counter(v["collation"] for v in items.values() if v["collation"]).items() if n > 1
+    ]
     cross = [c for c in multi if len(pages_of[c]) > 1]
-    print(f"\ncollation groups with >1 member: {len(multi)}; spanning >1 advertiser page: {len(cross)} "
-          f"({100 * len(cross) / max(1, len(multi)):.0f}%)")
+    print(
+        f"\ncollation groups with >1 member: {len(multi)}; spanning >1 advertiser page: {len(cross)} "
+        f"({100 * len(cross) / max(1, len(multi)):.0f}%)"
+    )
 
 
 def main():

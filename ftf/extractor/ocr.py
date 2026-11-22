@@ -8,6 +8,7 @@ running on <d Mon yyyy>", CTA buttons use a small fixed vocabulary, and a phone
 in-app browser shows the page domain in the top bar. Images are passed to
 tesseract on stdin, so nothing is written to disk.
 """
+
 from __future__ import annotations
 
 import io
@@ -39,8 +40,13 @@ def run_tesseract(im: Image.Image, psm: int = 3, timeout: int = 120) -> list[Lin
     """OCR one image; returns text lines with their vertical position (from TSV output)."""
     buf = io.BytesIO()
     im.save(buf, format="PNG")
-    r = subprocess.run([TESSERACT, "stdin", "stdout", "-l", LANGS, "--psm", str(psm), "tsv"], input=buf.getvalue(),
-                       capture_output=True, timeout=timeout, env={**os.environ, "OMP_THREAD_LIMIT": "1"})
+    r = subprocess.run(
+        [TESSERACT, "stdin", "stdout", "-l", LANGS, "--psm", str(psm), "tsv"],
+        input=buf.getvalue(),
+        capture_output=True,
+        timeout=timeout,
+        env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+    )
     lines: dict[tuple, list] = {}
     for row in r.stdout.decode("utf-8", "replace").splitlines()[1:]:
         cols = row.split("\t")
@@ -73,8 +79,60 @@ def prepare_screenshot(im: Image.Image) -> Image.Image:
 
 # ---------------------------------------------------------------- text cleaning
 
-SHORT_WORDS = set("w z i a o u e ż że do na we ze to ja ty on my mi ci go je ją się nie tak już co jak ten po od za bo "
-                  "of in on at to is it be an or by we my no so up".split())
+SHORT_WORDS = set(
+    [
+        "w",
+        "z",
+        "i",
+        "a",
+        "o",
+        "u",
+        "e",
+        "ż",
+        "że",
+        "do",
+        "na",
+        "we",
+        "ze",
+        "to",
+        "ja",
+        "ty",
+        "on",
+        "my",
+        "mi",
+        "ci",
+        "go",
+        "je",
+        "ją",
+        "się",
+        "nie",
+        "tak",
+        "już",
+        "co",
+        "jak",
+        "ten",
+        "po",
+        "od",
+        "za",
+        "bo",
+        "of",
+        "in",
+        "on",
+        "at",
+        "to",
+        "is",
+        "it",
+        "be",
+        "an",
+        "or",
+        "by",
+        "we",
+        "my",
+        "no",
+        "so",
+        "up",
+    ]
+)
 
 
 def _good_token(tok: str) -> bool:
@@ -120,20 +178,87 @@ def fold(s: str) -> str:
 # ---------------------------------------------------------------- ad fields
 
 SPONSORED = re.compile(r"\b(Sponsorowan\w*|Sponsored|Gesponsert|Sponsoris\w*)\b", re.I)
-UI_WORDS = {"zamknij", "instagram", "facebook", "messenger", "reklama", "sponsorowane", "sponsored", "lubie to",
-            "komentarz", "udostepnij", "obserwuj", "follow", "like", "share", "comment"}
-CTA_PHRASES = ["dowiedz sie wiecej", "zagraj w gre", "zainstaluj teraz", "zainstaluj", "wyslij wiadomosc", "kup teraz",
-               "zarejestruj sie", "zarejestruj", "zamow teraz", "zobacz wiecej", "skontaktuj sie", "pobierz",
-               "zapisz sie", "obejrzyj wiecej", "aplikuj teraz", "learn more", "play game", "install now", "shop now",
-               "sign up", "send message", "order now", "download", "watch more", "apply now", "book now", "get offer"]
+UI_WORDS = {
+    "zamknij",
+    "instagram",
+    "facebook",
+    "messenger",
+    "reklama",
+    "sponsorowane",
+    "sponsored",
+    "lubie to",
+    "komentarz",
+    "udostepnij",
+    "obserwuj",
+    "follow",
+    "like",
+    "share",
+    "comment",
+}
+CTA_PHRASES = [
+    "dowiedz sie wiecej",
+    "zagraj w gre",
+    "zainstaluj teraz",
+    "zainstaluj",
+    "wyslij wiadomosc",
+    "kup teraz",
+    "zarejestruj sie",
+    "zarejestruj",
+    "zamow teraz",
+    "zobacz wiecej",
+    "skontaktuj sie",
+    "pobierz",
+    "zapisz sie",
+    "obejrzyj wiecej",
+    "aplikuj teraz",
+    "learn more",
+    "play game",
+    "install now",
+    "shop now",
+    "sign up",
+    "send message",
+    "order now",
+    "download",
+    "watch more",
+    "apply now",
+    "book now",
+    "get offer",
+]
 LIBRARY_ID = re.compile(r"(?:Identyfikator\s+biblioteki|Library\s+ID|ID\s+biblioteki)\s*:?\s*(\d{12,20})", re.I)
-STARTED = re.compile(r"(?:Data\s+zamieszczenia|Started\s+running\s+on)\s*:?\s*(\d{1,2})\s+([A-Za-zżźćńółęąś]{3})\w*\.?\s+(20\d\d)", re.I)
-MONTHS = {"sty": 1, "lut": 2, "mar": 3, "kwi": 4, "maj": 5, "cze": 6, "lip": 7, "sie": 8, "wrz": 9, "paz": 10, "paź": 10,
-          "lis": 11, "gru": 12, "jan": 1, "feb": 2, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9,
-          "oct": 10, "nov": 11, "dec": 12}
-TLDS = ("com|net|org|info|biz|pl|eu|de|uk|fr|it|es|cz|sk|ua|ru|lt|lv|ee|ro|hu|at|ch|nl|be|top|xyz|live|pro|icu|life|"
-        "me|shop|site|online|store|click|link|club|fun|space|website|cc|io|co|app|news|today|world|blog|media|digital|"
-        "cfd|sbs|bond|cyou|buzz|quest|rest|monster|work|tech|vip|win|bet|casino|ltd|group|agency|best|lol|homes|tv")
+STARTED = re.compile(
+    r"(?:Data\s+zamieszczenia|Started\s+running\s+on)\s*:?\s*(\d{1,2})\s+([A-Za-zżźćńółęąś]{3})\w*\.?\s+(20\d\d)", re.I
+)
+MONTHS = {
+    "sty": 1,
+    "lut": 2,
+    "mar": 3,
+    "kwi": 4,
+    "maj": 5,
+    "cze": 6,
+    "lip": 7,
+    "sie": 8,
+    "wrz": 9,
+    "paz": 10,
+    "paź": 10,
+    "lis": 11,
+    "gru": 12,
+    "jan": 1,
+    "feb": 2,
+    "apr": 4,
+    "may": 5,
+    "jun": 6,
+    "jul": 7,
+    "aug": 8,
+    "sep": 9,
+    "oct": 10,
+    "nov": 11,
+    "dec": 12,
+}
+TLDS = (
+    "com|net|org|info|biz|pl|eu|de|uk|fr|it|es|cz|sk|ua|ru|lt|lv|ee|ro|hu|at|ch|nl|be|top|xyz|live|pro|icu|life|"
+    "me|shop|site|online|store|click|link|club|fun|space|website|cc|io|co|app|news|today|world|blog|media|digital|"
+    "cfd|sbs|bond|cyou|buzz|quest|rest|monster|work|tech|vip|win|bet|casino|ltd|group|agency|best|lol|homes|tv"
+)
 DOMAIN = re.compile(rf"\b((?:[a-z0-9](?:[a-z0-9-]{{0,61}}[a-z0-9])?\.)+(?:{TLDS}))\b", re.I)
 # Lines of platform / browser / comment-form chrome (folded text). They repeat on every screenshot of the
 # Ad Library or a feed whatever the ad, so they are kept out of the creative-text shingles.
@@ -143,7 +268,8 @@ UI_LINE = re.compile(
     r"reklama pochodzi|pochodzi z linku|adresem url|this ad has|sponsorowan|sponsored|zobacz tlumaczenie|"
     r"see translation|wiecej$|lubie to|udostepnij|odpowiedz|komentarz|imie i nazwisko|twoje imie|"
     r"most relevant|najtrafniejsze|napisz komentarz|write a comment|biblioteka reklam|ad library|"
-    r"zgloszenie reklamy|report ad|zamknij")
+    r"zgloszenie reklamy|report ad|zamknij"
+)
 
 
 def creative_lines(lines: list[str]) -> list[str]:
@@ -151,8 +277,10 @@ def creative_lines(lines: list[str]) -> list[str]:
     return [ln for ln in lines if not UI_LINE.search(fold(ln))]
 
 
-PLATFORM_DOMAINS = re.compile(r"(^|\.)(facebook\.com|fb\.me|fb\.com|instagram\.com|messenger\.com|whatsapp\.com|"
-                              r"meta\.com|google\.com|apple\.com|youtube\.com|tiktok\.com)$")
+PLATFORM_DOMAINS = re.compile(
+    r"(^|\.)(facebook\.com|fb\.me|fb\.com|instagram\.com|messenger\.com|whatsapp\.com|"
+    r"meta\.com|google\.com|apple\.com|youtube\.com|tiktok\.com)$"
+)
 
 
 def _trim_name(s: str) -> str:
@@ -168,8 +296,15 @@ def _trim_name(s: str) -> str:
 def _name_like(s: str) -> bool:
     letters = sum(c.isalpha() for c in s)
     words = s.split()
-    return (letters >= 4 and len(s) <= 50 and 1 <= len(words) <= 5 and ":" not in s and letters >= 0.7 * len(s.replace(" ", ""))
-            and any(sum(c.isalpha() for c in w) >= 3 for w in words) and fold(s) not in UI_WORDS)
+    return (
+        letters >= 4
+        and len(s) <= 50
+        and 1 <= len(words) <= 5
+        and ":" not in s
+        and letters >= 0.7 * len(s.replace(" ", ""))
+        and any(sum(c.isalpha() for c in w) >= 3 for w in words)
+        and fold(s) not in UI_WORDS
+    )
 
 
 def advertisers(lines: list[Line]) -> set[str]:
@@ -180,7 +315,7 @@ def advertisers(lines: list[Line]) -> set[str]:
         m = SPONSORED.search(t)
         if not m:
             continue
-        candidates = [t[m.end():], t[:m.start()]] + [texts[j] for j in range(i - 1, max(-1, i - 4), -1)]
+        candidates = [t[m.end() :], t[: m.start()]] + [texts[j] for j in range(i - 1, max(-1, i - 4), -1)]
         for c in candidates:
             c = _trim_name(c)
             if _name_like(c):
@@ -193,8 +328,13 @@ def ad_fields(lines: list[Line], image_height: int, portrait: bool) -> dict:
     """Typed fields from OCR lines: advertiser, cta, library ids, start dates, URL-bar and displayed domains."""
     text = "\n".join(ln.text for ln in lines)
     folded = fold(text)
-    out = dict(advertiser=advertisers(lines), library_id=set(LIBRARY_ID.findall(text)), started=set(),
-               url_bar=set(), display_domain=set())
+    out = dict(
+        advertiser=advertisers(lines),
+        library_id=set(LIBRARY_ID.findall(text)),
+        started=set(),
+        url_bar=set(),
+        display_domain=set(),
+    )
     found = {p for p in CTA_PHRASES if re.search(rf"\b{p}\b", folded)}
     out["cta"] = {c for c in found if not any(c != o and c in o for o in found)}  # longest phrase only
     for d, mon, y in STARTED.findall(text):

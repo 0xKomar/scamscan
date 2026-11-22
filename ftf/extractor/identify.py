@@ -23,6 +23,7 @@ Keys are the same as in config/narrative_pl.toml ([persons], [brands]), so `pers
 Without OpenCV contrib (cv2.face) or without a reference base the module does nothing.
 Results carry the score so an explanation can say "twarz podobna do: Rafał Brzoska (wynik 0.62)".
 """
+
 from __future__ import annotations
 
 import functools
@@ -35,6 +36,7 @@ import numpy as np
 
 try:
     import cv2
+
     HAVE_CV2 = hasattr(cv2, "face") and hasattr(cv2, "CascadeClassifier")
 except ImportError:  # optional dependency (opencv-contrib-python-headless)
     cv2 = None
@@ -45,23 +47,23 @@ REFERENCE_DIR = os.environ.get("FTF_REFERENCE_DIR") or os.path.join(HERE, "data"
 
 VERSION = 2
 FACE_SIZE = 112
-EYE_DIST = 0.5              # eye distance / crop width after alignment
-EYE_Y = 0.35                # eye height / crop height after alignment
-FACE_MIN_SIDE = 64           # px of the detected face box in the image as analysed
-MAX_SIDE = 1600              # images are scaled down to this longer side before analysis
+EYE_DIST = 0.5  # eye distance / crop width after alignment
+EYE_Y = 0.35  # eye height / crop height after alignment
+FACE_MIN_SIDE = 64  # px of the detected face box in the image as analysed
+MAX_SIDE = 1600  # images are scaled down to this longer side before analysis
 # LBPH: radius 2, 8 neighbours, 7x7 grid (chosen by leave-one-out rank-1 on the reference base).
 # LBPH chi-square distances depend on image quality, so the decision is relative: the face must be
 # clearly nearer one person than any other. score = 1 - d(best person) / d(second person), 0 = tie.
 # Thresholds from eval/identify_eval.py (no wrong name and no negative face named on the reference).
 FACE_MIN_SCORE = 0.08
-BACKGROUND = "_other"        # label of the background faces (never reported)
-FACE_MAX_DIST = 65.0         # and the best distance itself must be small (other people sit at ~72, same person ~66)
+BACKGROUND = "_other"  # label of the background faces (never reported)
+FACE_MAX_DIST = 65.0  # and the best distance itself must be small (other people sit at ~72, same person ~66)
 LOGO_WIDTH = 400
 LOGO_RATIO = 0.75
 LOGO_MIN_INLIERS = 12
 LOGO_MIN_INLIER_SHARE = 0.35
-LOGO_MIN_BOX = 28            # px, shorter side of the projected logo in the query image
-VIDEO_FRAMES = 12            # frames sampled per video for identification
+LOGO_MIN_BOX = 28  # px, shorter side of the projected logo in the query image
+VIDEO_FRAMES = 12  # frames sampled per video for identification
 
 _tls = threading.local()
 _lock = threading.Lock()
@@ -73,6 +75,7 @@ def available() -> bool:
 
 # ---------------------------------------------------------------- reference base
 
+
 def _files(sub: str) -> list[tuple[str, str]]:
     """(key, path) of the reference images under data/reference/<sub>/<key>/."""
     root = os.path.join(REFERENCE_DIR, sub)
@@ -82,8 +85,11 @@ def _files(sub: str) -> list[tuple[str, str]]:
     for key in sorted(os.listdir(root)):
         d = os.path.join(root, key)
         if os.path.isdir(d):
-            out += [(key, os.path.join(d, f)) for f in sorted(os.listdir(d))
-                    if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))]
+            out += [
+                (key, os.path.join(d, f))
+                for f in sorted(os.listdir(d))
+                if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
+            ]
     return out
 
 
@@ -114,6 +120,7 @@ def load_grey(src) -> np.ndarray:
         g = src if src.ndim == 2 else cv2.cvtColor(src, cv2.COLOR_RGB2GRAY)
     else:
         from ftf.extractor import images
+
         im = src if hasattr(src, "convert") else images.load_image(src)
         g = np.asarray(images.to_rgb(im).convert("L"))
     s = MAX_SIDE / max(g.shape)
@@ -124,16 +131,18 @@ def load_grey(src) -> np.ndarray:
 
 # ---------------------------------------------------------------- faces
 
+
 def detect_faces(grey: np.ndarray, min_side: int = FACE_MIN_SIDE, require_eyes: bool = False) -> list[dict]:
     """Aligned face crops: dict(box=(x, y, w, h), crop=128x128 uint8, eyes=bool). Crops are aligned on the
     eye pair the eye cascades find in the upper part of the box, else on the usual eye positions of a
     Haar face box; require_eyes drops boxes without an eye pair."""
     eq = cv2.equalizeHist(grey)
     boxes = _cascade("haarcascade_frontalface_alt2.xml").detectMultiScale(
-        eq, scaleFactor=1.1, minNeighbors=5, minSize=(min_side, min_side))
+        eq, scaleFactor=1.1, minNeighbors=5, minSize=(min_side, min_side)
+    )
     out = []
-    for x, y, w, h in (boxes if len(boxes) else []):
-        eyes = find_eyes(eq[y:y + h, x:x + w])
+    for x, y, w, h in boxes if len(boxes) else []:
+        eyes = find_eyes(eq[y : y + h, x : x + w])
         if eyes is None:
             if require_eyes:
                 continue
@@ -147,7 +156,7 @@ def detect_faces(grey: np.ndarray, min_side: int = FACE_MIN_SIDE, require_eyes: 
     return out
 
 
-EYE_SCALE = 160          # face crops are scaled to this width before eye detection (eye cascade window: 20 px)
+EYE_SCALE = 160  # face crops are scaled to this width before eye detection (eye cascade window: 20 px)
 DEFAULT_EYES = (0.31, 0.39)  # eye centres relative to a Haar frontal-face box when no eye pair is found
 
 
@@ -158,15 +167,16 @@ def find_eyes(face: np.ndarray):
     big = cv2.resize(face, (EYE_SCALE, round(h * s)), interpolation=cv2.INTER_LINEAR)
     top = big[: big.shape[0] * 3 // 5]
     for name in ("haarcascade_eye.xml", "haarcascade_eye_tree_eyeglasses.xml"):
-        eyes = _cascade(name).detectMultiScale(top, scaleFactor=1.05, minNeighbors=3, minSize=(18, 18), maxSize=(60, 60))
+        eyes = _cascade(name).detectMultiScale(
+            top, scaleFactor=1.05, minNeighbors=3, minSize=(18, 18), maxSize=(60, 60)
+        )
         cents = [(ex + ew / 2, ey + eh / 2) for ex, ey, ew, eh in eyes]
         best = None
         for i, a in enumerate(cents):
-            for b in cents[i + 1:]:
+            for b in cents[i + 1 :]:
                 l, r = sorted((a, b))
                 dx, dy = r[0] - l[0], abs(r[1] - l[1])
-                if 0.25 * EYE_SCALE <= dx <= 0.6 * EYE_SCALE and dy <= 0.12 * EYE_SCALE \
-                        and l[0] < EYE_SCALE / 2 < r[0]:
+                if 0.25 * EYE_SCALE <= dx <= 0.6 * EYE_SCALE and dy <= 0.12 * EYE_SCALE and l[0] < EYE_SCALE / 2 < r[0]:
                     sym = abs((l[0] + r[0]) / 2 - EYE_SCALE / 2)
                     if best is None or sym < best[0]:
                         best = (sym, l, r)
@@ -219,15 +229,17 @@ class FaceModel:
             best[name] = min(best.get(name, 1e9), float(dist))
         return best
 
-    def identify(self, crop: np.ndarray, min_score: float = FACE_MIN_SCORE,
-                 max_dist: float = FACE_MAX_DIST) -> dict | None:
+    def identify(
+        self, crop: np.ndarray, min_score: float = FACE_MIN_SCORE, max_dist: float = FACE_MAX_DIST
+    ) -> dict | None:
         d = self.distances(crop)
         if len(d) < 2:
             return None
         (name, d1), (second, d2) = sorted(d.items(), key=lambda kv: kv[1])[:2]
         score = 1 - d1 / d2 if d2 > 0 else 0.0
-        res = dict(value=name, score=round(score, 3), distance=round(d1, 1), runner_up=second,
-                   runner_up_distance=round(d2, 1))
+        res = dict(
+            value=name, score=round(score, 3), distance=round(d1, 1), runner_up=second, runner_up_distance=round(d2, 1)
+        )
         return res if name != BACKGROUND and score >= min_score and d1 <= max_dist else None
 
 
@@ -251,6 +263,7 @@ def face_model() -> FaceModel | None:
 
 # ---------------------------------------------------------------- logos
 
+
 def _sift():
     if getattr(_tls, "sift", None) is None:
         _tls.sift = cv2.SIFT_create(nfeatures=4000)
@@ -260,6 +273,7 @@ def _sift():
 def logo_grey(path: str) -> np.ndarray:
     """Reference logo on white (transparency flattened), LOGO_WIDTH wide."""
     from PIL import Image
+
     im = Image.open(path)
     im.load()
     if im.mode in ("RGBA", "LA", "P"):
@@ -289,8 +303,11 @@ class LogoModel:
                 owners.append(np.full(len(kps), len(self.variants) - 1))
         self.des = np.vstack(descs) if descs else np.zeros((0, 128), np.float32)
         self.owner = np.concatenate(owners) if owners else np.zeros(0, int)
-        self.offset = np.concatenate([[0], np.cumsum([len(v["pts"]) for v in self.variants])])[:-1].astype(int) \
-            if self.variants else np.zeros(0, int)
+        self.offset = (
+            np.concatenate([[0], np.cumsum([len(v["pts"]) for v in self.variants])])[:-1].astype(int)
+            if self.variants
+            else np.zeros(0, int)
+        )
         self.matcher = cv2.BFMatcher(cv2.NORM_L2)
 
     def find(self, grey: np.ndarray, min_inliers: int = LOGO_MIN_INLIERS) -> list[dict]:
@@ -362,6 +379,7 @@ def logo_model() -> LogoModel | None:
 
 # ---------------------------------------------------------------- analyses
 
+
 def analyse_grey(grey: np.ndarray) -> dict:
     """Faces and logos found in one grey image (JSON-ready)."""
     faces, logos = [], []
@@ -384,12 +402,32 @@ def analyse_image(src) -> dict:
 def video_frames(path: str, n: int = VIDEO_FRAMES, width: int = 960) -> list[np.ndarray]:
     """n grey frames spread evenly over the video (decoded through a pipe, never written to disk)."""
     from ftf.extractor import video
+
     duration = float((video.probe(path).get("format") or {}).get("duration") or 0)
     fps = n / duration if duration > 0 else 1.0
-    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", path, "-an", "-sn",
-                        "-vf", f"fps={fps:.5f},scale=w='min({width},iw)':h=-2,format=gray",
-                        "-frames:v", str(n), "-f", "image2pipe", "-c:v", "pgm", "-"],
-                       capture_output=True, timeout=600)
+    r = subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-i",
+            path,
+            "-an",
+            "-sn",
+            "-vf",
+            f"fps={fps:.5f},scale=w='min({width},iw)':h=-2,format=gray",
+            "-frames:v",
+            str(n),
+            "-f",
+            "image2pipe",
+            "-c:v",
+            "pgm",
+            "-",
+        ],
+        capture_output=True,
+        timeout=600,
+    )
     return [np.ascontiguousarray(f) for f in video._read_pgm_stream(r.stdout)]
 
 
@@ -412,6 +450,7 @@ def analyse_video(path: str) -> dict:
 
 # ---------------------------------------------------------------- applying results to a record
 
+
 def apply(rec, res: dict, source: str) -> None:
     """Add person_face / brand_logo features and the hits (score, box, source file) to rec.info["identities"]."""
     for kind, ftype, bucket in (("face", "person_face", "faces"), ("logo", "brand_logo", "logos")):
@@ -422,6 +461,7 @@ def apply(rec, res: dict, source: str) -> None:
 
 def _cached(cache_dir: str, digest: str, compute) -> dict:
     from ftf.extractor.media import cached
+
     return cached(cache_dir, "identify", f"{digest}-{reference_fingerprint()}", VERSION, compute)
 
 
@@ -429,6 +469,7 @@ def image_identities(rec, path: str, rel: str, cache_dir: str, digest: str | Non
     if not available():
         return
     from ftf.extractor.common import file_sha256
+
     res = _cached(cache_dir, digest or file_sha256(path), lambda: analyse_image(path))
     apply(rec, res, rel)
 
@@ -437,6 +478,7 @@ def video_identities(rec, path: str, rel: str, cache_dir: str) -> None:
     if not available():
         return
     from ftf.extractor.common import file_sha256
+
     res = _cached(cache_dir, file_sha256(path), lambda: analyse_video(path))
     for bucket in ("faces", "logos"):
         for h in res.get(bucket) or []:

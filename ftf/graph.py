@@ -17,6 +17,7 @@ Design ideas taken from Ledgerhound (typed weighted relations, corroboration-onl
 relations, diversity bonus, stable campaign ids across runs) and MISP
 (over-correlation cap). Only ideas were reused, no code.
 """
+
 from __future__ import annotations
 
 import collections
@@ -39,6 +40,7 @@ VISUAL_TYPES = ("image_phash", "screenshot_phash", "video_frame_phash")
 
 # ---------------------------------------------------------------- config
 
+
 @dataclass(frozen=True)
 class Family:
     name: str
@@ -54,9 +56,9 @@ class Family:
     conflict_features: tuple[str, ...] = ()
     conflict_weight: float = 0.0
     conflict_veto: bool = False
-    min_shared: int = 1             # set kind: shared values needed for full strength
+    min_shared: int = 1  # set kind: shared values needed for full strength
     exempt_from_common: bool = False  # mass reuse IS the signal (one creative on many throwaway pages)
-    identifier: bool = False         # one-to-one ids: never common, always full strength
+    identifier: bool = False  # one-to-one ids: never common, always full strength
     level_weights: tuple[tuple[str, float], ...] = ()  # weight from a higher link level up, e.g. (("operator", 1.0),)
     describe: str = ""
 
@@ -85,24 +87,31 @@ class Config:
     judge: dict = field(default_factory=dict)
 
     @classmethod
-    def load(cls, path: str) -> "Config":
+    def load(cls, path: str) -> Config:
         with open(path, "rb") as fh:
             raw = tomllib.load(fh)
         fams = {}
         for name, r in raw["relations"].items():
             fams[name] = Family(
-                name=name, tier=r["tier"], weight=float(r["weight"]), kind=r["kind"],
-                features=tuple(r.get("features", ())), source=r.get("source"),
-                floor=float(r.get("floor", 0.0)), ceiling=float(r.get("ceiling", 1.0)),
+                name=name,
+                tier=r["tier"],
+                weight=float(r["weight"]),
+                kind=r["kind"],
+                features=tuple(r.get("features", ())),
+                source=r.get("source"),
+                floor=float(r.get("floor", 0.0)),
+                ceiling=float(r.get("ceiling", 1.0)),
                 corroboration_only=bool(r.get("corroboration_only", False)),
                 infrastructure=bool(r.get("infrastructure", False)),
                 conflict_features=tuple(r.get("conflict_features", ())),
                 conflict_weight=float(r.get("conflict_weight", 0.0)),
-                conflict_veto=bool(r.get("conflict_veto", False)), min_shared=int(r.get("min_shared", 1)),
+                conflict_veto=bool(r.get("conflict_veto", False)),
+                min_shared=int(r.get("min_shared", 1)),
                 exempt_from_common=bool(r.get("exempt_from_common", False)),
                 identifier=bool(r.get("identifier", False)),
                 level_weights=tuple((k, float(v)) for k, v in r.get("level_weights", {}).items()),
-                describe=r.get("describe", ""))
+                describe=r.get("describe", ""),
+            )
             if fams[name].tier not in LEVEL_RANK:
                 raise ValueError(f"relation {name}: unknown tier {fams[name].tier}")
         t2f = {}
@@ -111,16 +120,28 @@ class Config:
                 if t in t2f:
                     raise ValueError(f"feature type {t} mapped to both {t2f[t]} and {f.name}")
                 t2f[t] = f.name
-        requires = {lvl: dict(any_of=set(v.get("any_of", ())), when_both=set(v.get("when_both", ())))
-                    for lvl, v in raw.get("requires", {}).items()}
+        requires = {
+            lvl: dict(any_of=set(v.get("any_of", ())), when_both=set(v.get("when_both", ())))
+            for lvl, v in raw.get("requires", {}).items()
+        }
         for lvl, r in requires.items():
             if lvl not in LEVEL_RANK or r["any_of"] - set(fams):
                 raise ValueError(f"requires.{lvl}: unknown level or families {sorted(r['any_of'] - set(fams))}")
-        return cls(fams, raw["scoring"], raw["thresholds"], raw.get("registry", {}), t2f, raw.get("guard", {}),
-                   os.path.abspath(path), requires, raw.get("judge", {}))
+        return cls(
+            fams,
+            raw["scoring"],
+            raw["thresholds"],
+            raw.get("registry", {}),
+            t2f,
+            raw.get("guard", {}),
+            os.path.abspath(path),
+            requires,
+            raw.get("judge", {}),
+        )
 
 
 # ---------------------------------------------------------------- items
+
 
 @dataclass
 class Item:
@@ -133,8 +154,8 @@ class Item:
     text: str = ""
     tags: list[str] = field(default_factory=list)
     sources: dict = field(default_factory=dict)
-    registered: dt.datetime | None = None    # domain registration time (RDAP)
-    html_tlsh: str | None = None             # TLSH of normalised HTML
+    registered: dt.datetime | None = None  # domain registration time (RDAP)
+    html_tlsh: str | None = None  # TLSH of normalised HTML
     visual_hashes: list[VisualHash] = field(default_factory=list)
 
 
@@ -143,7 +164,7 @@ def _parse_time(stamp: str) -> dt.datetime | None:
     for fmt in (None, "%Y-%m-%d %H:%M:%S"):
         try:
             t = dt.datetime.fromisoformat(stamp) if fmt is None else dt.datetime.strptime(stamp, fmt)
-            return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+            return t if t.tzinfo else t.replace(tzinfo=dt.UTC)
         except ValueError:
             continue
     return None
@@ -168,9 +189,20 @@ def load_items(features_dir: str) -> list[Item]:
                 break
         feats = {t: set(v) for t, v in rec.features.items()}
         domain = next(iter(sorted(feats.get("page_reg_domain", ()))), None)
-        items.append(Item(id=rec.id, parent=rec.parent or rec.id, title=rec.title, domain=domain, observed=observed,
-                          features=feats, text=_DISABLED_AD_TEXT.sub(" ", rec.text), tags=rec.tags,
-                          sources=rec.sources, visual_hashes=rec.visual_hashes))
+        items.append(
+            Item(
+                id=rec.id,
+                parent=rec.parent or rec.id,
+                title=rec.title,
+                domain=domain,
+                observed=observed,
+                features=feats,
+                text=_DISABLED_AD_TEXT.sub(" ", rec.text),
+                tags=rec.tags,
+                sources=rec.sources,
+                visual_hashes=rec.visual_hashes,
+            )
+        )
     return items
 
 
@@ -204,7 +236,8 @@ HOST_TYPES = ("har_host", "third_party_host", "referenced_host", "cloaker_domain
 def drop_shared_infrastructure(items: list[Item]) -> None:
     """Remove public CDN, ad-tech and analytics hosts and anycast CDN addresses from host and IP features."""
     from ftf.generic import is_shared_host, is_shared_ip
-    platform_apex = re.compile(r"^(blogspot\.[a-z.]+|r2\.dev)$")   # tenant sites share these as "registered domain"
+
+    platform_apex = re.compile(r"^(blogspot\.[a-z.]+|r2\.dev)$")  # tenant sites share these as "registered domain"
     for it in items:
         if "page_reg_domain" in it.features:
             it.features["page_reg_domain"] = {d for d in it.features["page_reg_domain"] if not platform_apex.match(d)}
@@ -221,6 +254,7 @@ def enrich_generic(items: list[Item], data_root: str | None) -> None:
     """Add kit-agnostic features computed from the raw HTML and HAR (see ftf.generic)."""
     from ftf import generic
     from ftf.narrative import narrative_features
+
     drop_shared_infrastructure(items)
     for it in items:
         shape = generic.domain_shape(it.domain)
@@ -292,7 +326,7 @@ def merge_visual_hashes(items: list[Item], max_distance: int, pair_max: int = 12
     for n, (it, kind, _, _) in enumerate(pool):
         value = f"visual#{find(n)} ({kind})"
         it.features.setdefault("visual_phash", set()).add(value)
-        if kind in ("image", "screenshot"):     # still images only: video frames repeat within one ad
+        if kind in ("image", "screenshot"):  # still images only: video frames repeat within one ad
             it.features.setdefault("visual_reuse", set()).add(value)
 
 
@@ -302,7 +336,7 @@ _WORD = re.compile(r"\w{3,}", re.UNICODE)
 
 
 def _shingles(tags: list[str], k: int = 8) -> set[int]:
-    return {hash(tuple(tags[n:n + k])) for n in range(max(0, len(tags) - k + 1))}
+    return {hash(tuple(tags[n : n + k])) for n in range(max(0, len(tags) - k + 1))}
 
 
 class Similarities:
@@ -313,6 +347,7 @@ class Similarities:
         docs = {it.id: _WORD.findall(it.text.lower()) for it in items if len(it.text) > 50}
         if stemming:
             from ftf.narrative import fold, stem
+
             docs = {iid: [stem(fold(w)) for w in words] for iid, words in docs.items()}
         df = collections.Counter()
         grams = {}
@@ -329,9 +364,11 @@ class Similarities:
         self.shingles = {it.id: _shingles(it.tags) for it in items if it.tags}
         # word 5-shingles of long texts: a copy with a paragraph added or cut keeps a high
         # containment even when its TF-IDF cosine drops (the "soft twin" case)
-        self.word_shingles = {iid: {" ".join(w[i:i + 5]) for i in range(len(w) - 4)}
-                              for iid, w in docs.items()
-                              if containment_min_words and len(w) >= containment_min_words}
+        self.word_shingles = {
+            iid: {" ".join(w[i : i + 5]) for i in range(len(w) - 4)}
+            for iid, w in docs.items()
+            if containment_min_words and len(w) >= containment_min_words
+        }
 
     def text(self, a: str, b: str) -> float | None:
         va, vb = self.vec.get(a), self.vec.get(b)
@@ -351,6 +388,7 @@ class Similarities:
 
     def tlsh(self, a: str, b: str) -> float | None:
         from ftf.generic import tlsh_similarity
+
         return tlsh_similarity(self.items[a].html_tlsh, self.items[b].html_tlsh)
 
     def registration(self, a: str, b: str) -> float | None:
@@ -362,8 +400,9 @@ class Similarities:
         return 1.0 if gap <= 3600 else 0.5 if gap <= 86400 else 0.0
 
     def get(self, source: str, a: str, b: str) -> float | None:
-        return {"text": self.text, "structure": self.structure, "tlsh": self.tlsh,
-                "registration": self.registration}[source](a, b)
+        return {"text": self.text, "structure": self.structure, "tlsh": self.tlsh, "registration": self.registration}[
+            source
+        ](a, b)
 
     def structure(self, a: str, b: str) -> float | None:
         sa, sb = self.shingles.get(a), self.shingles.get(b)
@@ -395,6 +434,7 @@ class Corpus:
         compact = set(cfg.scoring.get("compact_values", ()))
         if compact:
             from ftf.narrative import fold
+
             for it in items:
                 for t in compact & set(it.features):
                     it.features[t] = {re.sub(r"[^0-9a-z]", "", fold(v)) or v for v in it.features[t]}
@@ -434,11 +474,13 @@ class Corpus:
         min_items = cfg.scoring["over_correlation_min_items"]
         # limits and rarity are relative to the number of independent sources (= items when unset)
         self.n_sources = len(sources) or 1
-        self.common_limit = min(max(min_items, math.ceil(share * self.n_sources)),
-                                cfg.scoring.get("over_correlation_max_items", 10 ** 9))
-        self.judged: dict[tuple[str, str], float] = {}   # filled by ftf.judge when enabled
-        self.sim = Similarities(items, int(cfg.scoring.get("text_containment_min_words", 0)),
-                                bool(cfg.scoring.get("text_stemming", False)))
+        self.common_limit = min(
+            max(min_items, math.ceil(share * self.n_sources)), cfg.scoring.get("over_correlation_max_items", 10**9)
+        )
+        self.judged: dict[tuple[str, str], float] = {}  # filled by ftf.judge when enabled
+        self.sim = Similarities(
+            items, int(cfg.scoring.get("text_containment_min_words", 0)), bool(cfg.scoring.get("text_stemming", False))
+        )
         self.background: dict[str, set[str]] = {}
         bg = cfg.scoring.get("background_common")
         if bg:
@@ -446,8 +488,12 @@ class Corpus:
             if os.path.exists(path):
                 with open(path, encoding="utf-8") as fh:
                     self.background = {t: set(v) for t, v in json.load(fh).items() if not t.startswith("_")}
-        self.unmapped = sorted({t for it in items for t in it.features} - set(cfg.type_to_family)
-                               - set(VISUAL_TYPES) - {"har_host_all", "asset_sha256_library", "server_ip_shared_infra", "_errors"})
+        self.unmapped = sorted(
+            {t for it in items for t in it.features}
+            - set(cfg.type_to_family)
+            - set(VISUAL_TYPES)
+            - {"har_host_all", "asset_sha256_library", "server_ip_shared_infra", "_errors"}
+        )
 
     def _family(self, t: str) -> Family | None:
         return self.cfg.families.get(self.cfg.type_to_family.get(t, ""))
@@ -476,6 +522,7 @@ class Corpus:
 
 # ---------------------------------------------------------------- pair evidence
 
+
 @dataclass
 class Hit:
     family: str
@@ -486,8 +533,8 @@ class Hit:
     values: list[str]
     common_ignored: list[str]
     detail: str = ""
-    conflict: float = 0.0          # disagreement weight (evidence against a link)
-    veto: bool = False             # disagreement on a one-to-one identifier: no link at affected levels
+    conflict: float = 0.0  # disagreement weight (evidence against a link)
+    veto: bool = False  # disagreement on a one-to-one identifier: no link at affected levels
     conflict_values: list[str] = field(default_factory=list)
 
 
@@ -509,10 +556,22 @@ def pair_hits(a: Item, b: Item, corpus: Corpus) -> list[Hit]:
                 continue
             if s >= fam.ceiling and fam.ceiling < 1.0:
                 continue  # a stronger family covers this range
-            span = (min(s, fam.ceiling) - fam.floor) / max(1e-9, (1.0 if fam.ceiling >= 1.0 else fam.ceiling) - fam.floor)
+            span = (min(s, fam.ceiling) - fam.floor) / max(
+                1e-9, (1.0 if fam.ceiling >= 1.0 else fam.ceiling) - fam.floor
+            )
             strength = max(0.05, min(1.0, span))
-            hits.append(Hit(fam.name, fam.tier, fam.corroboration_only, round(strength, 3),
-                            round(fam.weight * strength, 3), [], [], f"{fam.source} similarity {s:.2f}"))
+            hits.append(
+                Hit(
+                    fam.name,
+                    fam.tier,
+                    fam.corroboration_only,
+                    round(strength, 3),
+                    round(fam.weight * strength, 3),
+                    [],
+                    [],
+                    f"{fam.source} similarity {s:.2f}",
+                )
+            )
             continue
         conflict, conflict_vals = 0.0, []
         for t in fam.conflict_features:
@@ -541,10 +600,20 @@ def pair_hits(a: Item, b: Item, corpus: Corpus) -> list[Hit]:
                 shared_vals += [f"{t}={v}" for _, v in scored[:3]]
             best = max(best, s)
         if best > 0 or common or conflict:
-            hits.append(Hit(fam.name, fam.tier, fam.corroboration_only, round(best, 3),
-                            round(fam.weight * best, 3), shared_vals[:6], common[:4],
-                            conflict=conflict, conflict_values=conflict_vals,
-                            veto=bool(conflict and fam.conflict_veto)))
+            hits.append(
+                Hit(
+                    fam.name,
+                    fam.tier,
+                    fam.corroboration_only,
+                    round(best, 3),
+                    round(fam.weight * best, 3),
+                    shared_vals[:6],
+                    common[:4],
+                    conflict=conflict,
+                    conflict_values=conflict_vals,
+                    veto=bool(conflict and fam.conflict_veto),
+                )
+            )
     hits.sort(key=lambda h: -h.contribution)
     return hits
 
@@ -561,7 +630,7 @@ class Edge:
     conflict: float
     families: list[str]
     hits: list[Hit]
-    cut: bool = False             # removed by the chaining guard
+    cut: bool = False  # removed by the chaining guard
 
     @property
     def linked(self) -> bool:
@@ -583,17 +652,24 @@ def edge_at(a: Item, b: Item, level: str, corpus: Corpus, hits: list[Hit] | None
     hits = pair_hits(a, b, corpus) if hits is None else hits
     rank = LEVEL_RANK[level]
     scale = {h.family: cfg.families[h.family].scale_at(level) for h in hits if h.family in cfg.families}
-    primary = sum(h.contribution * scale.get(h.family, 1.0) for h in hits
-                  if not h.corroboration_only and LEVEL_RANK[h.tier] <= rank)
-    corr_raw = sum(h.contribution * scale.get(h.family, 1.0) for h in hits
-                   if h.corroboration_only or LEVEL_RANK[h.tier] > rank)
+    primary = sum(
+        h.contribution * scale.get(h.family, 1.0)
+        for h in hits
+        if not h.corroboration_only and LEVEL_RANK[h.tier] <= rank
+    )
+    corr_raw = sum(
+        h.contribution * scale.get(h.family, 1.0) for h in hits if h.corroboration_only or LEVEL_RANK[h.tier] > rank
+    )
     # disagreement on identity values: counts from campaign level up to the family's tier
     against = [h for h in hits if h.conflict and level != "page" and rank <= LEVEL_RANK[h.tier]]
     conflict = sum(h.conflict for h in against)
     vetoed = any(h.veto for h in against)
     fams = [h.family for h in hits if h.contribution > 0]
-    primary_fams = [h.family for h in hits if h.contribution * scale.get(h.family, 1.0) >= 0.2 and not h.corroboration_only
-                    and LEVEL_RANK[h.tier] <= rank]
+    primary_fams = [
+        h.family
+        for h in hits
+        if h.contribution * scale.get(h.family, 1.0) >= 0.2 and not h.corroboration_only and LEVEL_RANK[h.tier] <= rank
+    ]
     if primary <= 0:
         return Edge(a.id, b.id, level, 0.0, 0.0, round(corr_raw, 3), 0.0, round(conflict, 3), fams, hits)
     corr = min(corr_raw, cfg.scoring["corroboration_cap"] * primary)
@@ -604,18 +680,34 @@ def edge_at(a: Item, b: Item, level: str, corpus: Corpus, hits: list[Hit] | None
         weight = 0.0
         # borderline pair the optional judge said yes to (never overrides a veto)
         p = corpus.judged.get((a.id, b.id) if a.id < b.id else (b.id, a.id)) if corpus.judged else None
-        if (p is not None and not vetoed and level in cfg.judge.get("levels", ["campaign"])
-                and p >= cfg.judge.get("threshold", 0.5)):
+        if (
+            p is not None
+            and not vetoed
+            and level in cfg.judge.get("levels", ["campaign"])
+            and p >= cfg.judge.get("threshold", 0.5)
+        ):
             lift = round(cfg.thresholds[level] - max(primary + corr + bonus - conflict, 0.0), 3)
-            hits = list(hits) + [Hit("llm_judge", level, False, round(p, 3), lift, [f"p={p:.2f}"], [],
-                                     "Decisions API: same campaign")]
+            hits = list(hits) + [
+                Hit("llm_judge", level, False, round(p, 3), lift, [f"p={p:.2f}"], [], "Decisions API: same campaign")
+            ]
             fams = fams + ["llm_judge"]
             weight = cfg.thresholds[level]
-    return Edge(a.id, b.id, level, round(max(weight, 0.0), 3), round(primary, 3), round(corr, 3), round(bonus, 3),
-                round(conflict, 3), fams, hits)
+    return Edge(
+        a.id,
+        b.id,
+        level,
+        round(max(weight, 0.0), 3),
+        round(primary, 3),
+        round(corr, 3),
+        round(bonus, 3),
+        round(conflict, 3),
+        fams,
+        hits,
+    )
 
 
 # ---------------------------------------------------------------- graph and groups
+
 
 def components(ids: list[str], edges: list[Edge]) -> list[list[str]]:
     parent = {i: i for i in ids}
@@ -645,13 +737,19 @@ def score_group(members: list[str], edges: list[Edge]) -> tuple[float, list[str]
     if len(ms) < 2 or not inside:
         return 0.0, []
     rank = LEVEL_RANK[inside[0].level]
-    fams = sorted({h.family for e in inside for h in e.hits
-                   if h.contribution > 0 and not h.corroboration_only and LEVEL_RANK[h.tier] <= rank})
+    fams = sorted(
+        {
+            h.family
+            for e in inside
+            for h in e.hits
+            if h.contribution > 0 and not h.corroboration_only and LEVEL_RANK[h.tier] <= rank
+        }
+    )
     score = sum(e.weight for e in inside) / len(ms)
     return round(score, 3), fams
 
 
-def group_shape(members: list[str], edges: list[Edge], corpus: "Corpus") -> dict:
+def group_shape(members: list[str], edges: list[Edge], corpus: Corpus) -> dict:
     """Representative and weakest link of a group.
 
     representative: the member most strongly linked to the rest (sum of linked edge weights),
@@ -671,8 +769,7 @@ def group_shape(members: list[str], edges: list[Edge], corpus: "Corpus") -> dict
         it = corpus.items[m]
         return (round(strength[m], 3), sum(len(v) for v in it.features.values()), len(it.text or ""), m)
 
-    return {"representative": max(ms, key=richness),
-            "weakest_link": round(min(e.weight for e in inside), 3)}
+    return {"representative": max(ms, key=richness), "weakest_link": round(min(e.weight for e in inside), 3)}
 
 
 def confidence_label(score: float) -> str:
@@ -740,8 +837,11 @@ def apply_chaining_guard(ids: list[str], edges: list[Edge], min_weight: float) -
     """
     cut = []
     while True:
-        weak = [e for e in _bridges(ids, edges) if e.weight < min_weight
-                and _side_size(e.a, edges, e) >= 2 and _side_size(e.b, edges, e) >= 2]
+        weak = [
+            e
+            for e in _bridges(ids, edges)
+            if e.weight < min_weight and _side_size(e.a, edges, e) >= 2 and _side_size(e.b, edges, e) >= 2
+        ]
         if not weak:
             return cut
         worst = min(weak, key=lambda e: e.weight)
@@ -799,8 +899,7 @@ def candidate_pairs(corpus: Corpus, ids: list[str]) -> list[tuple[str, str]]:
     return sorted(p for p in pairs if p[0] in wanted and p[1] in wanted)
 
 
-def build_graph(corpus: Corpus, level: str, ids: list[str] | None = None,
-                hit_cache: dict | None = None) -> Graph:
+def build_graph(corpus: Corpus, level: str, ids: list[str] | None = None, hit_cache: dict | None = None) -> Graph:
     ids = list(corpus.items) if ids is None else ids
     edges = []
     for x, y in candidate_pairs(corpus, ids):
@@ -820,11 +919,12 @@ def build_graph(corpus: Corpus, level: str, ids: list[str] | None = None,
 
 # ---------------------------------------------------------------- assigning a new item
 
+
 @dataclass
 class Assignment:
     item: str
     level: str
-    decision: str                 # "attach", "ambiguous" or "new"
+    decision: str  # "attach", "ambiguous" or "new"
     group: list[str] | None
     score: float
     runner_up: float
@@ -844,11 +944,25 @@ def assign(item_id: str, graph: Graph, hit_cache: dict | None = None) -> Assignm
             e = edge_at(new, corpus.items[m], level, corpus, hits)
             if best is None or e.weight > best.weight:
                 best = e
-        linked_members = sum(1 for m in g if edge_at(new, corpus.items[m], level, corpus,
-                                                     hit_cache.get((item_id, m) if item_id < m else (m, item_id))
-                                                     if hit_cache is not None else None).linked)
-        per_group.append(dict(group=g, score=best.weight, linked_members=linked_members,
-                              evidence=[h for h in best.hits if h.contribution > 0][:5]))
+        linked_members = sum(
+            1
+            for m in g
+            if edge_at(
+                new,
+                corpus.items[m],
+                level,
+                corpus,
+                hit_cache.get((item_id, m) if item_id < m else (m, item_id)) if hit_cache is not None else None,
+            ).linked
+        )
+        per_group.append(
+            dict(
+                group=g,
+                score=best.weight,
+                linked_members=linked_members,
+                evidence=[h for h in best.hits if h.contribution > 0][:5],
+            )
+        )
     per_group.sort(key=lambda r: -r["score"])
     top = per_group[0] if per_group else None
     second = per_group[1]["score"] if len(per_group) > 1 else 0.0
@@ -861,8 +975,10 @@ def assign(item_id: str, graph: Graph, hit_cache: dict | None = None) -> Assignm
 
 # ---------------------------------------------------------------- stable campaign ids
 
-def match_registry(groups: list[list[str]], previous: dict[str, list[str]], jaccard_min: float,
-                   prefix: str) -> tuple[dict[str, list[str]], list[str]]:
+
+def match_registry(
+    groups: list[list[str]], previous: dict[str, list[str]], jaccard_min: float, prefix: str
+) -> tuple[dict[str, list[str]], list[str]]:
     """Keep campaign ids stable across runs; report created, grown, merged and split groups.
 
     A new group keeps a stored id when enough of the stored members are still in
@@ -873,8 +989,7 @@ def match_registry(groups: list[list[str]], previous: dict[str, list[str]], jacc
     for g in groups:
         if len(g) < 2:
             continue
-        scores = sorted(((len(set(g) & set(m)) / len(set(m)), cid) for cid, m in previous.items() if m),
-                        reverse=True)
+        scores = sorted(((len(set(g) & set(m)) / len(set(m)), cid) for cid, m in previous.items() if m), reverse=True)
         overlapping = [cid for j, cid in scores if j > 0]
         best_j, best_id = scores[0] if scores else (0.0, None)
         if best_id and best_j >= jaccard_min and best_id not in used:

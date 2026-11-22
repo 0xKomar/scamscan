@@ -11,6 +11,7 @@ name (``claim_generator`` / ``claim_generator_info.name``) and the acting
 software (``softwareAgent.name``); EXIF Software, PNG text chunks and XMP
 CreatorTool name the editing software. Both are weak, corroborating features.
 """
+
 from __future__ import annotations
 
 import io
@@ -29,8 +30,9 @@ MIN_ENTROPY = 3.0
 # SVG logos are flat by design (1.5-2.6 bits on the sample); one-colour UI icons stay below 1.2
 SVG_MIN_ENTROPY = 1.5
 SVG_WIDTH = 512
-RSVG = shutil.which("rsvg-convert") or next((p for p in ("/opt/homebrew/bin/rsvg-convert", "/usr/bin/rsvg-convert")
-                                              if os.path.exists(p)), None)
+RSVG = shutil.which("rsvg-convert") or next(
+    (p for p in ("/opt/homebrew/bin/rsvg-convert", "/usr/bin/rsvg-convert") if os.path.exists(p)), None
+)
 AI_SOURCE_TYPES = (b"trainedAlgorithmicMedia", b"compositeWithTrainedAlgorithmicMedia", b"algorithmicMedia")
 SOFTWARE_EXIF_TAGS = {k for k, v in ExifTags.TAGS.items() if v in ("Software", "ProcessingSoftware")}
 # EXIF Software values that name the device OS or a screenshot tool, not an editor
@@ -90,14 +92,16 @@ def rasterize_svg(body: bytes, width: int = SVG_WIDTH) -> Image.Image | None:
     png = None
     if RSVG:
         try:
-            r = subprocess.run([RSVG, "-f", "png", "-b", "white", "-w", str(width)], input=body,
-                               capture_output=True, timeout=30)
+            r = subprocess.run(
+                [RSVG, "-f", "png", "-b", "white", "-w", str(width)], input=body, capture_output=True, timeout=30
+            )
             png = r.stdout if r.returncode == 0 and r.stdout else None
         except (OSError, subprocess.SubprocessError):
             png = None
     if png is None:
         try:
             import cairosvg  # optional; not a dependency
+
             png = cairosvg.svg2png(bytestring=body, output_width=width, background_color="white", unsafe=False)
         except Exception:
             return None
@@ -106,7 +110,7 @@ def rasterize_svg(body: bytes, width: int = SVG_WIDTH) -> Image.Image | None:
     except Exception:
         return None
     short = min(im.size)
-    if 0 < short < MIN_SIDE + 56:   # wide logos: upscale so the size filter does not drop them
+    if 0 < short < MIN_SIDE + 56:  # wide logos: upscale so the size filter does not drop them
         k = (MIN_SIDE + 56) / short
         im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
     return im
@@ -136,11 +140,15 @@ def icon_phash(body: bytes) -> str | None:
 
 
 def is_image_bytes(name: str, body: bytes) -> bool:
-    return bool(re.search(r"\.(png|jpe?g|webp|gif|bmp)$", name, re.I)) or body[:4] in (b"\x89PNG", b"RIFF", b"GIF8") \
+    return (
+        bool(re.search(r"\.(png|jpe?g|webp|gif|bmp)$", name, re.I))
+        or body[:4] in (b"\x89PNG", b"RIFF", b"GIF8")
         or body[:3] == b"\xff\xd8\xff"
+    )
 
 
 # ---------------------------------------------------------------- provenance
+
 
 def _cbor_text_after(raw: bytes, key: bytes) -> list[str]:
     """CBOR text strings that directly follow `key` (a CBOR map key) in the byte stream."""
@@ -156,7 +164,7 @@ def _cbor_text_after(raw: bytes, key: bytes) -> list[str]:
             n, start = raw[pos + 1], pos + 2
         else:
             continue
-        s = raw[start:start + n].decode("utf-8", "replace").strip()
+        s = raw[start : start + n].decode("utf-8", "replace").strip()
         if s and s.isprintable():
             out.append(s)
     return out
@@ -169,7 +177,7 @@ def c2pa_generators(raw: bytes) -> set[str]:
     names = set(_cbor_text_after(raw, b"oclaim_generator"))
     for block in (b"claim_generator_info", b"softwareAgent"):
         for m in re.finditer(re.escape(block), raw):
-            names |= set(_cbor_text_after(raw[m.end():m.end() + 200], b"dname")[:1])
+            names |= set(_cbor_text_after(raw[m.end() : m.end() + 200], b"dname")[:1])
     return {n[:80] for n in names}
 
 

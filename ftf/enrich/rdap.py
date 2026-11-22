@@ -15,6 +15,7 @@ Only 200 and 404 are cached; anything else is retried on the next run.
   python -I -m ftf.enrich.rdap DOMAIN ...            # look up and print
   python -I -m ftf.enrich.rdap --offline DOMAIN ...  # cache only
 """
+
 from __future__ import annotations
 
 import concurrent.futures
@@ -27,7 +28,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from typing import Callable
+from collections.abc import Callable
 
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEFAULT_CACHE = os.path.join(HERE, "data", "rdap_cache.json")
@@ -51,7 +52,7 @@ def http_fetch(url: str, timeout: float) -> tuple[int, bytes]:
 
 
 def _now() -> str:
-    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    return dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
 
 
 def _read_json(path: str) -> dict:
@@ -72,10 +73,11 @@ def _write_json(path: str, data: dict) -> None:
 
 def parse_rdap(body: dict) -> dict:
     """The fields we use from an RDAP domain response."""
-    rec: dict = {"events": {e.get("eventAction"): e.get("eventDate") for e in body.get("events") or []
-                            if e.get("eventAction")},
-                 "ns": sorted({(n.get("ldhName") or "").lower().rstrip(".") for n in body.get("nameservers") or []} - {""}),
-                 "status_flags": list(body.get("status") or [])}
+    rec: dict = {
+        "events": {e.get("eventAction"): e.get("eventDate") for e in body.get("events") or [] if e.get("eventAction")},
+        "ns": sorted({(n.get("ldhName") or "").lower().rstrip(".") for n in body.get("nameservers") or []} - {""}),
+        "status_flags": list(body.get("status") or []),
+    }
     for ent in body.get("entities") or []:
         if "registrar" in (ent.get("roles") or []):
             vcard = (ent.get("vcardArray") or [None, []])[1] or []
@@ -91,8 +93,14 @@ def parse_rdap(body: dict) -> dict:
 class Rdap:
     """RDAP lookups with a JSON cache, ~1 request/s per server and a timeout per request."""
 
-    def __init__(self, cache_path: str = DEFAULT_CACHE, offline: bool = False, timeout: float = 15.0,
-                 min_interval: float = 1.0, fetch: Fetch | None = None):
+    def __init__(
+        self,
+        cache_path: str = DEFAULT_CACHE,
+        offline: bool = False,
+        timeout: float = 15.0,
+        min_interval: float = 1.0,
+        fetch: Fetch | None = None,
+    ):
         self.cache_path = cache_path
         self.offline = offline
         self.timeout = timeout
@@ -131,7 +139,7 @@ class Rdap:
     def server_for(self, domain: str) -> str | None:
         labels = domain.split(".")
         servers = self.servers()
-        for i in range(1, len(labels)):            # longest matching suffix
+        for i in range(1, len(labels)):  # longest matching suffix
             base = servers.get(".".join(labels[i:]))
             if base:
                 return base
@@ -159,7 +167,7 @@ class Rdap:
             try:
                 rec.update(parse_rdap(json.loads(body)))
             except (ValueError, AttributeError, TypeError):
-                rec["status"] = -2                  # unreadable answer, retried next time
+                rec["status"] = -2  # unreadable answer, retried next time
         return rec
 
     def lookup(self, domains) -> dict[str, dict]:
@@ -179,6 +187,7 @@ class Rdap:
                 else:
                     todo.setdefault(base, []).append(d)
         if todo:
+
             def per_server(base: str, names: list[str]) -> None:
                 for d in names:
                     rec = self._fetch_one(d, base)
@@ -186,6 +195,7 @@ class Rdap:
                         out[d] = rec
                         if rec["status"] in (200, 404):
                             self.cache["domains"][d] = rec
+
             with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(todo))) as pool:
                 list(pool.map(lambda kv: per_server(*kv), todo.items()))
         if not self.offline:
@@ -220,11 +230,26 @@ def _parse_time(stamp: str | None) -> dt.datetime | None:
         t = dt.datetime.fromisoformat(stamp.strip().replace("Z", "+00:00"))
     except ValueError:
         return None
-    return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+    return t if t.tzinfo else t.replace(tzinfo=dt.UTC)
 
 
-_CORP = {"inc", "llc", "ltd", "limited", "co", "corp", "corporation", "gmbh", "sa", "sro", "bv", "plc", "group",
-         "international", "dba"}
+_CORP = {
+    "inc",
+    "llc",
+    "ltd",
+    "limited",
+    "co",
+    "corp",
+    "corporation",
+    "gmbh",
+    "sa",
+    "sro",
+    "bv",
+    "plc",
+    "group",
+    "international",
+    "dba",
+}
 
 
 def registrar_key(name: str) -> str:
@@ -259,17 +284,25 @@ def apply(items, records: dict[str, dict]) -> int:
         reg = _parse_time((rec.get("events") or {}).get("registration"))
         if reg:
             it.registered = reg
-            it.features.setdefault("registration_day", set()).add(reg.astimezone(dt.timezone.utc).date().isoformat())
+            it.features.setdefault("registration_day", set()).add(reg.astimezone(dt.UTC).date().isoformat())
     return hit
 
 
-def enrich(items, summary_path: str | None = None, live: bool = False, offline: bool = False,
-           cache_path: str = DEFAULT_CACHE, client: Rdap | None = None) -> dict:
+def enrich(
+    items,
+    summary_path: str | None = None,
+    live: bool = False,
+    offline: bool = False,
+    cache_path: str = DEFAULT_CACHE,
+    client: Rdap | None = None,
+) -> dict:
     """Saved summary first, then (if live) the cache and RDAP for domains still missing. Returns counts."""
     records = {k.lower(): v for k, v in load_summary(summary_path).items()}
     looked_up = 0
     if live:
-        missing = {it.domain for it in items if it.domain and (records.get(it.domain.lower()) or {}).get("status") != 200}
+        missing = {
+            it.domain for it in items if it.domain and (records.get(it.domain.lower()) or {}).get("status") != 200
+        }
         client = client or Rdap(cache_path, offline=offline)
         found = client.lookup(missing)
         looked_up = len(found)
@@ -283,6 +316,7 @@ def enrich(items, summary_path: str | None = None, live: bool = False, offline: 
 
 def main(argv: list[str] | None = None) -> None:
     import argparse
+
     ap = argparse.ArgumentParser(prog="ftf.enrich.rdap")
     ap.add_argument("domains", nargs="+")
     ap.add_argument("--offline", action="store_true", help="cache only, no network")
@@ -293,4 +327,5 @@ def main(argv: list[str] | None = None) -> None:
 
 if __name__ == "__main__":
     import sys
+
     main(sys.argv[1:])

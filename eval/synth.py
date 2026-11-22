@@ -11,11 +11,11 @@ Every operator is deterministic: its random generator is seeded from
 changes WE chose. They say nothing about changes the organizers' hidden set makes
 that we did not think of.
 """
+
 from __future__ import annotations
 
 import argparse
 import collections
-import copy
 import glob
 import json
 import os
@@ -28,32 +28,119 @@ import zlib
 # ---------------------------------------------------------------- constants
 
 TRACKER_PREFIXES = ("aio_", "binom_", "cdn_")
-TRACKER_EXTRA = {"tracker_marker", "cloaker_sid", "cloaker_domain", "hidden_field_value",
-                 "fb_campaign_id", "fb_adset_id", "fb_ad_id", "google_campaign_id", "fb_campaign_name"}
-HAR_TYPES = {"har_host", "har_host_all", "server_ip", "server_ip_shared_infra", "server_header",
-             "third_party_host", "bunny_zone"}
+TRACKER_EXTRA = {
+    "tracker_marker",
+    "cloaker_sid",
+    "cloaker_domain",
+    "hidden_field_value",
+    "fb_campaign_id",
+    "fb_adset_id",
+    "fb_ad_id",
+    "google_campaign_id",
+    "fb_campaign_name",
+}
+HAR_TYPES = {
+    "har_host",
+    "har_host_all",
+    "server_ip",
+    "server_ip_shared_infra",
+    "server_header",
+    "third_party_host",
+    "bunny_zone",
+}
 VISUAL = ("image_phash", "screenshot_phash", "video_frame_phash")
 ASSET_HASH_TYPES = ("asset_sha256", "media_sha256", "inline_script_hash", "favicon_sha256")
 NAME_TYPES = ("script_name", "css_name", "asset_name_token")
 TLDS = ["com", "live", "pro", "top", "online", "site", "info", "life", "xyz", "store"]
-FIRST = ["Marek", "Joanna", "Piotr", "Katarzyna", "Tomasz", "Magdalena", "Krzysztof", "Agata",
-         "Paweł", "Ewelina", "Grzegorz", "Dorota", "Michał", "Beata", "Rafał", "Iwona"]
-LAST = ["Zieliński", "Wójcik", "Kaczmarek", "Mazur", "Krawczyk", "Piotrowski", "Grabowski",
-        "Pawlak", "Michalski", "Jabłoński", "Wróblewski", "Sikora", "Baran", "Szulc"]
+FIRST = [
+    "Marek",
+    "Joanna",
+    "Piotr",
+    "Katarzyna",
+    "Tomasz",
+    "Magdalena",
+    "Krzysztof",
+    "Agata",
+    "Paweł",
+    "Ewelina",
+    "Grzegorz",
+    "Dorota",
+    "Michał",
+    "Beata",
+    "Rafał",
+    "Iwona",
+]
+LAST = [
+    "Zieliński",
+    "Wójcik",
+    "Kaczmarek",
+    "Mazur",
+    "Krawczyk",
+    "Piotrowski",
+    "Grabowski",
+    "Pawlak",
+    "Michalski",
+    "Jabłoński",
+    "Wróblewski",
+    "Sikora",
+    "Baran",
+    "Szulc",
+]
 BOILERPLATE = [
     "Ta strona korzysta z plików cookies w celu realizacji usług zgodnie z Polityką Prywatności.",
     "Możesz określić warunki przechowywania lub dostępu do cookie w Twojej przeglądarce.",
-    "Wszelkie prawa zastrzeżone.", "Regulamin serwisu.", "Polityka prywatności.", "Kontakt.",
+    "Wszelkie prawa zastrzeżone.",
+    "Regulamin serwisu.",
+    "Polityka prywatności.",
+    "Kontakt.",
     "Wyniki mogą się różnić w zależności od indywidualnych predyspozycji.",
     "Zapisz się do newslettera, aby otrzymywać najnowsze informacje.",
     "Zostaw swoje dane, a nasz konsultant skontaktuje się z Tobą w ciągu 24 godzin.",
-    "Liczba miejsc jest ograniczona.", "Oferta ważna tylko dzisiaj.",
-    "Podaj imię, nazwisko i numer telefonu.", "Akceptuję regulamin i politykę prywatności.",
-    "Komentarze", "Odpowiedz", "Lubię to", "Udostępnij", "Czytaj więcej", "Zaloguj", "Menu",
+    "Liczba miejsc jest ograniczona.",
+    "Oferta ważna tylko dzisiaj.",
+    "Podaj imię, nazwisko i numer telefonu.",
+    "Akceptuję regulamin i politykę prywatności.",
+    "Komentarze",
+    "Odpowiedz",
+    "Lubię to",
+    "Udostępnij",
+    "Czytaj więcej",
+    "Zaloguj",
+    "Menu",
 ]
-FRESH_WORDS = ("rynek inwestycja platforma zysk technologia system portfel algorytm konto rejestracja "
-               "dochód kapitał bezpieczeństwo ekspert analiza wynik klient strategia miesiąc tydzień "
-               "przyszłość szansa wiedza decyzja rodzina zdrowie energia ogród podróż samochód dom").split()
+FRESH_WORDS = [
+    "rynek",
+    "inwestycja",
+    "platforma",
+    "zysk",
+    "technologia",
+    "system",
+    "portfel",
+    "algorytm",
+    "konto",
+    "rejestracja",
+    "dochód",
+    "kapitał",
+    "bezpieczeństwo",
+    "ekspert",
+    "analiza",
+    "wynik",
+    "klient",
+    "strategia",
+    "miesiąc",
+    "tydzień",
+    "przyszłość",
+    "szansa",
+    "wiedza",
+    "decyzja",
+    "rodzina",
+    "zdrowie",
+    "energia",
+    "ogród",
+    "podróż",
+    "samochód",
+    "dom",
+]
 
 SENT = re.compile(r"(?<=[.!?…])\s+")
 
@@ -96,10 +183,15 @@ def flip_bits(r: random.Random, h: str, k: int) -> str:
 
 def base_record(rec: dict) -> dict:
     """The fields the engine reads (id, parent, title, text, tags, timestamps, features)."""
-    return dict(id=rec["id"], parent=rec.get("parent", rec["id"]), title=rec.get("title") or "",
-                text=rec.get("text") or "", tags=list(rec.get("tags") or []),
-                timestamps=[list(t) for t in rec.get("timestamps", [])],
-                features={t: list(v) for t, v in rec.get("features", {}).items()})
+    return dict(
+        id=rec["id"],
+        parent=rec.get("parent", rec["id"]),
+        title=rec.get("title") or "",
+        text=rec.get("text") or "",
+        tags=list(rec.get("tags") or []),
+        timestamps=[list(t) for t in rec.get("timestamps", [])],
+        features={t: list(v) for t, v in rec.get("features", {}).items()},
+    )
 
 
 def feats(rec: dict) -> dict:
@@ -108,6 +200,7 @@ def feats(rec: dict) -> dict:
 
 # ---------------------------------------------------------------- positive operators
 # Each takes (record copy, rng, context) and mutates the copy. Returns a short note.
+
 
 def op_dup_exact(rec, r, ctx):
     return "identical copy"
@@ -131,7 +224,9 @@ def op_dup_near(rec, r, ctx):
 def _rotate_hosts(rec, r):
     f = feats(rec)
     old_dom = set(f.get("page_domain", [])) | set(f.get("page_reg_domain", []))
-    old_hosts = set(f.get("har_host", [])) | set(f.get("third_party_host", [])) | set(f.get("cloaker_domain", [])) | old_dom
+    old_hosts = (
+        set(f.get("har_host", [])) | set(f.get("third_party_host", [])) | set(f.get("cloaker_domain", [])) | old_dom
+    )
     tld = r.choice(TLDS)
     new_reg = rand_domain(r, tld)
     mapping = {}
@@ -181,8 +276,11 @@ def op_asset_rehash(rec, r, ctx):
             f[t] = [rand_like(r, v) for v in f[t]]
     for t in NAME_TYPES:
         if t in f:
-            f[t] = ["".join(r.choice(string.ascii_lowercase) for _ in range(6)) + (os.path.splitext(v)[1] if t != "asset_name_token" else "")
-                    for v in f[t]]
+            f[t] = [
+                "".join(r.choice(string.ascii_lowercase) for _ in range(6))
+                + (os.path.splitext(v)[1] if t != "asset_name_token" else "")
+                for v in f[t]
+            ]
     return "asset hashes and file names replaced"
 
 
@@ -333,17 +431,28 @@ def op_variant_banned_account(rec, r, ctx):
 
 
 POSITIVE_OPS = {
-    "dup_exact": op_dup_exact, "dup_near": op_dup_near, "domain_rotation": op_domain_rotation,
-    "tracker_strip": op_tracker_strip, "asset_rehash": op_asset_rehash, "text_paraphrase": op_text_paraphrase,
-    "miss_har": op_miss_har, "miss_text_visual": op_miss_text_visual, "miss_title": op_miss_title,
-    "format_noise": op_format_noise, "variant_combo": op_variant_combo,
-    "miss_text_only": op_miss_text_only, "miss_visual_only": op_miss_visual_only, "variant_hard": op_variant_hard,
-    "text_only_paraphrased": op_text_only_paraphrased, "visual_only_partial": op_visual_only_partial,
+    "dup_exact": op_dup_exact,
+    "dup_near": op_dup_near,
+    "domain_rotation": op_domain_rotation,
+    "tracker_strip": op_tracker_strip,
+    "asset_rehash": op_asset_rehash,
+    "text_paraphrase": op_text_paraphrase,
+    "miss_har": op_miss_har,
+    "miss_text_visual": op_miss_text_visual,
+    "miss_title": op_miss_title,
+    "format_noise": op_format_noise,
+    "variant_combo": op_variant_combo,
+    "miss_text_only": op_miss_text_only,
+    "miss_visual_only": op_miss_visual_only,
+    "variant_hard": op_variant_hard,
+    "text_only_paraphrased": op_text_only_paraphrased,
+    "visual_only_partial": op_visual_only_partial,
     "variant_banned_account": op_variant_banned_account,
 }
 
 
 # ---------------------------------------------------------------- negatives
+
 
 def corpus_stats(originals: list[dict], truth_tool: dict) -> dict:
     df = collections.defaultdict(collections.Counter)
@@ -362,17 +471,23 @@ def fresh_core(r: random.Random, tag: str) -> dict:
     """Unique identity for a negative: own domain, own assets, own pixel, own text."""
     dom = rand_domain(r)
     words = [r.choice(FRESH_WORDS) for _ in range(r.randint(250, 500))]
-    sents = [" ".join(words[i:i + 12]).capitalize() + "." for i in range(0, len(words), 12)]
+    sents = [" ".join(words[i : i + 12]).capitalize() + "." for i in range(0, len(words), 12)]
     return dict(
         title=f"{r.choice(FRESH_WORDS).capitalize()} {r.choice(FRESH_WORDS)} {r.randint(2, 99)} – {tag}",
         text=" ".join(sents),
-        features={"page_domain": [dom], "page_reg_domain": [dom], "page_tld": [dom.rsplit('.', 1)[1]],
-                  "har_host": [dom], "har_host_all": [dom, "connect.facebook.net"],
-                  "asset_sha256": [rand_hex(r, 20) for _ in range(r.randint(5, 25))],
-                  "inline_script_hash": [rand_hex(r, 16) for _ in range(r.randint(1, 4))],
-                  "fb_pixel": [str(r.randint(10 ** 14, 10 ** 16 - 1))],
-                  "image_phash": [rand_hex(r, 16) for _ in range(r.randint(3, 10))],
-                  "screenshot_phash": [rand_hex(r, 16)]})
+        features={
+            "page_domain": [dom],
+            "page_reg_domain": [dom],
+            "page_tld": [dom.rsplit(".", 1)[1]],
+            "har_host": [dom],
+            "har_host_all": [dom, "connect.facebook.net"],
+            "asset_sha256": [rand_hex(r, 20) for _ in range(r.randint(5, 25))],
+            "inline_script_hash": [rand_hex(r, 16) for _ in range(r.randint(1, 4))],
+            "fb_pixel": [str(r.randint(10**14, 10**16 - 1))],
+            "image_phash": [rand_hex(r, 16) for _ in range(r.randint(3, 10))],
+            "screenshot_phash": [rand_hex(r, 16)],
+        },
+    )
 
 
 def neg_generic(r, originals, stats, k):
@@ -451,15 +566,29 @@ def neg_short_title(r, originals, stats, k):
     return rec, f"title '{t}'"
 
 
-NEGATIVE_OPS = {"neg_generic": neg_generic, "neg_crossgroup": neg_crossgroup,
-                "neg_boilerplate": neg_boilerplate, "neg_skeleton": neg_skeleton,
-                "neg_stock_image": neg_stock_image, "neg_short_title": neg_short_title}
+NEGATIVE_OPS = {
+    "neg_generic": neg_generic,
+    "neg_crossgroup": neg_crossgroup,
+    "neg_boilerplate": neg_boilerplate,
+    "neg_skeleton": neg_skeleton,
+    "neg_stock_image": neg_stock_image,
+    "neg_short_title": neg_short_title,
+}
 
 
 # ---------------------------------------------------------------- cross-campaign decoys
 
-DECOY_TYPES = ["fb_pixel", "har_host", "asset_sha256", "inline_script_hash", "title", "image_phash",
-               "favicon_sha256", "hidden_field_value", "person_name"]
+DECOY_TYPES = [
+    "fb_pixel",
+    "har_host",
+    "asset_sha256",
+    "inline_script_hash",
+    "title",
+    "image_phash",
+    "favicon_sha256",
+    "hidden_field_value",
+    "person_name",
+]
 
 
 def make_decoys(r, originals, truth_camp, per_type: int):
@@ -469,8 +598,7 @@ def make_decoys(r, originals, truth_camp, per_type: int):
     df = corpus_stats(originals, {})["df"]
     for t in DECOY_TYPES:
         donors = [o for o in originals if feats(o).get(t)]
-        pairs = [(a, b) for a in donors for b in originals
-                 if truth_camp.get(a["id"]) != truth_camp.get(b["id"])]
+        pairs = [(a, b) for a in donors for b in originals if truth_camp.get(a["id"]) != truth_camp.get(b["id"])]
         r.shuffle(pairs)
         for a, b in pairs[:per_type]:
             rec = base_record(b)
@@ -487,6 +615,7 @@ def make_decoys(r, originals, truth_camp, per_type: int):
 
 
 # ---------------------------------------------------------------- main
+
 
 def safe(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", s)
@@ -538,9 +667,15 @@ def main(argv=None):
         for k in range(a.negatives):
             r = rng_for(a.seed, op, k)
             rec, note = fn(r, originals, stats, k)
-            rec = dict(id=f"{op}::{k}", parent=f"{op}::{k}", title=rec["title"], text=rec["text"],
-                       tags=rec.get("tags", []), timestamps=[["synthetic", "2026-10-15T12:00:00Z"]],
-                       features=rec["features"])
+            rec = dict(
+                id=f"{op}::{k}",
+                parent=f"{op}::{k}",
+                title=rec["title"],
+                text=rec["text"],
+                tags=rec.get("tags", []),
+                timestamps=[["synthetic", "2026-10-15T12:00:00Z"]],
+                features=rec["features"],
+            )
             emit(rec, op, None, "new", note)
     r = rng_for(a.seed, "decoy")
     for k, (rec, b, src, t, note) in enumerate(make_decoys(r, originals, truth_camp, a.decoys)):
@@ -549,8 +684,9 @@ def main(argv=None):
         emit(rec, f"decoy:{t}", b, "attach", note, bridge_from=src)
 
     with open(os.path.join(a.out, "manifest.json"), "w", encoding="utf-8") as fh:
-        json.dump(dict(seed=a.seed, features=os.path.abspath(a.features), items=manifest), fh,
-                  ensure_ascii=False, indent=1)
+        json.dump(
+            dict(seed=a.seed, features=os.path.abspath(a.features), items=manifest), fh, ensure_ascii=False, indent=1
+        )
     c = collections.Counter(m["op"] for m in manifest)
     print(f"wrote {len(manifest)} records to {rec_dir}")
     for op, n in c.items():

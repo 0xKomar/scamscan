@@ -8,6 +8,7 @@ Run with -I (isolated mode): the data directories hold untrusted content, so
 neither the current directory nor the data directory may end up on sys.path.
 The project root is added explicitly.
 """
+
 import argparse
 import os
 import sys
@@ -31,14 +32,18 @@ def main() -> None:
     t0 = time.time()
     if a.dataset == "purino":
         from ftf.adapters import purino
+
         print(purino.run(a.src, a.out, a.limit, a.jobs), "records")
     elif a.dataset == "phreshphish":
         from ftf.adapters import phreshphish
-        n, skipped = phreshphish.run(a.src, a.out, a.html_dir, a.limit, a.jobs,
-                                     a.shards.split(",") if a.shards else None)
+
+        n, skipped = phreshphish.run(
+            a.src, a.out, a.html_dir, a.limit, a.jobs, a.shards.split(",") if a.shards else None
+        )
         print(n, "records,", skipped, "skipped (empty or > 2 MB HTML)")
     else:
         from ftf.adapters import netlab
+
         print(netlab.run(a.src, a.out, a.per_case), "records")
     print(f"{time.time() - t0:.0f}s")
 

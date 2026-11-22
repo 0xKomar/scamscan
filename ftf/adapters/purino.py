@@ -6,6 +6,7 @@ Each row becomes an ad-only record: advertiser page id and name, ad id, ad text,
 pHash + dHash of the ad image (extractor size/entropy filter), prices and names
 read from the text.
 """
+
 from __future__ import annotations
 
 import glob
@@ -22,12 +23,19 @@ LABELS = {0: "non_scam", 1: "scam"}
 
 def _one(row: dict) -> dict:
     img = (row.get("image") or {}).get("bytes")
-    extra = dict(dataset=DATASET, row=row["id"], label=LABELS.get(row["label"], str(row["label"])),
-                 label_suggested=row.get("label_suggested"), rule_score=row.get("rule_score"),
-                 page_id=row.get("page_id"), image_filename=row.get("image_filename"),
-                 image_bytes=len(img) if img else 0)
-    return ad_record(f"purino/{row['id']}", row.get("text"), img, row.get("page_id"), row.get("page_name"),
-                     row["id"], extra)
+    extra = dict(
+        dataset=DATASET,
+        row=row["id"],
+        label=LABELS.get(row["label"], str(row["label"])),
+        label_suggested=row.get("label_suggested"),
+        rule_score=row.get("rule_score"),
+        page_id=row.get("page_id"),
+        image_filename=row.get("image_filename"),
+        image_bytes=len(img) if img else 0,
+    )
+    return ad_record(
+        f"purino/{row['id']}", row.get("text"), img, row.get("page_id"), row.get("page_name"), row["id"], extra
+    )
 
 
 def run(src_dir: str, out_dir: str, limit: int | None = None, jobs: int = 6) -> int:

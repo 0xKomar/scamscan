@@ -3,6 +3,7 @@
 The demo app holds no scoring logic: every number and sentence it shows comes from these calls.
 Materials are sent only to our own API (FTF_API_URL); nothing here opens a landing page.
 """
+
 from __future__ import annotations
 
 import os
@@ -41,9 +42,14 @@ class Api:
                 detail = r.json().get("detail")
             except ValueError:
                 detail = r.text[:200]
-            msg = {400: "Błędne zapytanie", 403: "Brak dostępu do tej ścieżki", 404: "Nie znaleziono",
-                   409: "Przebieg jeszcze się nie zakończył", 413: "Za duże pliki",
-                   422: "Nie znaleziono materiału do analizy"}.get(r.status_code, f"Błąd API ({r.status_code})")
+            msg = {
+                400: "Błędne zapytanie",
+                403: "Brak dostępu do tej ścieżki",
+                404: "Nie znaleziono",
+                409: "Przebieg jeszcze się nie zakończył",
+                413: "Za duże pliki",
+                422: "Nie znaleziono materiału do analizy",
+            }.get(r.status_code, f"Błąd API ({r.status_code})")
             raise ApiError(f"{msg}: {detail}" if detail else msg)
         if raw:
             return r.content
@@ -68,10 +74,15 @@ class Api:
     def run(self, run_id: str) -> dict:
         return self.get(f"/api/runs/{run_id}")
 
-    def start_run(self, data: str | None = None, features: str | None = None, no_video: bool = True,
-                  keep_registry: bool = False) -> dict:
-        body = {"data": data or None, "features": features or None, "no_video": no_video,
-                "keep_registry": keep_registry}
+    def start_run(
+        self, data: str | None = None, features: str | None = None, no_video: bool = True, keep_registry: bool = False
+    ) -> dict:
+        body = {
+            "data": data or None,
+            "features": features or None,
+            "no_video": no_video,
+            "keep_registry": keep_registry,
+        }
         return self._call("POST", "/api/runs", json=body)
 
     def campaigns(self, run_id: str, level: str) -> dict:
@@ -90,19 +101,30 @@ class Api:
         return self.get(f"/api/runs/{run_id}/explain/group/{quote(group_id, safe='')}", level=level)
 
     def explain_link(self, run_id: str, a: str, b: str, level: str) -> dict:
-        return self._call("GET", f"/api/runs/{run_id}/explain/link", params=dict(a=a, b=b, level=level),
-                          timeout=120)
+        return self._call("GET", f"/api/runs/{run_id}/explain/link", params=dict(a=a, b=b, level=level), timeout=120)
 
-    def assign(self, run_id: str, files: list[tuple[str, bytes]] | None = None, urls: str | None = None,
-               separate: bool = False, no_video: bool = True) -> dict:
+    def assign(
+        self,
+        run_id: str,
+        files: list[tuple[str, bytes]] | None = None,
+        urls: str | None = None,
+        separate: bool = False,
+        no_video: bool = True,
+    ) -> dict:
         multipart = [("files", (name, body, "application/octet-stream")) for name, body in files or []]
         data = {"urls": urls} if urls and urls.strip() else {}
-        return self._call("POST", f"/api/runs/{run_id}/assign", files=multipart or None, data=data,
-                          params={"separate": str(separate).lower(), "no_video": str(no_video).lower()},
-                          timeout=600)
+        return self._call(
+            "POST",
+            f"/api/runs/{run_id}/assign",
+            files=multipart or None,
+            data=data,
+            params={"separate": str(separate).lower(), "no_video": str(no_video).lower()},
+            timeout=600,
+        )
 
-    def start_discover(self, keywords: list[str], days: int = 14, max_total: int = 60,
-                       no_video: bool = True, country: str = "PL") -> dict:
+    def start_discover(
+        self, keywords: list[str], days: int = 14, max_total: int = 60, no_video: bool = True, country: str = "PL"
+    ) -> dict:
         body = dict(keywords=keywords, days=days, max_total=max_total, no_video=no_video, country=country)
         return self._call("POST", "/api/discover", json=body)
 
@@ -123,7 +145,7 @@ def attached_section(log: str) -> str:
     if i < 0:
         return ""
     j = log.find("Follow-up advertiser pages", i)
-    return log[i:j if j > 0 else None].strip()
+    return log[i : j if j > 0 else None].strip()
 
 
 def waterfall_rows(steps: list[dict]) -> list[dict]:
@@ -135,6 +157,13 @@ def waterfall_rows(steps: list[dict]) -> list[dict]:
         start, end = pos, pos + d
         if counted:
             pos += d
-        out.append(dict(step=f"{k + 1:02d}. {s.get('label') or s.get('family')}", kind=s.get("kind"),
-                        start=round(min(start, end), 4), end=round(max(start, end), 4), delta=round(d, 4)))
+        out.append(
+            dict(
+                step=f"{k + 1:02d}. {s.get('label') or s.get('family')}",
+                kind=s.get("kind"),
+                start=round(min(start, end), 4),
+                end=round(max(start, end), 4),
+                delta=round(d, 4),
+            )
+        )
     return out

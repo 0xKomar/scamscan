@@ -7,6 +7,7 @@ read endpoint and saves the responses to frontend/fixtures/. Front-end developer
 can build against these files without running the backend. Organizer data is
 never used here (it must not end up in the repository).
 """
+
 import json
 import os
 import sys
@@ -24,8 +25,18 @@ OUT = os.path.join(ROOT, "frontend", "fixtures")
 
 def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
-        run = pipeline.new_run(tmp, dict(data=os.path.join(ROOT, "tests", "fixtures", "materials"), features=None,
-                                         rdap=None, config=pipeline.DEFAULT_CONFIG, state=None, no_video=True, jobs=2))
+        run = pipeline.new_run(
+            tmp,
+            dict(
+                data=os.path.join(ROOT, "tests", "fixtures", "materials"),
+                features=None,
+                rdap=None,
+                config=pipeline.DEFAULT_CONFIG,
+                state=None,
+                no_video=True,
+                jobs=2,
+            ),
+        )
         pipeline.execute(run)
         api.RUNS_DIR = tmp
         c = TestClient(api.app)
@@ -43,8 +54,7 @@ def main() -> None:
             "items.json": f"/api/runs/{rid}/items",
             "item_trace.json": f"/api/runs/{rid}/items/campaign_a_v1",
             "explain_link.json": f"/api/runs/{rid}/explain/link?a=campaign_a_v1&b=campaign_a_v2&level=campaign",
-            "explain_link_unlinked.json":
-                f"/api/runs/{rid}/explain/link?a=campaign_a_v1&b=campaign_b_v1&level=campaign",
+            "explain_link_unlinked.json": f"/api/runs/{rid}/explain/link?a=campaign_a_v1&b=campaign_b_v1&level=campaign",
             "explain_group.json": f"/api/runs/{rid}/explain/group/{group_id}?level=campaign",
             "explain_item.json": f"/api/runs/{rid}/explain/item/campaign_a_v1",
             "explain_item_alone.json": f"/api/runs/{rid}/explain/item/unrelated_page?level=campaign",

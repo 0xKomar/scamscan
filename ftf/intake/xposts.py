@@ -18,6 +18,7 @@ The X bot (bot/xbot) stores every post it is tagged under in its database
 Media are fetched only from X's own media CDN (pbs.twimg.com, video.twimg.com).
 Links in posts are recorded as data and never opened.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -40,17 +41,23 @@ from ftf.extractor.page import person_names, prices
 HERE = pipeline.HERE
 DEFAULT_ROOT = os.path.join(HERE, "data", "intake", "x")
 RESULT_COLUMNS = {  # added to the bot's posts table (see bot/schema.sql)
-    "campaign_id": "TEXT", "campaign_decision": "TEXT", "campaign_summary": "TEXT",
-    "analysis": "TEXT", "analyzed_at": "TEXT",
+    "campaign_id": "TEXT",
+    "campaign_decision": "TEXT",
+    "campaign_summary": "TEXT",
+    "analysis": "TEXT",
+    "analyzed_at": "TEXT",
 }
 MEDIA_HOSTS = ("pbs.twimg.com", "video.twimg.com")
-PLATFORM_HOSTS = re.compile(r"(^|\.)(x\.com|twitter\.com|t\.co|facebook\.com|fb\.me|instagram\.com|youtube\.com|"
-                            r"youtu\.be|tiktok\.com|linkedin\.com|lnkd\.in)$")
+PLATFORM_HOSTS = re.compile(
+    r"(^|\.)(x\.com|twitter\.com|t\.co|facebook\.com|fb\.me|instagram\.com|youtube\.com|"
+    r"youtu\.be|tiktok\.com|linkedin\.com|lnkd\.in)$"
+)
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 UA = "Mozilla/5.0 (compatible; research-client)"
 
 
 # ---------------------------------------------------------------- bot database
+
 
 class SQLiteSource:
     """The bot's local SQLite database (STORAGE_BACKEND=sqlite)."""
@@ -84,8 +91,15 @@ class SQLiteSource:
         self.conn.execute(
             "UPDATE posts SET campaign_id=?, campaign_decision=?, campaign_summary=?, analysis=?, analyzed_at=? "
             "WHERE post_id=?",
-            (result["campaign_id"], result["decision"], result["summary"],
-             json.dumps(result, ensure_ascii=False), result["analyzed_at"], post_id))
+            (
+                result["campaign_id"],
+                result["decision"],
+                result["summary"],
+                json.dumps(result, ensure_ascii=False),
+                result["analyzed_at"],
+                post_id,
+            ),
+        )
         self.conn.commit()
 
 
@@ -94,12 +108,20 @@ class SupabaseSource:
 
     def __init__(self, url: str, key: str):
         self.base = url.rstrip("/") + "/rest/v1"
-        self.headers = {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                        "User-Agent": UA}
+        self.headers = {
+            "apikey": key,
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+            "User-Agent": UA,
+        }
 
     def _call(self, method: str, path: str, body: dict | None = None) -> list:
-        req = urllib.request.Request(self.base + path, method=method, headers=self.headers,
-                                     data=json.dumps(body).encode() if body is not None else None)
+        req = urllib.request.Request(
+            self.base + path,
+            method=method,
+            headers=self.headers,
+            data=json.dumps(body).encode() if body is not None else None,
+        )
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
                 raw = r.read()
@@ -114,9 +136,17 @@ class SupabaseSource:
         return self._call("GET", f"/posts?select=*&analyzed_at=is.null&order=tagged_at.asc&limit={limit}")
 
     def write(self, post_id: str, result: dict) -> None:
-        self._call("PATCH", f"/posts?post_id=eq.{post_id}", {
-            "campaign_id": result["campaign_id"], "campaign_decision": result["decision"],
-            "campaign_summary": result["summary"], "analysis": result, "analyzed_at": result["analyzed_at"]})
+        self._call(
+            "PATCH",
+            f"/posts?post_id=eq.{post_id}",
+            {
+                "campaign_id": result["campaign_id"],
+                "campaign_decision": result["decision"],
+                "campaign_summary": result["summary"],
+                "analysis": result,
+                "analyzed_at": result["analyzed_at"],
+            },
+        )
 
 
 def _env(name: str) -> str | None:
@@ -131,6 +161,7 @@ def _env(name: str) -> str | None:
 
 
 # ---------------------------------------------------------------- post -> feature record
+
 
 def _host(url: str) -> str | None:
     try:
@@ -160,6 +191,7 @@ def _fetch_media(url: str, media_dir: str) -> str | None:
 def post_record(row: dict, media_dir: str, run_ocr: bool = True) -> dict:
     """One feature record per reported post, in the shape ftf.graph.load_items reads."""
     from ftf.discover.to_records import analyse_image, creative_shingles
+
     feats: dict[str, set[str]] = {}
 
     def add(t: str, v) -> None:
@@ -203,19 +235,29 @@ def post_record(row: dict, media_dir: str, run_ocr: bool = True) -> dict:
     who = f"@{row['author_username']}" if row.get("author_username") else f"konto {row.get('author_id')}"
     flat = " ".join(text.split())
     return dict(
-        id=f"x_{row['post_id']}", parent=f"x_{row['post_id']}",
+        id=f"x_{row['post_id']}",
+        parent=f"x_{row['post_id']}",
         sources=dict(x_post=[row.get("url")], media=[os.path.basename(p) for p in media_paths]),
-        title=f"{who}: {flat[:100]}", headline=None,
+        title=f"{who}: {flat[:100]}",
+        headline=None,
         text=(text + ("\n" + ocr_text if ocr_text else ""))[:20000],
         timestamps=[[f"x.{k}", v] for k, v in stamps],
         features={k: sorted(v) for k, v in sorted(feats.items())},
-        visual_hashes=visual, ocr_text=ocr_text[:5000], errors=errors,
-        x=dict(post_id=row["post_id"], url=row.get("url"), author_username=row.get("author_username"),
-               tagged_by_username=row.get("tagged_by_username"), links=row.get("links") or []),
+        visual_hashes=visual,
+        ocr_text=ocr_text[:5000],
+        errors=errors,
+        x=dict(
+            post_id=row["post_id"],
+            url=row.get("url"),
+            author_username=row.get("author_username"),
+            tagged_by_username=row.get("tagged_by_username"),
+            links=row.get("links") or [],
+        ),
     )
 
 
 # ---------------------------------------------------------------- analysis
+
 
 def _corpus_dir(root: str, intake_features: str, base: list[str]) -> str:
     """One features folder for the run: the reported posts plus links to the other material."""
@@ -242,15 +284,27 @@ def result_for(item_id: str, run, level: str = "campaign") -> dict:
         others = [m for m in group["members"] if m != item_id]
         decision = "attach" if any(not m.startswith("x_") for m in others) else "new_with_reports"
     return dict(
-        decision=decision, campaign_id=group["id"] if group else None, level=level,
+        decision=decision,
+        campaign_id=group["id"] if group else None,
+        level=level,
         confidence=group["confidence"] if group else None,
         members=[dict(id=m, title=titles.get(m, "")[:120]) for m in (group["members"] if group else [])][:20],
-        summary=sentence, run_id=run.id,
-        analyzed_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
+        summary=sentence,
+        run_id=run.id,
+        analyzed_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+    )
 
 
-def run_once(source, root: str, base: list[str], runs_dir: str, limit: int, run_ocr: bool, rdap: str | None,
-             database: str | None = None) -> int:
+def run_once(
+    source,
+    root: str,
+    base: list[str],
+    runs_dir: str,
+    limit: int,
+    run_ocr: bool,
+    rdap: str | None,
+    database: str | None = None,
+) -> int:
     rows = source.pending(limit)
     if not rows:
         print("no new reported posts")
@@ -265,12 +319,24 @@ def run_once(source, root: str, base: list[str], runs_dir: str, limit: int, run_
         with open(os.path.join(features, rec["id"] + ".json"), "w", encoding="utf-8") as fh:
             json.dump(rec, fh, ensure_ascii=False, indent=1)
         new_ids.append((row["post_id"], rec["id"]))
-        print(f"{rec['id']}: {len(rec['features'])} feature types, {len(rec['visual_hashes'])} images"
-              + (f", {len(rec['errors'])} problems" if rec["errors"] else ""))
+        print(
+            f"{rec['id']}: {len(rec['features'])} feature types, {len(rec['visual_hashes'])} images"
+            + (f", {len(rec['errors'])} problems" if rec["errors"] else "")
+        )
     corpus = _corpus_dir(root, features, [b for b in base if os.path.isdir(b)])
-    run = pipeline.new_run(runs_dir, dict(data=None, features=corpus, rdap=rdap, config=pipeline.DEFAULT_CONFIG,
-                                          state=os.path.join(root, "state.json"), no_video=True, jobs=2,
-                                          database=database))
+    run = pipeline.new_run(
+        runs_dir,
+        dict(
+            data=None,
+            features=corpus,
+            rdap=rdap,
+            config=pipeline.DEFAULT_CONFIG,
+            state=os.path.join(root, "state.json"),
+            no_video=True,
+            jobs=2,
+            database=database,
+        ),
+    )
     pipeline.execute(run)
     if run.status != "done":
         print(f"run {run.id} failed; posts stay pending")
@@ -295,8 +361,12 @@ def main(argv: list[str] | None = None) -> None:
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--sqlite", help="path to the bot's SQLite database")
     src.add_argument("--supabase", action="store_true", help="use SUPABASE_URL and SUPABASE_SECRET_KEY")
-    ap.add_argument("--base-features", action="append", default=[],
-                    help="other feature folders to analyse together with the posts (repeatable)")
+    ap.add_argument(
+        "--base-features",
+        action="append",
+        default=[],
+        help="other feature folders to analyse together with the posts (repeatable)",
+    )
     ap.add_argument("--root", default=DEFAULT_ROOT)
     ap.add_argument("--runs", default=pipeline.DEFAULT_RUNS)
     ap.add_argument("--rdap")

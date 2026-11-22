@@ -20,6 +20,7 @@ so the data flow can be followed on disk and through the API:
 run.json records each stage's status, timing, inputs, output counts and artifacts.
 It is rewritten after every stage, so a client can poll it while a run is in progress.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -52,7 +53,7 @@ STAGES = [
 
 
 def now() -> str:
-    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    return dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
 
 
 def save_run(run: Run) -> None:
@@ -75,6 +76,7 @@ def _write_json(path: str, obj) -> None:
 
 def _stage(run: Run, name: str):
     """Context manager: mark a stage running, then done or failed, and persist run.json."""
+
     class _Ctx:
         def __enter__(self_inner):
             st = run.stage(name)
@@ -95,10 +97,12 @@ def _stage(run: Run, name: str):
                 _write_json(run.path("error.json"), {"stage": name, "traceback": traceback.format_exc()})
             save_run(run)
             return False
+
     return _Ctx()
 
 
 # ---------------------------------------------------------------- stages
+
 
 def stage_ingest(run: Run, data: str | None, features_in: str | None) -> None:
     with _stage(run, "ingest") as st:
@@ -108,18 +112,33 @@ def stage_ingest(run: Run, data: str | None, features_in: str | None) -> None:
             st.outputs = {"reason": "feature records given directly"}
             return
         from ftf.extractor.items import discover
+
         items = discover(data)
-        rows = [dict(id=i.id, parent=i.parent, html=len(i.html), mhtml=len(i.mhtml), har=len(i.har),
-                     media=len(i.media), info=len(i.info), manifest=bool(i.manifest), notes=i.notes)
-                for i in items]
+        rows = [
+            dict(
+                id=i.id,
+                parent=i.parent,
+                html=len(i.html),
+                mhtml=len(i.mhtml),
+                har=len(i.har),
+                media=len(i.media),
+                info=len(i.info),
+                manifest=bool(i.manifest),
+                notes=i.notes,
+            )
+            for i in items
+        ]
         _write_json(run.path("01_ingest", "items.json"), rows)
         kinds = collections.Counter()
         for r in rows:
             for k in ("html", "mhtml", "har", "media", "info"):
                 kinds[k] += r[k]
         st.inputs = {"data": data}
-        st.outputs = {"items": len(rows), "files_by_kind": dict(kinds),
-                      "items_without_page": sum(1 for r in rows if not (r["html"] or r["mhtml"] or r["har"]))}
+        st.outputs = {
+            "items": len(rows),
+            "files_by_kind": dict(kinds),
+            "items_without_page": sum(1 for r in rows if not (r["html"] or r["mhtml"] or r["har"])),
+        }
         st.artifacts = ["01_ingest/items.json"]
 
 
@@ -129,25 +148,38 @@ def stage_extract(run: Run, data: str | None, features_in: str | None, no_video:
         if not data:
             st.status = "skipped"
             st.inputs = {"features": features_in}
-            st.outputs = {"reason": "feature records given directly", "records": len(
-                [f for f in os.listdir(features_in) if f.endswith(".json")])}
+            st.outputs = {
+                "reason": "feature records given directly",
+                "records": len([f for f in os.listdir(features_in) if f.endswith(".json")]),
+            }
             return features_in
         from ftf import extract
+
         records = extract.run(extract.Context(data, out, not no_video), jobs)
         types = collections.Counter(t for r in records for t in r.get("features", {}))
         st.inputs = {"data": data, "video": not no_video}
-        st.outputs = {"records": len(records),
-                      "records_with_errors": sum(1 for r in records if r.get("errors")),
-                      "feature_types": len(types),
-                      "values": sum(len(v) for r in records for v in r.get("features", {}).values()),
-                      "most_common_feature_types": dict(types.most_common(10))}
+        st.outputs = {
+            "records": len(records),
+            "records_with_errors": sum(1 for r in records if r.get("errors")),
+            "feature_types": len(types),
+            "values": sum(len(v) for r in records for v in r.get("features", {}).values()),
+            "most_common_feature_types": dict(types.most_common(10)),
+        }
         st.artifacts = ["02_extract/features/", "02_extract/features/coverage.md"]
     return out
 
 
-def stage_enrich(run: Run, features: str, data: str | None, rdap: str | None, config: str,
-                 rdap_live: bool = False, rdap_offline: bool = False):
+def stage_enrich(
+    run: Run,
+    features: str,
+    data: str | None,
+    rdap: str | None,
+    config: str,
+    rdap_live: bool = False,
+    rdap_offline: bool = False,
+):
     from ftf.run import make_corpus
+
     with _stage(run, "enrich") as st:
         corpus = make_corpus(features, config, rdap, data, rdap_live, rdap_offline)
         per_item = {}
@@ -155,27 +187,45 @@ def stage_enrich(run: Run, features: str, data: str | None, rdap: str | None, co
             fam = collections.Counter()
             for t, vals in it.features.items():
                 fam[corpus.cfg.type_to_family.get(t, "(not scored)")] += len(vals)
-            per_item[it.id] = dict(domain=it.domain, observed=it.observed.isoformat() if it.observed else None,
-                                   registered=it.registered.isoformat() if it.registered else None,
-                                   values_by_family=dict(fam.most_common()))
-        common = {t: sorted(v for v, n in c.items() if corpus.is_common(t, v))[:20]
-                  for t, c in corpus.df.items()}
-        _write_json(run.path("03_enrich", "corpus.json"), dict(
-            items=per_item, common_limit=corpus.common_limit,
-            common_values={t: v for t, v in common.items() if v}, not_scored_types=corpus.unmapped))
-        st.inputs = {"features": features, "rdap": rdap, "rdap_live": rdap_live, "rdap_offline": rdap_offline,
-                     "raw_data_for_generic_features": data, "config": config}
-        st.outputs = {"items": corpus.n, "common_limit": corpus.common_limit,
-                      "background_values": sum(len(v) for v in corpus.background.values()),
-                      "items_with_registration_date": sum(1 for it in corpus.items.values() if it.registered),
-                      "items_with_registrar": sum(1 for it in corpus.items.values() if "registrar" in it.features),
-                      "not_scored_types": len(corpus.unmapped)}
+            per_item[it.id] = dict(
+                domain=it.domain,
+                observed=it.observed.isoformat() if it.observed else None,
+                registered=it.registered.isoformat() if it.registered else None,
+                values_by_family=dict(fam.most_common()),
+            )
+        common = {t: sorted(v for v, n in c.items() if corpus.is_common(t, v))[:20] for t, c in corpus.df.items()}
+        _write_json(
+            run.path("03_enrich", "corpus.json"),
+            dict(
+                items=per_item,
+                common_limit=corpus.common_limit,
+                common_values={t: v for t, v in common.items() if v},
+                not_scored_types=corpus.unmapped,
+            ),
+        )
+        st.inputs = {
+            "features": features,
+            "rdap": rdap,
+            "rdap_live": rdap_live,
+            "rdap_offline": rdap_offline,
+            "raw_data_for_generic_features": data,
+            "config": config,
+        }
+        st.outputs = {
+            "items": corpus.n,
+            "common_limit": corpus.common_limit,
+            "background_values": sum(len(v) for v in corpus.background.values()),
+            "items_with_registration_date": sum(1 for it in corpus.items.values() if it.registered),
+            "items_with_registrar": sum(1 for it in corpus.items.values() if "registrar" in it.features),
+            "not_scored_types": len(corpus.unmapped),
+        }
         st.artifacts = ["03_enrich/corpus.json"]
     return corpus
 
 
 def stage_link_group_report(run: Run, corpus, state_path: str | None, data: str | None = None) -> dict:
     from ftf.results import build_outputs
+
     state = {}
     if state_path and os.path.exists(state_path):
         with open(state_path, encoding="utf-8") as fh:
@@ -185,8 +235,10 @@ def stage_link_group_report(run: Run, corpus, state_path: str | None, data: str 
         explanations = export.pop("explanations")
         _write_json(run.path("04_link", "stats.json"), stats)
         st.inputs = {"items": corpus.n, "levels": list(stats)}
-        st.outputs = {lvl: {k: s[k] for k in ("pairs_with_evidence", "linked", "blocked_by_conflict", "cut_by_guard")}
-                      for lvl, s in stats.items()}
+        st.outputs = {
+            lvl: {k: s[k] for k in ("pairs_with_evidence", "linked", "blocked_by_conflict", "cut_by_guard")}
+            for lvl, s in stats.items()
+        }
         st.artifacts = ["04_link/stats.json"]
     with _stage(run, "group") as st:
         _write_json(run.path("05_group", "graph.json"), export)
@@ -195,8 +247,10 @@ def stage_link_group_report(run: Run, corpus, state_path: str | None, data: str 
             os.makedirs(os.path.dirname(os.path.abspath(state_path)), exist_ok=True)
             shutil.copyfile(run.path("05_group", "state.json"), state_path)
         st.inputs = {"previous_state": state_path if state else None}
-        st.outputs = {lvl: {k: s[k] for k in ("groups", "items_in_groups", "singletons", "registry_events")}
-                      for lvl, s in stats.items()}
+        st.outputs = {
+            lvl: {k: s[k] for k in ("groups", "items_in_groups", "singletons", "registry_events")}
+            for lvl, s in stats.items()
+        }
         st.artifacts = ["05_group/graph.json", "05_group/state.json"]
     with _stage(run, "report") as st:
         os.makedirs(run.path("06_report"), exist_ok=True)
@@ -204,22 +258,36 @@ def stage_link_group_report(run: Run, corpus, state_path: str | None, data: str 
             fh.write("\n".join(lines) + "\n")
         _write_json(run.path("06_report", "explanations.json"), explanations)
         from ftf.results import dataset_rows, write_dataset
+
         write_dataset(dataset_rows(corpus, export), run.path("06_report"))
-        st.outputs = {"lines": len(lines),
-                      "explained": {lvl: {k: len(v[k]) for k in ("links", "groups", "items")}
-                                    for lvl, v in explanations["levels"].items()}}
-        st.artifacts = ["06_report/report.md", "06_report/explanations.json", "06_report/dataset.jsonl",
-                        "06_report/dataset.csv"]
+        st.outputs = {
+            "lines": len(lines),
+            "explained": {
+                lvl: {k: len(v[k]) for k in ("links", "groups", "items")} for lvl, v in explanations["levels"].items()
+            },
+        }
+        st.artifacts = [
+            "06_report/report.md",
+            "06_report/explanations.json",
+            "06_report/dataset.jsonl",
+            "06_report/dataset.csv",
+        ]
     return export
 
 
 # ---------------------------------------------------------------- run
 
+
 def new_run(runs_dir: str, params: RunParams | dict) -> Run:
-    rid = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
-    created = dt.datetime.now(dt.timezone.utc).isoformat(timespec="microseconds")  # orders runs started in the same second
-    run = Run(id=rid, dir=os.path.join(runs_dir, rid), created_at=created, params=RunParams.model_validate(params),
-              stages=[Stage(name=n, title=t) for n, t in STAGES])
+    rid = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
+    created = dt.datetime.now(dt.UTC).isoformat(timespec="microseconds")  # orders runs started in the same second
+    run = Run(
+        id=rid,
+        dir=os.path.join(runs_dir, rid),
+        created_at=created,
+        params=RunParams.model_validate(params),
+        stages=[Stage(name=n, title=t) for n, t in STAGES],
+    )
     os.makedirs(run.dir, exist_ok=True)
     save_run(run)
     return run
@@ -236,6 +304,7 @@ def execute(run: Run) -> Run:
         corpus = stage_enrich(run, features, p.data, p.rdap, p.config, p.rdap_live, p.rdap_offline)
         if getattr(p, "judge", False):
             from ftf.judge import judge
+
             _write_json(run.path("03_enrich", "judge.json"), judge(corpus, include_private=p.judge_all))
         export = stage_link_group_report(run, corpus, p.state, p.data)
         run.status = Status.done
@@ -251,6 +320,7 @@ def execute(run: Run) -> Run:
 
 def _store(url: str):
     from ftf.storage.sql import open_store
+
     return open_store(url)
 
 
@@ -262,10 +332,22 @@ def persist(run: Run, features_dir: str, export: dict, database: str) -> None:
         if name.endswith(".json"):
             with open(os.path.join(features_dir, name), encoding="utf-8") as fh:
                 records.append(FeatureRecord.model_validate(json.load(fh)))
-    groups = [CampaignRecord(run_id=run.id, level=Level(lvl), id=g["id"], size=len(g["members"]), score=g["score"],
-                             confidence=g["confidence"], families=g["families"], members=g["members"],
-                             representative=g.get("representative"), weakest_link=g.get("weakest_link"))
-              for lvl, body in export["levels"].items() for g in body["groups"]]
+    groups = [
+        CampaignRecord(
+            run_id=run.id,
+            level=Level(lvl),
+            id=g["id"],
+            size=len(g["members"]),
+            score=g["score"],
+            confidence=g["confidence"],
+            families=g["families"],
+            members=g["members"],
+            representative=g.get("representative"),
+            weakest_link=g.get("weakest_link"),
+        )
+        for lvl, body in export["levels"].items()
+        for g in body["groups"]
+    ]
     store.save_run(run)
     store.upsert_materials(records, run.id)
     store.save_groups(run.id, groups)
@@ -288,6 +370,7 @@ def _database_url(arg: str | None) -> str | None:
     if arg == "none":
         return None
     from ftf.storage.sql import default_url
+
     return arg or default_url()
 
 
@@ -296,8 +379,11 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--data", help="folder of raw materials (read only)")
     ap.add_argument("--features", help="folder of feature records, instead of --data extraction")
     ap.add_argument("--rdap", help="saved RDAP results (domain -> registration data)")
-    ap.add_argument("--rdap-live", action="store_true",
-                    help="look up domains missing from --rdap over RDAP (only domain names leave; cached in data/)")
+    ap.add_argument(
+        "--rdap-live",
+        action="store_true",
+        help="look up domains missing from --rdap over RDAP (only domain names leave; cached in data/)",
+    )
     ap.add_argument("--rdap-offline", action="store_true", help="registration data from the RDAP cache only")
     ap.add_argument("--config", default=DEFAULT_CONFIG)
     ap.add_argument("--state", default=DEFAULT_STATE, help="campaign registry kept across runs")
@@ -306,22 +392,38 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--judge", action="store_true", help="Decisions API second opinion for borderline pairs")
     ap.add_argument("--judge-all", action="store_true")
     ap.add_argument("--jobs", type=int, default=4)
-    ap.add_argument("--database", default=None,
-                    help="database URL (default FTF_DATABASE_URL or sqlite:///data/ftf.db); 'none' to skip")
+    ap.add_argument(
+        "--database",
+        default=None,
+        help="database URL (default FTF_DATABASE_URL or sqlite:///data/ftf.db); 'none' to skip",
+    )
     a = ap.parse_args(argv)
     try:
         validate_params(a.data, a.features, a.runs)
     except ValueError as exc:
         sys.exit(str(exc))
-    run = new_run(a.runs, dict(data=a.data and os.path.abspath(a.data),
-                               features=a.features and os.path.abspath(a.features),
-                               rdap=a.rdap, rdap_live=a.rdap_live, rdap_offline=a.rdap_offline,
-                               config=a.config, state=a.state, no_video=a.no_video, jobs=a.jobs,
-                               judge=a.judge, judge_all=a.judge_all,
-                               database=_database_url(a.database)))
+    run = new_run(
+        a.runs,
+        dict(
+            data=a.data and os.path.abspath(a.data),
+            features=a.features and os.path.abspath(a.features),
+            rdap=a.rdap,
+            rdap_live=a.rdap_live,
+            rdap_offline=a.rdap_offline,
+            config=a.config,
+            state=a.state,
+            no_video=a.no_video,
+            jobs=a.jobs,
+            judge=a.judge,
+            judge_all=a.judge_all,
+            database=_database_url(a.database),
+        ),
+    )
     execute(run)
     for st in run.stages:
-        print(f"{st.name:8s} {st.status:8s} {st.seconds or 0:6.1f}s  {json.dumps(st.outputs, ensure_ascii=False)[:160]}")
+        print(
+            f"{st.name:8s} {st.status:8s} {st.seconds or 0:6.1f}s  {json.dumps(st.outputs, ensure_ascii=False)[:160]}"
+        )
     print(f"run {run.id}: {run.status} -> {run.dir}")
     sys.exit(0 if run.status == "done" else 1)
 

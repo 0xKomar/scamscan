@@ -1,7 +1,7 @@
 """End-to-end tests on synthetic materials (tests/fixtures/materials)."""
+
 import json
 import os
-import shutil
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,8 +14,18 @@ FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "materials")
 @pytest.fixture(scope="module")
 def run(tmp_path_factory):
     runs = tmp_path_factory.mktemp("runs")
-    r = pipeline.new_run(str(runs), dict(data=os.path.abspath(FIXTURES), features=None, rdap=None,
-                                         config=pipeline.DEFAULT_CONFIG, state=None, no_video=True, jobs=2))
+    r = pipeline.new_run(
+        str(runs),
+        dict(
+            data=os.path.abspath(FIXTURES),
+            features=None,
+            rdap=None,
+            config=pipeline.DEFAULT_CONFIG,
+            state=None,
+            no_video=True,
+            jobs=2,
+        ),
+    )
     pipeline.execute(r)
     return r
 
@@ -44,6 +54,7 @@ def test_every_link_carries_its_evidence(run):
 
 def test_api_reads_the_run(run, monkeypatch):
     from ftf import api
+
     monkeypatch.setattr(api, "RUNS_DIR", os.path.dirname(run.dir))
     c = TestClient(api.app)
     assert c.get(f"/api/runs/{run.id}").json()["status"] == "done"
@@ -57,6 +68,7 @@ def test_api_reads_the_run(run, monkeypatch):
 
 def test_new_material_is_assigned_to_its_campaign(run, monkeypatch, tmp_path):
     from ftf import api
+
     monkeypatch.setattr(api, "RUNS_DIR", os.path.dirname(run.dir))
     c = TestClient(api.app)
     page = os.path.join(FIXTURES, "campaign_b_v1", "page.html")

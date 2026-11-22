@@ -2,16 +2,30 @@
 
 Uses the vendored copy in ftf/web/vendor (works offline); falls back to a pinned cdnjs build.
 """
+
 from __future__ import annotations
 
 import json
 import os
 
-VENDORED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ftf", "web", "vendor",
-                        "cytoscape.min.js")
+VENDORED = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ftf", "web", "vendor", "cytoscape.min.js"
+)
 CDN = "https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.2/cytoscape.min.js"
-PALETTE = ["#2f5bd3", "#1f8a4c", "#b7791f", "#8e44ad", "#c2362b", "#0e7c86", "#d35400", "#5d6d7e",
-           "#a93226", "#196f3d", "#7d3c98", "#2e86c1"]
+PALETTE = [
+    "#2f5bd3",
+    "#1f8a4c",
+    "#b7791f",
+    "#8e44ad",
+    "#c2362b",
+    "#0e7c86",
+    "#d35400",
+    "#5d6d7e",
+    "#a93226",
+    "#196f3d",
+    "#7d3c98",
+    "#2e86c1",
+]
 
 
 def _script() -> str:
@@ -25,14 +39,34 @@ def elements(graph: dict) -> list[dict]:
     """Cytoscape elements: nodes coloured by group, edges sized by weight, with their top evidence."""
     groups = sorted({n["group"] for n in graph["nodes"] if n.get("group")})
     color = {g: PALETTE[i % len(PALETTE)] for i, g in enumerate(groups)}
-    els = [dict(data=dict(id=n["id"], label=n["id"], title=n.get("label") or "", domain=n.get("domain") or "",
-                          group=n.get("group") or "", color=color.get(n.get("group"), "#c0c6cf")))
-           for n in graph["nodes"]]
+    els = [
+        dict(
+            data=dict(
+                id=n["id"],
+                label=n["id"],
+                title=n.get("label") or "",
+                domain=n.get("domain") or "",
+                group=n.get("group") or "",
+                color=color.get(n.get("group"), "#c0c6cf"),
+            )
+        )
+        for n in graph["nodes"]
+    ]
     for i, e in enumerate(graph["edges"]):
-        els.append(dict(data=dict(id=f"e{i}", source=e["source"], target=e["target"],
-                                  weight=round(e["weight"], 3), w=max(1.0, min(9.0, e["weight"] * 1.6)),
-                                  families=", ".join(e.get("families") or []), conflict=e.get("conflict") or 0,
-                                  linked=bool(e.get("linked")))))
+        els.append(
+            dict(
+                data=dict(
+                    id=f"e{i}",
+                    source=e["source"],
+                    target=e["target"],
+                    weight=round(e["weight"], 3),
+                    w=max(1.0, min(9.0, e["weight"] * 1.6)),
+                    families=", ".join(e.get("families") or []),
+                    conflict=e.get("conflict") or 0,
+                    linked=bool(e.get("linked")),
+                )
+            )
+        )
     return els
 
 

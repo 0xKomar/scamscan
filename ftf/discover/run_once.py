@@ -17,6 +17,7 @@ Layout under --root (default data/discover, gitignored):
 Periodic use: either `--every 6h` (a sleep loop with jitter; stops on Blocked) or cron, e.g.
   17 */6 * * * cd /path/to/follow-the-fake && .venv/bin/python -m ftf.discover.run_once >> data/discover/cron.log 2>&1
 """
+
 from __future__ import annotations
 
 import argparse
@@ -38,12 +39,25 @@ HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # "Sweet Bonanza"), so names and phrases used only in images still work as queries.
 KEYWORDS_PL = [
     # gambling / casino apps
-    "Sweet Bonanza", "kasyno online", "darmowe spiny", "Aviator gra", "Plinko",
+    "Sweet Bonanza",
+    "kasyno online",
+    "darmowe spiny",
+    "Aviator gra",
+    "Plinko",
     # investment lures with celebrity / state-brand bait
-    "Brzoska", "InPost akcje", "platforma inwestycyjna", "Baltic Pipe", "bitcoin zarabiaj", "Nawrocki",
-    "Olejnik", "Tusk inwestycja", "zarobić 1000 zł dziennie",
+    "Brzoska",
+    "InPost akcje",
+    "platforma inwestycyjna",
+    "Baltic Pipe",
+    "bitcoin zarabiaj",
+    "Nawrocki",
+    "Olejnik",
+    "Tusk inwestycja",
+    "zarobić 1000 zł dziennie",
     # health / supplements
-    "prostata", "bóle stawów", "odchudzanie",
+    "prostata",
+    "bóle stawów",
+    "odchudzanie",
 ]
 
 
@@ -77,6 +91,7 @@ def combined_features(root: str, dirs: list[str]) -> str:
 def build(features: str, out: str, state: str) -> str:
     """Run `ftf.run build` in-process; returns its console output."""
     from ftf import run as ftf_run
+
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         ftf_run.main(["build", "--features", features, "--out", out, "--state", state])
@@ -93,29 +108,35 @@ def group_evidence(members: list[str], recs: dict[str, dict]) -> dict:
         vis.update({v for v in r.get("_visual_ids", [])})
     texts = collections.Counter((r.get("text") or "")[:200] for r in rs if len(r.get("text") or "") > 40)
     shared = lambda c: {k: n for k, n in c.most_common(4) if n > 1}
-    return dict(n=len(rs), pages=len(pages), page_names=sorted({str(v) for v in pages.values()})[:6],
-                same_text=max(texts.values()) if texts else 0,
-                shared_visual=shared(vis), display_domains=shared(count("ad_display_domain")),
-                landing_domains=shared(count("page_reg_domain")), titles=shared(count("title")),
-                triage=collections.Counter(f for r in rs for f in r.get("triage", [])).most_common(3),
-                sample_text=((rs[0].get("text") or "")[:160].replace("\n", " ") if rs else ""))
+    return dict(
+        n=len(rs),
+        pages=len(pages),
+        page_names=sorted({str(v) for v in pages.values()})[:6],
+        same_text=max(texts.values()) if texts else 0,
+        shared_visual=shared(vis),
+        display_domains=shared(count("ad_display_domain")),
+        landing_domains=shared(count("page_reg_domain")),
+        titles=shared(count("title")),
+        triage=collections.Counter(f for r in rs for f in r.get("triage", [])).most_common(3),
+        sample_text=((rs[0].get("text") or "")[:160].replace("\n", " ") if rs else ""),
+    )
 
 
 def run_once(args) -> int:
     root = os.path.abspath(args.root)
-    run = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    run = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
     run_dir = os.path.join(root, run)
-    features, out, state = (os.path.join(root, "features"), os.path.join(root, "out"),
-                            os.path.join(root, "state.json"))
+    features, out, state = (os.path.join(root, "features"), os.path.join(root, "out"), os.path.join(root, "state.json"))
     os.makedirs(run_dir, exist_ok=True)
-    keywords = args.keyword or (open(args.keywords_file, encoding="utf-8").read().split("\n")
-                                if args.keywords_file else KEYWORDS_PL)
+    keywords = args.keyword or (
+        open(args.keywords_file, encoding="utf-8").read().split("\n") if args.keywords_file else KEYWORDS_PL
+    )
     keywords = [k.strip() for k in keywords if k.strip() and not k.startswith("#")]
     lo, hi = meta_ads.default_window(args.days)
     queries = [meta_ads.Query(k, args.country, args.status, lo, hi) for k in keywords]
     follow_path = os.path.join(root, "follow.json")
     follow = load_json(follow_path, {"pending": {}, "done": {}})
-    for pid, why in list(follow["pending"].items())[:args.follow_pages]:
+    for pid, why in list(follow["pending"].items())[: args.follow_pages]:
         # all ads of an advertiser page already tied to a suspicious group: new material of a known campaign
         queries.append(meta_ads.Query(f"page:{pid} ({why})", args.country, "all", lo, hi, page_id=pid))
     known_before = {f[:-5] for f in os.listdir(features) if f.endswith(".json")} if os.path.isdir(features) else set()
@@ -123,8 +144,9 @@ def run_once(args) -> int:
 
     # 1. search
     try:
-        results = meta_ads.search(queries, args.max_per_query, args.max_total, args.pause,
-                                  raw_dir=os.path.join(run_dir, "raw"))
+        results = meta_ads.search(
+            queries, args.max_per_query, args.max_total, args.pause, raw_dir=os.path.join(run_dir, "raw")
+        )
         blocked = None
     except meta_ads.Blocked as exc:
         print(f"[run_once] STOPPED: {exc}. Not retrying; check by hand before the next run.")
@@ -144,8 +166,9 @@ def run_once(args) -> int:
         return 2 if blocked else 1
 
     # 2. records
-    status = to_records.write_records(list(ads.values()), features, run_dir, root, run,
-                                      run_video=not args.no_video, run_ocr=not args.no_ocr)
+    status = to_records.write_records(
+        list(ads.values()), features, run_dir, root, run, run_video=not args.no_video, run_ocr=not args.no_ocr
+    )
 
     # 3. campaigns (with --base-features: against the already analysed corpus too, so new ads that
     #    belong to a known campaign show up as attached to it)
@@ -168,7 +191,7 @@ def run_once(args) -> int:
                 recs[f[:-5]] = json.load(fh)
     level = args.level
     edges = graph.get("levels", {}).get(level, {}).get("edges", [])
-    vis_of = collections.defaultdict(set)   # shared visual cluster ids, read back from edge evidence
+    vis_of = collections.defaultdict(set)  # shared visual cluster ids, read back from edge evidence
     for e in edges:
         for h in e["hits"]:
             if h["family"] in ("shared_visuals", "reused_image") and h["contribution"] > 0:
@@ -179,13 +202,17 @@ def run_once(args) -> int:
         if rid in recs:
             recs[rid]["_visual_ids"] = sorted(vs)
     groups = graph.get("levels", {}).get(level, {}).get("groups", [])
-    lines = [f"# Discovery run {run}", "",
-             f"Queries: {len(queries)} ({lo} .. {hi}, country {args.country}); ads: {len(ads)} "
-             f"({sum(s == 'new' for s in status.values())} new, {sum(s == 'updated' for s in status.values())} seen before); "
-             f"corpus: {len(recs)} records.", ""]
+    lines = [
+        f"# Discovery run {run}",
+        "",
+        f"Queries: {len(queries)} ({lo} .. {hi}, country {args.country}); ads: {len(ads)} "
+        f"({sum(s == 'new' for s in status.values())} new, {sum(s == 'updated' for s in status.values())} seen before); "
+        f"corpus: {len(recs)} records.",
+        "",
+    ]
     if blocked:
         lines += [f"**Stopped early: {blocked}**", ""]
-    lines += [f"Per query: " + ", ".join(f"{r.query.q} {len(r.ads)}/{r.total_reported}" for r in results), ""]
+    lines += ["Per query: " + ", ".join(f"{r.query.q} {len(r.ads)}/{r.total_reported}" for r in results), ""]
     attached, formed = [], []
     structured = {"attached": [], "formed": []}
     for g in sorted(groups, key=lambda g: -len(g["members"])):
@@ -194,18 +221,30 @@ def run_once(args) -> int:
         old = [m for m in mem if m in known_before]
         ev = group_evidence(mem, recs)
         prev = prev_state.get(level, {}).get(g["id"])
-        desc = (f"**{g['id']}** {len(mem)} ads, {ev['pages']} advertiser pages, confidence {g['confidence']} "
-                f"({g['score']}) via {', '.join(g['families'])}")
-        detail = [f"  - pages: {'; '.join(ev['page_names'])}",
-                  f"  - shared: visual {ev['shared_visual'] or '-'}; display {ev['display_domains'] or '-'}; "
-                  f"landing {ev['landing_domains'] or '-'}; titles {list(ev['titles'])[:2] or '-'}; "
-                  f"identical text in {ev['same_text']} ads",
-                  f"  - text: {ev['sample_text']}",
-                  f"  - red flags (heuristic): {ev['triage'] or '-'}"]
-        entry = dict(group=g["id"], size=len(mem), new=new_here, known=old, pages=ev["pages"],
-                     page_names=list(ev["page_names"])[:8], families=g["families"], confidence=g["confidence"],
-                     landing_domains=list(ev["landing_domains"])[:8] if ev["landing_domains"] else [],
-                     sample_text=ev["sample_text"])
+        desc = (
+            f"**{g['id']}** {len(mem)} ads, {ev['pages']} advertiser pages, confidence {g['confidence']} "
+            f"({g['score']}) via {', '.join(g['families'])}"
+        )
+        detail = [
+            f"  - pages: {'; '.join(ev['page_names'])}",
+            f"  - shared: visual {ev['shared_visual'] or '-'}; display {ev['display_domains'] or '-'}; "
+            f"landing {ev['landing_domains'] or '-'}; titles {list(ev['titles'])[:2] or '-'}; "
+            f"identical text in {ev['same_text']} ads",
+            f"  - text: {ev['sample_text']}",
+            f"  - red flags (heuristic): {ev['triage'] or '-'}",
+        ]
+        entry = dict(
+            group=g["id"],
+            size=len(mem),
+            new=new_here,
+            known=old,
+            pages=ev["pages"],
+            page_names=list(ev["page_names"])[:8],
+            families=g["families"],
+            confidence=g["confidence"],
+            landing_domains=list(ev["landing_domains"])[:8] if ev["landing_domains"] else [],
+            sample_text=ev["sample_text"],
+        )
         if new_here and (old or prev):
             attached.append([f"- {desc}: +{len(new_here)} new ads joined {len(old)} known"] + detail)
             structured["attached"].append(entry)
@@ -216,11 +255,13 @@ def run_once(args) -> int:
     lines += [l for blk in attached for l in blk] + [""]
     lines += [f"## New {level}s formed ({len(formed)})", ""]
     lines += [l for blk in formed for l in blk] + [""]
+
     # follow-ups for the next run: advertiser pages of suspicious groups (red flags, or several pages)
     def suspicion(g):
         ev = group_evidence(g["members"], recs)
         strong = [f for f, _ in ev["triage"] if not f.startswith("page has")]
         return (len(strong), ev["pages"]), ev
+
     for g in sorted(groups, key=lambda g: suspicion(g)[0], reverse=True):
         (strong, pages), ev = suspicion(g)
         if strong or pages > 1:
@@ -239,8 +280,14 @@ def run_once(args) -> int:
     text = "\n".join(lines) + "\n"
     with open(os.path.join(run_dir, "summary.md"), "w", encoding="utf-8") as fh:
         fh.write(text)
-    structured.update(run=run, level=level, ads=len(ads), new_ads=sum(s == "new" for s in status.values()),
-                      blocked=blocked, unlinked_new=sum(1 for x in singles if status.get(x) == "new"))
+    structured.update(
+        run=run,
+        level=level,
+        ads=len(ads),
+        new_ads=sum(s == "new" for s in status.values()),
+        blocked=blocked,
+        unlinked_new=sum(1 for x in singles if status.get(x) == "new"),
+    )
     with open(os.path.join(run_dir, "summary.json"), "w", encoding="utf-8") as fh:
         json.dump(structured, fh, ensure_ascii=False, indent=1, default=list)
     print(text)
@@ -260,11 +307,19 @@ def main(argv=None) -> int:
     ap.add_argument("--pause", type=float, default=5.0)
     ap.add_argument("--root", default=os.path.join(HERE, "data", "discover"))
     ap.add_argument("--level", default="campaign", choices=["page", "campaign", "operator", "tooling"])
-    ap.add_argument("--follow-pages", type=int, default=5, help="advertiser pages of suspicious groups to "
-                    "re-query per run (all their ads)")
-    ap.add_argument("--base-features", action="append", default=[],
-                    help="already analysed feature folder(s), e.g. the organizer sample; new ads are matched "
-                         "against their campaigns too (repeatable)")
+    ap.add_argument(
+        "--follow-pages",
+        type=int,
+        default=5,
+        help="advertiser pages of suspicious groups to re-query per run (all their ads)",
+    )
+    ap.add_argument(
+        "--base-features",
+        action="append",
+        default=[],
+        help="already analysed feature folder(s), e.g. the organizer sample; new ads are matched "
+        "against their campaigns too (repeatable)",
+    )
     ap.add_argument("--no-video", action="store_true")
     ap.add_argument("--no-ocr", action="store_true")
     ap.add_argument("--every", type=parse_every, help="repeat forever with this period, e.g. 6h")

@@ -30,6 +30,7 @@ to separate sections, never the headline. Datasets are "relevant" (Polish scam a
 
 Nothing in ftf/ or config/ is modified. No ML models; scikit-learn / scipy / numpy only.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -57,16 +58,35 @@ from sklearn.metrics import adjusted_rand_score
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from ftf.graph import (VISUAL_TYPES, Config, Corpus, _shingles, enrich_generic,  # noqa: E402
-                       enrich_with_rdap, load_items, merge_visual_hashes)
-from eval.ablation_all import Variant, assign as engine_assign, graph as engine_graph  # noqa: E402
+from eval.ablation_all import Variant  # noqa: E402
+from eval.ablation_all import assign as engine_assign
+from eval.ablation_all import graph as engine_graph
+from ftf.graph import (  # noqa: E402
+    VISUAL_TYPES,
+    Config,
+    Corpus,
+    _shingles,
+    enrich_generic,
+    enrich_with_rdap,
+    load_items,
+    merge_visual_hashes,
+)
 
-CFG_PATHS = {"ours_default": os.path.join(ROOT, "config", "relations.toml"),
-             "ours_full": os.path.join(ROOT, "config", "relations_full.toml")}
+CFG_PATHS = {
+    "ours_default": os.path.join(ROOT, "config", "relations.toml"),
+    "ours_full": os.path.join(ROOT, "config", "relations_full.toml"),
+}
 SCRATCH = "/private/tmp/claude-501/-Users-lukasz-Code-HackNation/2b43a78d-ba9e-4f93-a0f8-bc1fdb702159/scratchpad"
 PAGE_TYPES = {"ad_library_page_id", "social_account"}
-LEVEL_OF = {"collation": "campaign", "page": "campaign", "campaign": "campaign", "operator": "operator",
-            "family": "tooling", "kit": "tooling", "tooling": "tooling"}
+LEVEL_OF = {
+    "collation": "campaign",
+    "page": "campaign",
+    "campaign": "campaign",
+    "operator": "operator",
+    "family": "tooling",
+    "kit": "tooling",
+    "tooling": "tooling",
+}
 OFF_DOMAIN_HINTS = ("phresh", "purino", "netlab", "dynapd", "phish", "kit")
 
 
@@ -84,25 +104,26 @@ def norm_label(v) -> str:
 
 # ================================================================ datasets
 
+
 @dataclass
 class Truth:
-    key: str                       # column name, e.g. "campaign" or "collation"
-    level: str                     # engine level the column is compared with
-    labels: dict                   # id -> label or None (None = not scored)
-    source: str                    # where the labels come from
-    circular: dict = field(default_factory=dict)   # method -> reason
-    negatives_only: bool = False   # no campaign truth: only precision / false links mean something
+    key: str  # column name, e.g. "campaign" or "collation"
+    level: str  # engine level the column is compared with
+    labels: dict  # id -> label or None (None = not scored)
+    source: str  # where the labels come from
+    circular: dict = field(default_factory=dict)  # method -> reason
+    negatives_only: bool = False  # no campaign truth: only precision / false links mean something
     note: str = ""
 
 
 @dataclass
 class BenchSet:
     name: str
-    items: list                    # enriched Items, visual hashes NOT merged yet
+    items: list  # enriched Items, visual hashes NOT merged yet
     truths: list
-    domain: str                    # "relevant" | "off-domain"
+    domain: str  # "relevant" | "off-domain"
     synthetic: bool = False
-    negatives: set = field(default_factory=set)   # ids that must never share a group with the others
+    negatives: set = field(default_factory=set)  # ids that must never share a group with the others
     note: str = ""
 
 
@@ -118,12 +139,19 @@ def load_ext(sc, data_root):
     enrich_generic(items, None)
     exp = json.load(open(f"{sc}/external/expected_grouping.json", encoding="utf-8"))["items"]
     lab = lambda lv: {it.id: (None if it.id not in exp or exp[it.id].get("unsure") else exp[it.id][lv]) for it in items}
-    src = ("hand-written expected grouping (scratch external/expected_grouping.json), fixed before the first "
-           "scoring; 29 'unsure' materials excluded. The engine's weights were later tuned on this set.")
+    src = (
+        "hand-written expected grouping (scratch external/expected_grouping.json), fixed before the first "
+        "scoring; 29 'unsure' materials excluded. The engine's weights were later tuned on this set."
+    )
     neg = {i for i, x in exp.items() if str(x.get("bucket")) in ("3", "4")}
-    return BenchSet("ext", items, [Truth("campaign", "campaign", lab("campaign"), src),
-                                   Truth("operator", "operator", lab("operator"), src)],
-                    "relevant", negatives=neg, note="113 archive captures (organizer + urlscan pivots + phishing + genuine)")
+    return BenchSet(
+        "ext",
+        items,
+        [Truth("campaign", "campaign", lab("campaign"), src), Truth("operator", "operator", lab("operator"), src)],
+        "relevant",
+        negatives=neg,
+        note="113 archive captures (organizer + urlscan pivots + phishing + genuine)",
+    )
 
 
 def load_sample(sc, data_root):
@@ -131,14 +159,26 @@ def load_sample(sc, data_root):
     enrich_with_rdap(items, f"{sc}/infra/rdap_summary.json")
     enrich_generic(items, data_root)
     tr = json.load(open(os.path.join(ROOT, "eval/truth.json"), encoding="utf-8"))
-    return BenchSet("sample", items, [
-        Truth("campaign", "campaign", tr["campaign"]["manual"], "organizer grouping, manual (eval/truth.json)"),
-        Truth("campaign_by_ids", "campaign", tr["campaign"]["by_identifiers"],
-              "eval/truth.json 'by_identifiers': split where tracker campaign ids differ",
-              circular={"ours_default": "labels follow tracker campaign ids (campaign_id family)",
-                        "ours_full": "labels follow tracker campaign ids (tracker_campaign family)"}),
-        Truth("tooling", "tooling", tr["tooling"]["manual"], "manual tooling grouping (eval/truth.json)")],
-        "relevant", note="13 organizer materials, 8 campaigns: tiny")
+    return BenchSet(
+        "sample",
+        items,
+        [
+            Truth("campaign", "campaign", tr["campaign"]["manual"], "organizer grouping, manual (eval/truth.json)"),
+            Truth(
+                "campaign_by_ids",
+                "campaign",
+                tr["campaign"]["by_identifiers"],
+                "eval/truth.json 'by_identifiers': split where tracker campaign ids differ",
+                circular={
+                    "ours_default": "labels follow tracker campaign ids (campaign_id family)",
+                    "ours_full": "labels follow tracker campaign ids (tracker_campaign family)",
+                },
+            ),
+            Truth("tooling", "tooling", tr["tooling"]["manual"], "manual tooling grouping (eval/truth.json)"),
+        ],
+        "relevant",
+        note="13 organizer materials, 8 campaigns: tiny",
+    )
 
 
 def load_synth(sc, data_root):
@@ -154,10 +194,23 @@ def load_synth(sc, data_root):
         lab = {i: t.get(i) for i in (it.id for it in orig)}
         for m in man:
             lab[m["id"]] = t.get(m["origin"]) if m["expected"] == "attach" and m.get("origin") else "new:" + m["id"]
-        truths.append(Truth(key, key, lab, "by construction (eval/synth.py): a perturbed copy keeps its origin's "
-                                           "label, negatives and decoys-as-new get their own label"))
-    return BenchSet("synth", items, truths, "relevant", synthetic=True,
-                    note="13 organizer materials + 275 perturbations; operators were written knowing the engine's families")
+        truths.append(
+            Truth(
+                key,
+                key,
+                lab,
+                "by construction (eval/synth.py): a perturbed copy keeps its origin's "
+                "label, negatives and decoys-as-new get their own label",
+            )
+        )
+    return BenchSet(
+        "synth",
+        items,
+        truths,
+        "relevant",
+        synthetic=True,
+        note="13 organizer materials + 275 perturbations; operators were written knowing the engine's families",
+    )
 
 
 def load_disc(sc, data_root):
@@ -167,60 +220,98 @@ def load_disc(sc, data_root):
         ids = it.features.get("ad_library_id", set())
         c = sorted(v for v in ids if v.startswith("collation:"))
         col[it.id] = c[0] if c else "solo:" + it.id
-        rest = ids - set(c)          # label hygiene: the engine must not see Meta's collation id
+        rest = ids - set(c)  # label hygiene: the engine must not see Meta's collation id
         if rest:
             it.features["ad_library_id"] = rest
         else:
             it.features.pop("ad_library_id", None)
         page[it.id] = min(it.features.get("ad_library_page_id", {None}) - {None}, default=None)
     enrich_generic(items, None)
-    return BenchSet("disc", items, [
-        Truth("collation", "campaign", col,
-              "Meta's own collation id (same creative and text, several versions); removed from the engine's "
-              "features. Narrow label: different collations can be one campaign, so precision is a lower bound.",
-              note="ads without a collation id form their own group"),
-        Truth("page", "campaign", page, "Meta advertiser page id (weak label)")],
-        "relevant", note="351 live Meta Ad Library ads (Polish queries), no landing pages")
+    return BenchSet(
+        "disc",
+        items,
+        [
+            Truth(
+                "collation",
+                "campaign",
+                col,
+                "Meta's own collation id (same creative and text, several versions); removed from the engine's "
+                "features. Narrow label: different collations can be one campaign, so precision is a lower bound.",
+                note="ads without a collation id form their own group",
+            ),
+            Truth("page", "campaign", page, "Meta advertiser page id (weak label)"),
+        ],
+        "relevant",
+        note="351 live Meta Ad Library ads (Polish queries), no landing pages",
+    )
 
 
 def load_purino(sc, data_root):
     from eval.datasets_eval import load as dload
+
     items, extras = dload([f"{sc}/ds/purino_feats"], None, set(), None, None, set())
     enrich_generic(items, None)
     lab = {it.id: extras[it.id].get("label") for it in items}
-    page = {it.id: (min(it.features.get("ad_library_page_id", {None}) - {None}, default=None)
-                    if lab[it.id] == "scam" else None) for it in items}
-    return BenchSet("purino", items, [Truth("page", "campaign", page, "advertiser page id, scam ads only "
-                                            "(hf:Purino/scam-ads-detection-dataset)")],
-                    "off-domain", negatives={i for i, l in lab.items() if l != "scam"},
-                    note="1,010 scam ads (labelled) + 2,695 synthetic non-scam ads (in the corpus, not scored)")
+    page = {
+        it.id: (
+            min(it.features.get("ad_library_page_id", {None}) - {None}, default=None) if lab[it.id] == "scam" else None
+        )
+        for it in items
+    }
+    return BenchSet(
+        "purino",
+        items,
+        [Truth("page", "campaign", page, "advertiser page id, scam ads only (hf:Purino/scam-ads-detection-dataset)")],
+        "off-domain",
+        negatives={i for i, l in lab.items() if l != "scam"},
+        note="1,010 scam ads (labelled) + 2,695 synthetic non-scam ads (in the corpus, not scored)",
+    )
 
 
 def load_netlab(sc, data_root):
     from eval.datasets_eval import load as dload
+
     items, extras = dload([f"{sc}/ds/netlab60"], None, set(), None, None, set())
     enrich_generic(items, None)
     page = {it.id: min(it.features.get("ad_library_page_id", {None}) - {None}, default=None) for it in items}
     case = {it.id: extras[it.id].get("case") for it in items}
-    return BenchSet("netlab", items, [
-        Truth("page", "campaign", page, "advertiser page id (netlab-ufrj, Brazil)"),
-        Truth("case", "campaign", case, "NetLab case study the ad was collected for")],
-        "off-domain", note="4,767 Brazilian ads capped at 60 per page; no text, no images")
+    return BenchSet(
+        "netlab",
+        items,
+        [
+            Truth("page", "campaign", page, "advertiser page id (netlab-ufrj, Brazil)"),
+            Truth("case", "campaign", case, "NetLab case study the ad was collected for"),
+        ],
+        "off-domain",
+        note="4,767 Brazilian ads capped at 60 per page; no text, no images",
+    )
 
 
 def load_pp(sc, data_root):
     from eval.datasets_eval import load as dload
+
     html_root = os.path.join(ROOT, "data/phreshphish/html")
     items, extras = dload([f"{sc}/ds/pp_eval"], html_root, set(), None, 4, {1})
     enrich_generic(items, html_root)
     lab = {it.id: ("dom:" + (it.domain or it.id)) if extras[it.id].get("label") == "benign" else None for it in items}
-    return BenchSet("pp", items, [Truth("benign_site", "campaign", lab,
-                                        "PhreshPhish class label; benign pages labelled by their registered domain, "
-                                        "phishing pages unlabelled (no campaign labels exist)",
-                                        circular={"naive_domain": "labels are the registered domain"},
-                                        negatives_only=True)],
-                    "off-domain", negatives={i for i, l in lab.items() if l is None},
-                    note="1,762 pages (hashed half of the eval split); benign vs phishing only")
+    return BenchSet(
+        "pp",
+        items,
+        [
+            Truth(
+                "benign_site",
+                "campaign",
+                lab,
+                "PhreshPhish class label; benign pages labelled by their registered domain, "
+                "phishing pages unlabelled (no campaign labels exist)",
+                circular={"naive_domain": "labels are the registered domain"},
+                negatives_only=True,
+            )
+        ],
+        "off-domain",
+        negatives={i for i, l in lab.items() if l is None},
+        note="1,762 pages (hashed half of the eval split); benign vs phishing only",
+    )
 
 
 def load_folder(path, name):
@@ -228,7 +319,9 @@ def load_folder(path, name):
     per = lj.get("items", lj)
     per = {k: v for k, v in per.items() if isinstance(v, dict)}
     items = load_items(os.path.join(path, "features"))
-    rdap = next((os.path.join(path, f) for f in sorted(os.listdir(path)) if f.startswith("rdap") and f.endswith(".json")), None)
+    rdap = next(
+        (os.path.join(path, f) for f in sorted(os.listdir(path)) if f.startswith("rdap") and f.endswith(".json")), None
+    )
     enrich_with_rdap(items, rdap)
     enrich_generic(items, path)
     ids = {it.id for it in items}
@@ -246,27 +339,43 @@ def load_folder(path, name):
         if not cnt or max(cnt.values()) < 2:
             skipped.append(t)
             continue
-        circ = {m: f"declared in labels.json" for m in (lj.get("circular", {}).get(t) or [])}
+        circ = dict.fromkeys(lj.get("circular", {}).get(t) or [], "declared in labels.json")
         note = "narrow label (same creative), precision is a lower bound" if t == "collation" else ""
         truths.append(Truth(t, levels[t], lab, f"{src}", circular=circ, note=note))
     dom = lj.get("domain")
     if dom is None:
         dom = "off-domain" if any(h in name.lower() for h in OFF_DOMAIN_HINTS) else "relevant"
     dom = "relevant" if dom == "relevant" else "off-domain"
-    return BenchSet(name, items, truths, dom, synthetic=bool(lj.get("synthetic")),
-                    negatives=set(lj.get("negatives", [])),
-                    note=f"data/eval/{name}" + (f"; label types not scored: {', '.join(skipped)}" if skipped else ""))
+    return BenchSet(
+        name,
+        items,
+        truths,
+        dom,
+        synthetic=bool(lj.get("synthetic")),
+        negatives=set(lj.get("negatives", [])),
+        note=f"data/eval/{name}" + (f"; label types not scored: {', '.join(skipped)}" if skipped else ""),
+    )
 
 
-BUILTIN = {"ext": load_ext, "sample": load_sample, "synth": load_synth, "disc": load_disc,
-           "purino": load_purino, "netlab": load_netlab, "pp": load_pp}
+BUILTIN = {
+    "ext": load_ext,
+    "sample": load_sample,
+    "synth": load_synth,
+    "disc": load_disc,
+    "purino": load_purino,
+    "netlab": load_netlab,
+    "pp": load_pp,
+}
 
 
 def discover_folders(base):
     if not os.path.isdir(base):
         return {}
-    return {d: os.path.join(base, d) for d in sorted(os.listdir(base))
-            if os.path.isfile(os.path.join(base, d, "labels.json")) and os.path.isdir(os.path.join(base, d, "features"))}
+    return {
+        d: os.path.join(base, d)
+        for d in sorted(os.listdir(base))
+        if os.path.isfile(os.path.join(base, d, "labels.json")) and os.path.isdir(os.path.join(base, d, "features"))
+    }
 
 
 def cap_items(bs: BenchSet, max_items: int):
@@ -282,6 +391,7 @@ def cap_items(bs: BenchSet, max_items: int):
 
 
 # ================================================================ circularity
+
 
 def method_types(cfgs) -> dict:
     t = {k: set(c.type_to_family) for k, c in cfgs.items()}
@@ -308,8 +418,11 @@ def detect_circular(bs: BenchSet, cfgs):
             if it.title and it.title.strip().lower() == lv:
                 vals.add("title")
             hit.update(vals)
-        reasons = {t: f"label = {t} value for {n / len(labelled):.0%} of materials" for t, n in hit.items()
-                   if n >= 0.8 * len(labelled)}
+        reasons = {
+            t: f"label = {t} value for {n / len(labelled):.0%} of materials"
+            for t, n in hit.items()
+            if n >= 0.8 * len(labelled)
+        }
         for t in PAGE_TYPES:
             vals = collections.defaultdict(collections.Counter)
             for it in labelled:
@@ -318,7 +431,9 @@ def detect_circular(bs: BenchSet, cfgs):
             cov = sum(1 for it in labelled if it.features.get(t))
             if cov < 0.8 * len(labelled) or t in reasons:
                 continue
-            pure = sum(c.most_common(1)[0][1] for c in vals.values()) / max(sum(sum(c.values()) for c in vals.values()), 1)
+            pure = sum(c.most_common(1)[0][1] for c in vals.values()) / max(
+                sum(sum(c.values()) for c in vals.values()), 1
+            )
             if pure >= 0.98 and len(vals) < 0.9 * len(labelled):
                 reasons[t] = f"{t} determines the label (purity {pure:.2f})"
         for t, why in reasons.items():
@@ -328,6 +443,7 @@ def detect_circular(bs: BenchSet, cfgs):
 
 
 # ================================================================ modality matrices (whole set)
+
 
 def _hv(v, key):
     """Visual hash field from a plain dict (older engine) or a VisualHash model (newer engine)."""
@@ -369,11 +485,14 @@ class Mods:
         return self._eq_from_values([{it.domain} if it.domain else set() for it in self.items])
 
     def _page(self):
-        return self._eq_from_values([{f"{t}={v}" for t in PAGE_TYPES for v in it.features.get(t, ())} for it in self.items])
+        return self._eq_from_values(
+            [{f"{t}={v}" for t in PAGE_TYPES for v in it.features.get(t, ())} for it in self.items]
+        )
 
     def _title(self):
-        return self._eq_from_values([{re.sub(r"\s+", " ", it.title.strip().lower())} if it.title.strip() else set()
-                                     for it in self.items])
+        return self._eq_from_values(
+            [{re.sub(r"\s+", " ", it.title.strip().lower())} if it.title.strip() else set() for it in self.items]
+        )
 
     def _text(self):
         has = np.array([len(it.text) > 50 for it in self.items])
@@ -418,7 +537,7 @@ class Mods:
             items_with = owner[starts]
             ends = np.r_[starts[1:], len(ph)]
             red = np.empty((len(starts), len(starts)), np.int16)
-            step = 512                      # item groups per chunk: memory stays O(chunk x hashes)
+            step = 512  # item groups per chunk: memory stays O(chunk x hashes)
             for g0 in range(0, len(starts), step):
                 g1 = min(g0 + step, len(starts))
                 a, b = starts[g0], ends[g1 - 1]
@@ -456,6 +575,7 @@ class Mods:
 
     def _tlsh(self):
         from ftf.generic import tlsh_similarity
+
         idx = [n for n, it in enumerate(self.items) if it.html_tlsh]
         avail = np.zeros(self.n, bool)
         avail[idx] = True
@@ -468,6 +588,7 @@ class Mods:
 
 
 # ================================================================ clustering helpers
+
 
 def comps(adj: np.ndarray) -> np.ndarray:
     if adj.shape[0] == 0:
@@ -488,6 +609,7 @@ def cut(z, n, t):
 
 
 # ================================================================ methods
+
 
 class Method:
     name = ""
@@ -586,8 +708,11 @@ class Structure(Method):
 
     def grid(self, M):
         has_tlsh = M.get("tlsh")[1].any()
-        return [{"j": j, "s": s} for j in (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
-                for s in ((0.6, 0.7, 0.8, 0.9, 1.01) if has_tlsh else (1.01,))]
+        return [
+            {"j": j, "s": s}
+            for j in (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
+            for s in ((0.6, 0.7, 0.8, 0.9, 1.01) if has_tlsh else (1.01,))
+        ]
 
     def link(self, M, qi, ri, p):
         js, ja = M.get("dom")
@@ -605,7 +730,7 @@ class Union(Method):
     desc = "link if any single modality links (naive x3, text_agglo, visual, structure), components"
 
     def __init__(self, parts):
-        self.parts = parts       # name -> Method
+        self.parts = parts  # name -> Method
         self.mods = tuple(m for p in parts.values() for m in p.mods)
 
     def link(self, M, qi, ri, p):
@@ -619,7 +744,7 @@ class Union(Method):
         for p in grid:
             adj = np.zeros((len(idx), len(idx)), bool)
             for name, m in self.parts.items():
-                if name == "text_agglo":          # its own clusters, not single-link cosine
+                if name == "text_agglo":  # its own clusters, not single-link cosine
                     lab = m.cluster_grid(M, idx, [p[name]])[0]
                     adj |= lab[:, None] == lab[None, :]
                 else:
@@ -635,6 +760,7 @@ class DrewMoore(Method):
     """Drew & Moore 2014 'optimized combined clustering': weighted average of per-modality similarity
     matrices (over the modalities both items have), average-linkage hierarchical clustering at
     distance tau; weights and tau chosen on the tuning half to maximise pairwise F1."""
+
     name, tuned = "drew_moore", True
     desc = "weighted per-modality similarities (weights + tau tuned for pairwise F1), average linkage"
     MODS = ("text", "vis_sim", "dom", "tlsh", "domain", "page", "title")
@@ -682,13 +808,24 @@ def build_methods():
     npg = Naive("naive_page", "page", "same advertiser page / account id")
     nt = Naive("naive_title", "title", "exact (case-folded) title match")
     ta, vi, st = TextAgglo(), Visual(), Structure()
-    ms = [nd, npg, nt, ta, TextDBSCAN(), vi, st,
-          Union({"naive_domain": nd, "naive_page": npg, "naive_title": nt, "text_agglo": ta, "visual": vi,
-                 "structure": st}), DrewMoore()]
+    ms = [
+        nd,
+        npg,
+        nt,
+        ta,
+        TextDBSCAN(),
+        vi,
+        st,
+        Union(
+            {"naive_domain": nd, "naive_page": npg, "naive_title": nt, "text_agglo": ta, "visual": vi, "structure": st}
+        ),
+        DrewMoore(),
+    ]
     return {m.name: m for m in ms}
 
 
 # ================================================================ metrics
+
 
 def c2(x):
     return x * (x - 1) // 2
@@ -713,16 +850,23 @@ def metrics(pred: dict, truth: dict, negatives: set, all_ids: list, negatives_on
     br = sum(cont[(pred[i], truth[i])] / tc[truth[i]] for i in L) / len(L)
     out.update(bP=bp, bR=br, bF=2 * bp * br / (bp + br) if bp + br else 0.0)
     out["ari"] = adjusted_rand_score([truth[i] for i in L], [str(pred[i]) for i in L])
-    out.update(groups=len(pc), groups_multi=sum(1 for v in pc.values() if v > 1), true_groups=len(tc),
-               true_multi=sum(1 for v in tc.values() if v > 1))
+    out.update(
+        groups=len(pc),
+        groups_multi=sum(1 for v in pc.values() if v > 1),
+        true_groups=len(tc),
+        true_multi=sum(1 for v in tc.values() if v > 1),
+    )
     singles = [i for i in L if tc[truth[i]] == 1]
     out["single_alone"] = (sum(1 for i in singles if size[pred[i]] == 1) / len(singles)) if singles else None
     if negatives:
         members = collections.defaultdict(list)
         for i in all_ids:
             members[pred[i]].append(i)
-        out["mix"] = sum(1 for g in members.values() if len(g) > 1 and any(m in negatives for m in g)
-                         and any(m not in negatives for m in g))
+        out["mix"] = sum(
+            1
+            for g in members.values()
+            if len(g) > 1 and any(m in negatives for m in g) and any(m not in negatives for m in g)
+        )
     out["largest"] = max(size.values())
     if negatives_only:
         out.update(pR=None, pF=None, bR=None, bF=None, ari=None)
@@ -730,6 +874,7 @@ def metrics(pred: dict, truth: dict, negatives: set, all_ids: list, negatives_on
 
 
 # ================================================================ engine runs
+
 
 class Engine:
     def __init__(self, bs: BenchSet, cfgs: dict):
@@ -744,14 +889,18 @@ class Engine:
             items = copy.deepcopy([self.byid[i] for i in sorted(ids)])
             _strip_visual(items)
             cfg = self.cfgs[key]
-            merge_visual_hashes(items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12))
+            merge_visual_hashes(
+                items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12)
+            )
             corpus = Corpus(items, cfg)
             if len(items) > 300:
                 from eval.datasets_eval import candidate_pairs
+
                 pairs = candidate_pairs(corpus)
             else:
                 pairs = itertools.combinations(sorted(corpus.items), 2)
             from ftf.graph import pair_hits
+
             hits = {}
             for a, b in pairs:
                 hh = pair_hits(corpus.items[a], corpus.items[b], corpus)
@@ -768,6 +917,7 @@ class Engine:
 
 
 # ================================================================ protocol
+
 
 def folds_for(tr: Truth, ids):
     f = {}
@@ -814,7 +964,7 @@ def run_truth(bs: BenchSet, tr: Truth, M: Mods, methods: dict, engine: Engine, w
     all_ids = folds[0] + folds[1]
     # ---- ours
     runs = [(k, k, tr.level) for k in engine.cfgs if k in want]
-    if tr.key == "collation" and "ours_default" in engine.cfgs:     # collation = same creative: page tier
+    if tr.key == "collation" and "ours_default" in engine.cfgs:  # collation = same creative: page tier
         runs.append(("ours_default@page", "ours_default", "page"))
     for name, key, level in runs:
         labs, t = [], 0.0
@@ -849,14 +999,22 @@ def run_truth(bs: BenchSet, tr: Truth, M: Mods, methods: dict, engine: Engine, w
         m = metrics(pooled(labs, folds), tr.labels, bs.negatives, all_ids, tr.negatives_only)
         same = best[0] == best[1]
         ptxt = fmt_params(grid[best[0]]) + ("" if same else f" | {fmt_params(grid[best[1]])}")
-        res[name] = dict(variant="tuned", params=ptxt, time=tcl, **m, _pred=pooled(labs, folds), _p=grid[best[0]],
-                         _pk=[grid[best[0]], grid[best[1]]])
+        res[name] = dict(
+            variant="tuned",
+            params=ptxt,
+            time=tcl,
+            **m,
+            _pred=pooled(labs, folds),
+            _p=grid[best[0]],
+            _pk=[grid[best[0]], grid[best[1]]],
+        )
         pooled_f1 = [f1_of([per_fold[0][g], per_fold[1][g]], folds, tr)[0] for g in range(len(grid))]
         go = int(np.argmax(pooled_f1))
         labs = [per_fold[0][go], per_fold[1][go]]
         m = metrics(pooled(labs, folds), tr.labels, bs.negatives, all_ids, tr.negatives_only)
-        res[name + "*"] = dict(variant="oracle", params=fmt_params(grid[go]), time=tcl, **m, _pred=pooled(labs, folds),
-                               _p=grid[go])
+        res[name + "*"] = dict(
+            variant="oracle", params=fmt_params(grid[go]), time=tcl, **m, _pred=pooled(labs, folds), _p=grid[go]
+        )
         union_params[name] = ([grid[best[0]], grid[best[1]]], grid[go])
     if "union" in want and "union" in methods:
         u = methods["union"]
@@ -872,9 +1030,14 @@ def run_truth(bs: BenchSet, tr: Truth, M: Mods, methods: dict, engine: Engine, w
                     p.setdefault(n, {"t": -1} if n == "text_agglo" else {"j": 2, "s": 2} if n == "structure" else {})
                 labs.append(u.cluster_grid(M, fidx[k], [p])[0])
             m = metrics(pooled(labs, folds), tr.labels, bs.negatives, all_ids, tr.negatives_only)
-            res["union" + star] = dict(variant=variant, params="components' " + variant + " settings",
-                                       time=time.time() - t0 + sum(M.cost.get(x, 0) for x in u.mods), **m,
-                                       _pred=pooled(labs, folds), _p=p)
+            res["union" + star] = dict(
+                variant=variant,
+                params="components' " + variant + " settings",
+                time=time.time() - t0 + sum(M.cost.get(x, 0) for x in u.mods),
+                **m,
+                _pred=pooled(labs, folds),
+                _p=p,
+            )
     return res, folds
 
 
@@ -903,8 +1066,7 @@ def run_whole(bs: BenchSet, tr: Truth, M: Mods, methods: dict, engine: Engine, r
     return out
 
 
-def run_unseen(bs: BenchSet, tr: Truth, M: Mods, methods: dict, engine: Engine, res: dict, folds, idx_of,
-               cap=200):
+def run_unseen(bs: BenchSet, tr: Truth, M: Mods, methods: dict, engine: Engine, res: dict, folds, idx_of, cap=200):
     """Held-out groups must come back as 'new'; one probe per seen group must attach to it."""
     out = {}
     lab = tr.labels
@@ -915,8 +1077,9 @@ def run_unseen(bs: BenchSet, tr: Truth, M: Mods, methods: dict, engine: Engine, 
         for i in ref_all:
             if lab.get(i) is not None:
                 groups[lab[i]].append(i)
-        probes = sorted((min(g, key=lambda x: h32("p" + x)) for g in groups.values() if len(g) > 1),
-                        key=lambda x: h32("q" + x))[:cap]
+        probes = sorted(
+            (min(g, key=lambda x: h32("p" + x)) for g in groups.values() if len(g) > 1), key=lambda x: h32("q" + x)
+        )[:cap]
         new_q = sorted((i for i in folds[k] if lab.get(i) is not None), key=lambda x: h32("n" + x))[:cap]
         ref = [i for i in ref_all if i not in set(probes)]
         plan.append((ref, probes, new_q))
@@ -931,10 +1094,13 @@ def run_unseen(bs: BenchSet, tr: Truth, M: Mods, methods: dict, engine: Engine, 
             c["new_total"] += truly_new
             c["probe"] += not truly_new
             c["attach_ok"] += (not truly_new) and ok_attach
-        return dict(new_prec=c["tn"] / c["said_new"] if c["said_new"] else None,
-                    new_rec=c["tn"] / c["new_total"] if c["new_total"] else None,
-                    attach_acc=c["attach_ok"] / c["probe"] if c["probe"] else None,
-                    n_new=c["new_total"], n_probe=c["probe"])
+        return dict(
+            new_prec=c["tn"] / c["said_new"] if c["said_new"] else None,
+            new_rec=c["tn"] / c["new_total"] if c["new_total"] else None,
+            attach_acc=c["attach_ok"] / c["probe"] if c["probe"] else None,
+            n_new=c["new_total"],
+            n_probe=c["probe"],
+        )
 
     all_ids = [it.id for it in bs.items]
     for name, r in res.items():
@@ -981,6 +1147,7 @@ def run_unseen(bs: BenchSet, tr: Truth, M: Mods, methods: dict, engine: Engine, 
 
 # ================================================================ examples
 
+
 def example_pairs(bs, tr, res, ref="ours_default", limit=3):
     """True pairs a baseline groups and our engine does not, and false pairs the reverse."""
     if ref not in res:
@@ -1010,15 +1177,24 @@ def example_pairs(bs, tr, res, ref="ours_default", limit=3):
             ex = []
             for a, b in sorted(gained, key=lambda x: h32(x[0] + x[1]))[:limit]:
                 ia, ib = byid[a], byid[b]
-                ex.append(f"`{a}` ({ia.domain or '-'}, “{ia.title[:40]}”) + `{b}` ({ib.domain or '-'}, “{ib.title[:40]}”)")
+                ex.append(
+                    f"`{a}` ({ia.domain or '-'}, “{ia.title[:40]}”) + `{b}` ({ib.domain or '-'}, “{ib.title[:40]}”)"
+                )
             out.append((name, len(gained), false, ex))
     return out
 
 
 # ================================================================ report
 
-COLS = [("pP", "pair P"), ("pR", "pair R"), ("pF", "pair F1"), ("bP", "B³ P"), ("bR", "B³ R"), ("bF", "B³ F1"),
-        ("ari", "ARI")]
+COLS = [
+    ("pP", "pair P"),
+    ("pR", "pair R"),
+    ("pF", "pair F1"),
+    ("bP", "B³ P"),
+    ("bR", "B³ R"),
+    ("bF", "B³ F1"),
+    ("ari", "ARI"),
+]
 
 
 def f2(x):
@@ -1026,68 +1202,103 @@ def f2(x):
 
 
 def truth_table(res):
-    L = ["| method | variant | " + " | ".join(c for _, c in COLS) +
-         " | groups (multi) / true (multi) | singletons alone | mix | s | setting |",
-         "|---|---|" + "---|" * len(COLS) + "---|---|---|---|---|"]
+    L = [
+        "| method | variant | "
+        + " | ".join(c for _, c in COLS)
+        + " | groups (multi) / true (multi) | singletons alone | mix | s | setting |",
+        "|---|---|" + "---|" * len(COLS) + "---|---|---|---|---|",
+    ]
     for name, r in res.items():
         if "n" not in r or "pP" not in r:
             continue
-        L.append(f"| {name} | {r['variant']} | " + " | ".join(f2(r.get(k)) for k, _ in COLS) +
-                 f" | {r['groups']} ({r['groups_multi']}) / {r['true_groups']} ({r['true_multi']}) | "
-                 f"{f2(r.get('single_alone'))} | {r.get('mix', '–')} | {r['time']:.1f} | {r['params']} |")
+        L.append(
+            f"| {name} | {r['variant']} | "
+            + " | ".join(f2(r.get(k)) for k, _ in COLS)
+            + f" | {r['groups']} ({r['groups_multi']}) / {r['true_groups']} ({r['true_multi']}) | "
+            f"{f2(r.get('single_alone'))} | {r.get('mix', '–')} | {r['time']:.1f} | {r['params']} |"
+        )
     return L
 
 
 def unseen_table(u):
-    L = ["| method | 'new' precision | 'new' recall | probe attach accuracy | unseen materials / probes |", "|---|---|---|---|---|"]
+    L = [
+        "| method | 'new' precision | 'new' recall | probe attach accuracy | unseen materials / probes |",
+        "|---|---|---|---|---|",
+    ]
     for name, r in u.items():
-        L.append(f"| {name} | {f2(r['new_prec'])} | {f2(r['new_rec'])} | {f2(r['attach_acc'])} | {r['n_new']} / {r['n_probe']} |")
+        L.append(
+            f"| {name} | {f2(r['new_prec'])} | {f2(r['new_rec'])} | {f2(r['attach_acc'])} | {r['n_new']} / {r['n_probe']} |"
+        )
     return L
 
 
 def write_report(path, sets, results, methods, args, elapsed):
     head = [k for k in results if results[k]["headline"]]
-    L = ["# Benchmark: campaign clustering, our engine vs baselines", "",
-         f"Generated by `eval/benchmark.py` on {dt.datetime.now():%Y-%m-%d %H:%M} ({elapsed:.0f} s). Re-run: "
-         f"`.venv/bin/python -I eval/benchmark.py --out eval/benchmark_report.md` (new `data/eval/<source>/` folders are "
-         f"picked up automatically). The discussion at the end comes from `eval/benchmark_discussion.md` and was written "
-         f"for the run it names; re-check it after a re-run.", "",
-         "Protocol: 2-fold split by whole label groups; every method groups each half alone; thresholds tuned on the "
-         "other half (\"tuned\") or picked on the evaluation itself (\"oracle\", marked `*`, an upper bound). Metrics on "
-         "the pooled halves. `mix` = groups mixing materials that must stay apart (phishing / genuine pages in ext, synthetic "
-         "non-scam in Purino, phishing vs benign in PhreshPhish). `s` = seconds (clustering both halves; baselines also "
-         "include building their similarity matrices on the whole set; the engine includes corpus and pair evidence).", "",
-         "## Methods", "", "| method | what it does |", "|---|---|",
-         "| ours_default | engine, `config/relations.toml` (15 families), at the truth column's level |",
-         "| ours_full | engine, `config/relations_full.toml` (43 families) |"]
+    L = [
+        "# Benchmark: campaign clustering, our engine vs baselines",
+        "",
+        f"Generated by `eval/benchmark.py` on {dt.datetime.now():%Y-%m-%d %H:%M} ({elapsed:.0f} s). Re-run: "
+        f"`.venv/bin/python -I eval/benchmark.py --out eval/benchmark_report.md` (new `data/eval/<source>/` folders are "
+        f"picked up automatically). The discussion at the end comes from `eval/benchmark_discussion.md` and was written "
+        f"for the run it names; re-check it after a re-run.",
+        "",
+        "Protocol: 2-fold split by whole label groups; every method groups each half alone; thresholds tuned on the "
+        'other half ("tuned") or picked on the evaluation itself ("oracle", marked `*`, an upper bound). Metrics on '
+        "the pooled halves. `mix` = groups mixing materials that must stay apart (phishing / genuine pages in ext, synthetic "
+        "non-scam in Purino, phishing vs benign in PhreshPhish). `s` = seconds (clustering both halves; baselines also "
+        "include building their similarity matrices on the whole set; the engine includes corpus and pair evidence).",
+        "",
+        "## Methods",
+        "",
+        "| method | what it does |",
+        "|---|---|",
+        "| ours_default | engine, `config/relations.toml` (15 families), at the truth column's level |",
+        "| ours_full | engine, `config/relations_full.toml` (43 families) |",
+    ]
     L += [f"| {m.name} | {m.desc} |" for m in methods.values()]
-    L += ["", "Libraries added for this benchmark: scikit-learn 1.9.1 (BSD-3-Clause) with its dependencies joblib "
-          "(BSD-3-Clause), threadpoolctl (BSD-3-Clause), narwhals (MIT). Already present: numpy (BSD-3-Clause), scipy "
-          "(BSD-3-Clause), py-tlsh (Apache-2.0).", "", "## Datasets and where the labels come from", "",
-          "| dataset | domain | materials | truth column → level | label source | circular for | in headline |",
-          "|---|---|---|---|---|---|---|"]
+    L += [
+        "",
+        "Libraries added for this benchmark: scikit-learn 1.9.1 (BSD-3-Clause) with its dependencies joblib "
+        "(BSD-3-Clause), threadpoolctl (BSD-3-Clause), narwhals (MIT). Already present: numpy (BSD-3-Clause), scipy "
+        "(BSD-3-Clause), py-tlsh (Apache-2.0).",
+        "",
+        "## Datasets and where the labels come from",
+        "",
+        "| dataset | domain | materials | truth column → level | label source | circular for | in headline |",
+        "|---|---|---|---|---|---|---|",
+    ]
     for k, r in results.items():
         bs, tr = sets[r["set"]], r["truth"]
         circ = "; ".join(f"{m} ({why})" for m, why in tr.circular.items()) or "none detected"
-        L.append(f"| {bs.name}{' (synthetic)' if bs.synthetic else ''} | {bs.domain} | {len(bs.items)} | "
-                 f"{tr.key} → {tr.level} | {tr.source}{(' ' + tr.note) if tr.note else ''} | {circ} | "
-                 f"{'yes' if r['headline'] else 'no'} |")
+        L.append(
+            f"| {bs.name}{' (synthetic)' if bs.synthetic else ''} | {bs.domain} | {len(bs.items)} | "
+            f"{tr.key} → {tr.level} | {tr.source}{(' ' + tr.note) if tr.note else ''} | {circ} | "
+            f"{'yes' if r['headline'] else 'no'} |"
+        )
     L += ["", "Dataset notes: " + "; ".join(f"**{b.name}**: {b.note}" for b in sets.values()), ""]
     # headline
-    L += ["## Headline: relevant datasets, non-circular labels", "",
-          "Cells: pairwise F1 / B³ F1, 2-fold, tuned baselines only (oracle rows are in the per-dataset tables). "
-          "Collation columns show pair recall / pair precision instead: Meta's collation groups only identical "
-          "creatives, so a method that groups a whole campaign is penalised in precision for being right; there "
-          "precision is a lower bound and recall is the informative number. The mean covers real (non-synthetic), "
-          "non-collation columns.", ""]
+    L += [
+        "## Headline: relevant datasets, non-circular labels",
+        "",
+        "Cells: pairwise F1 / B³ F1, 2-fold, tuned baselines only (oracle rows are in the per-dataset tables). "
+        "Collation columns show pair recall / pair precision instead: Meta's collation groups only identical "
+        "creatives, so a method that groups a whole campaign is penalised in precision for being right; there "
+        "precision is a lower bound and recall is the informative number. The mean covers real (non-synthetic), "
+        "non-collation columns.",
+        "",
+    ]
     if head:
         names = []
         for k in head:
             for n, r in results[k]["res"].items():
                 if not n.endswith("*") and n not in names:
                     names.append(n)
-        hdr = [k + (" (synthetic)" if sets[results[k]["set"]].synthetic else "")
-               + (" R / P≥" if results[k]["truth"].key == "collation" else "") for k in head]
+        hdr = [
+            k
+            + (" (synthetic)" if sets[results[k]["set"]].synthetic else "")
+            + (" R / P≥" if results[k]["truth"].key == "collation" else "")
+            for k in head
+        ]
         L.append("| method | " + " | ".join(hdr) + " | mean pair F1 (real) |")
         L.append("|---|" + "---|" * (len(head) + 1))
         for n in names:
@@ -1103,10 +1314,14 @@ def write_report(path, sets, results, methods, args, elapsed):
                     cells.append("–")
             L.append(f"| {n} | " + " | ".join(cells) + (f" | {np.mean(fs):.2f} |" if fs else " | – |"))
     L.append("")
-    sections = [("Relevant datasets, non-circular labels: details", lambda r: r["headline"]),
-                ("Relevant datasets, circular labels (not in the headline)",
-                 lambda r: sets[r["set"]].domain == "relevant" and not r["headline"]),
-                ("Off-domain datasets (robustness checks only)", lambda r: sets[r["set"]].domain != "relevant")]
+    sections = [
+        ("Relevant datasets, non-circular labels: details", lambda r: r["headline"]),
+        (
+            "Relevant datasets, circular labels (not in the headline)",
+            lambda r: sets[r["set"]].domain == "relevant" and not r["headline"],
+        ),
+        ("Off-domain datasets (robustness checks only)", lambda r: sets[r["set"]].domain != "relevant"),
+    ]
     for title, pred in sections:
         keys = [k for k, r in results.items() if pred(r)]
         if not keys:
@@ -1115,26 +1330,47 @@ def write_report(path, sets, results, methods, args, elapsed):
         for k in keys:
             r = results[k]
             tr = r["truth"]
-            L += [f"### {k}", "", f"Labels: {tr.source}." + (f" Circular for: {', '.join(tr.circular)}." if tr.circular else "")
-                  + (" Negatives-only: recall, F1 and ARI are not meaningful." if tr.negatives_only else ""), ""]
+            L += [
+                f"### {k}",
+                "",
+                f"Labels: {tr.source}."
+                + (f" Circular for: {', '.join(tr.circular)}." if tr.circular else "")
+                + (" Negatives-only: recall, F1 and ARI are not meaningful." if tr.negatives_only else ""),
+                "",
+            ]
             L += truth_table(r["res"]) + [""]
             if r.get("whole"):
-                L += ["Whole set, no split (reference; tuned baselines reuse the half-0 setting, so they are partly "
-                      "in-sample):", "", "| method | pair P | pair R | pair F1 | B³ F1 | ARI | groups (multi) | mix |",
-                      "|---|---|---|---|---|---|---|---|"]
+                L += [
+                    "Whole set, no split (reference; tuned baselines reuse the half-0 setting, so they are partly "
+                    "in-sample):",
+                    "",
+                    "| method | pair P | pair R | pair F1 | B³ F1 | ARI | groups (multi) | mix |",
+                    "|---|---|---|---|---|---|---|---|",
+                ]
                 for n, w in r["whole"].items():
                     if "pP" in w:
-                        L.append(f"| {n} | {f2(w['pP'])} | {f2(w.get('pR'))} | {f2(w.get('pF'))} | {f2(w.get('bF'))} | "
-                                 f"{f2(w.get('ari'))} | {w['groups']} ({w['groups_multi']}) | {w.get('mix', '–')} |")
+                        L.append(
+                            f"| {n} | {f2(w['pP'])} | {f2(w.get('pR'))} | {f2(w.get('pF'))} | {f2(w.get('bF'))} | "
+                            f"{f2(w.get('ari'))} | {w['groups']} ({w['groups_multi']}) | {w.get('mix', '–')} |"
+                        )
                 L.append("")
             if r.get("unseen"):
-                L += ["Unseen-campaign test (held-out groups must come back as new):", ""] + unseen_table(r["unseen"]) + [""]
+                L += (
+                    ["Unseen-campaign test (held-out groups must come back as new):", ""]
+                    + unseen_table(r["unseen"])
+                    + [""]
+                )
             if r.get("examples"):
-                L += ["Pairs of materials a baseline groups correctly that ours_default leaves apart (count, false pairs it adds that "
-                      "ours avoids, examples):", ""]
+                L += [
+                    "Pairs of materials a baseline groups correctly that ours_default leaves apart (count, false pairs it adds that "
+                    "ours avoids, examples):",
+                    "",
+                ]
                 for name, gained, false, ex in r["examples"]:
-                    L.append(f"- **{name}**: {gained} true pairs ours misses, {false} false pairs ours avoids"
-                             + (". e.g. " + "; ".join(ex) if ex else ""))
+                    L.append(
+                        f"- **{name}**: {gained} true pairs ours misses, {false} false pairs ours avoids"
+                        + (". e.g. " + "; ".join(ex) if ex else "")
+                    )
                 L.append("")
     disc = os.path.join(ROOT, "eval", "benchmark_discussion.md")
     if os.path.exists(disc):
@@ -1145,17 +1381,24 @@ def write_report(path, sets, results, methods, args, elapsed):
 
 # ================================================================ main
 
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--datasets", default="all", help="comma list of built-ins and data/eval folder names, or 'all'")
     ap.add_argument("--methods", default="all")
     ap.add_argument("--out", default=os.path.join(ROOT, "eval", "benchmark_report.md"))
     ap.add_argument("--json")
-    ap.add_argument("--scratch", default=os.environ.get("FTF_SCRATCH", SCRATCH),
-                    help="folder holding the converted built-in datasets (as eval/ablation_all.py)")
+    ap.add_argument(
+        "--scratch",
+        default=os.environ.get("FTF_SCRATCH", SCRATCH),
+        help="folder holding the converted built-in datasets (as eval/ablation_all.py)",
+    )
     ap.add_argument("--organizer-data", default=os.path.join(os.path.dirname(ROOT), "do_udostępnienia"))
-    ap.add_argument("--eval-root", default=os.path.join(ROOT, "data", "eval"),
-                    help="folder of <source>/features + <source>/labels.json datasets")
+    ap.add_argument(
+        "--eval-root",
+        default=os.path.join(ROOT, "data", "eval"),
+        help="folder of <source>/features + <source>/labels.json datasets",
+    )
     ap.add_argument("--max-items", type=int, default=6000)
     ap.add_argument("--no-unseen", action="store_true")
     a = ap.parse_args()
@@ -1202,18 +1445,37 @@ def main():
             if not a.no_unseen and not tr.negatives_only:
                 unseen = run_unseen(bs, tr, M, methods, engine, res, folds, idx_of)
             whole = run_whole(bs, tr, M, methods, engine, res, idx_of)
-            results[key] = dict(set=name, truth=tr, res=res, headline=headline, unseen=unseen, whole=whole,
-                                examples=example_pairs(bs, tr, res) if headline else [])
-            log(f"  {key}: {time.time() - t:.0f}s  " + "  ".join(
-                f"{n} {r['pF']:.2f}" for n, r in res.items() if r.get("pF") is not None))
+            results[key] = dict(
+                set=name,
+                truth=tr,
+                res=res,
+                headline=headline,
+                unseen=unseen,
+                whole=whole,
+                examples=example_pairs(bs, tr, res) if headline else [],
+            )
+            log(
+                f"  {key}: {time.time() - t:.0f}s  "
+                + "  ".join(f"{n} {r['pF']:.2f}" for n, r in res.items() if r.get("pF") is not None)
+            )
     elapsed = time.time() - t_start
     write_report(a.out, sets, results, methods, a, elapsed)
     log(f"report: {a.out}")
     if a.json:
-        clean = {k: dict(dataset=r["set"], truth=r["truth"].key, level=r["truth"].level, headline=r["headline"],
-                         circular=r["truth"].circular, label_source=r["truth"].source,
-                         methods={n: {x: y for x, y in m.items() if not x.startswith("_")} for n, m in r["res"].items()},
-                         unseen=r["unseen"], whole=r["whole"]) for k, r in results.items()}
+        clean = {
+            k: dict(
+                dataset=r["set"],
+                truth=r["truth"].key,
+                level=r["truth"].level,
+                headline=r["headline"],
+                circular=r["truth"].circular,
+                label_source=r["truth"].source,
+                methods={n: {x: y for x, y in m.items() if not x.startswith("_")} for n, m in r["res"].items()},
+                unseen=r["unseen"],
+                whole=r["whole"],
+            )
+            for k, r in results.items()
+        }
         with open(a.json, "w", encoding="utf-8") as fh:
             json.dump(clean, fh, ensure_ascii=False, indent=1, default=str)
 

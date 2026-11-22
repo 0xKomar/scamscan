@@ -1,4 +1,5 @@
 """Explanation layer (ftf/explain.py) on the synthetic materials."""
+
 import json
 import os
 
@@ -15,8 +16,18 @@ FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "materials")
 @pytest.fixture(scope="module")
 def run(tmp_path_factory):
     runs = tmp_path_factory.mktemp("runs")
-    r = pipeline.new_run(str(runs), dict(data=os.path.abspath(FIXTURES), features=None, rdap=None,
-                                         config=pipeline.DEFAULT_CONFIG, state=None, no_video=True, jobs=2))
+    r = pipeline.new_run(
+        str(runs),
+        dict(
+            data=os.path.abspath(FIXTURES),
+            features=None,
+            rdap=None,
+            config=pipeline.DEFAULT_CONFIG,
+            state=None,
+            no_video=True,
+            jobs=2,
+        ),
+    )
     pipeline.execute(r)
     assert r.status == "done"
     return r
@@ -25,6 +36,7 @@ def run(tmp_path_factory):
 @pytest.fixture(scope="module")
 def corpus(run):
     from ftf.run import make_corpus
+
     return make_corpus(run.path("02_extract", "features"), pipeline.DEFAULT_CONFIG, None, os.path.abspath(FIXTURES))
 
 
@@ -36,6 +48,7 @@ def ex(run):
 @pytest.fixture
 def client(run, monkeypatch):
     from ftf import api
+
     monkeypatch.setattr(api, "RUNS_DIR", os.path.dirname(run.dir))
     return TestClient(api.app)
 
@@ -86,7 +99,9 @@ def test_link_sentence_separates_primary_and_corroborating(ex):
     link = ex["levels"]["campaign"]["links"]["campaign_a_v1|campaign_a_v2"]
     assert link["linked"] and link["strength"] in ("pewne", "mocne", "umiarkowane")
     corrob = [p for p in link["supporting"] if p["role"] == "corroborating"]
-    assert any(p["family"] in ("ad_account", "operator_id") for p in corrob)   # operator tier: only corroborates at campaign level
+    assert any(
+        p["family"] in ("ad_account", "operator_id") for p in corrob
+    )  # operator tier: only corroborates at campaign level
     s = link["sentence"]
     assert "Potwierdzają:" in s
     head = s.split("Potwierdzają:")[0]
@@ -136,8 +151,9 @@ def test_explain_endpoints(run, client):
 
 def test_assign_response_carries_explanation(run, client):
     page = os.path.join(FIXTURES, "campaign_b_v1", "page.html")
-    res = client.post(f"/api/runs/{run.id}/assign",
-                      files=[("files", ("page.html", open(page, "rb"), "text/html"))]).json()
+    res = client.post(
+        f"/api/runs/{run.id}/assign", files=[("files", ("page.html", open(page, "rb"), "text/html"))]
+    ).json()
     x = res["levels"]["campaign"]["explanation"]
     assert x["decision"] == "attach" and x["group_id"] == res["levels"]["campaign"]["group_id"]
     assert x["sentence"].startswith("Dołączyć do") and x["best_link"]["linked"]

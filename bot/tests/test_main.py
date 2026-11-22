@@ -15,12 +15,14 @@ def fake_settings():
 
 class MainTest(unittest.TestCase):
     def _run(self, collect_side_effect=None):
-        with patch.object(main_mod, "Settings") as settings_cls, \
-             patch.object(main_mod, "XClient"), \
-             patch.object(main_mod, "make_storage") as mk_storage, \
-             patch.object(main_mod, "EmailNotifier"), \
-             patch.object(main_mod, "collect_once") as collect, \
-             patch.object(main_mod, "notify_pending") as notify:
+        with (
+            patch.object(main_mod, "Settings") as settings_cls,
+            patch.object(main_mod, "XClient"),
+            patch.object(main_mod, "make_storage") as mk_storage,
+            patch.object(main_mod, "EmailNotifier"),
+            patch.object(main_mod, "collect_once") as collect,
+            patch.object(main_mod, "notify_pending") as notify,
+        ):
             settings_cls.from_env.return_value = fake_settings()
             collect.side_effect = collect_side_effect
             code = main_mod.main()
@@ -39,12 +41,14 @@ class MainTest(unittest.TestCase):
         notify.assert_called_once()
 
     def test_notify_failure_returns_one(self):
-        with patch.object(main_mod, "Settings") as settings_cls, \
-             patch.object(main_mod, "XClient"), \
-             patch.object(main_mod, "make_storage"), \
-             patch.object(main_mod, "EmailNotifier"), \
-             patch.object(main_mod, "collect_once"), \
-             patch.object(main_mod, "notify_pending") as notify:
+        with (
+            patch.object(main_mod, "Settings") as settings_cls,
+            patch.object(main_mod, "XClient"),
+            patch.object(main_mod, "make_storage"),
+            patch.object(main_mod, "EmailNotifier"),
+            patch.object(main_mod, "collect_once"),
+            patch.object(main_mod, "notify_pending") as notify,
+        ):
             settings_cls.from_env.return_value = fake_settings()
             notify.side_effect = RuntimeError("smtp down")
             self.assertEqual(main_mod.main(), 1)

@@ -10,6 +10,7 @@ PhreshPhish has no campaign labels, so links are sorted into classes:
   phish-phish other target     doubtful (a kit can serve several brands; target "other" is vague)
 Per class: count, and which relation families created the links.
 """
+
 import argparse
 import collections
 import glob
@@ -27,8 +28,11 @@ def main() -> None:
     for path in glob.glob(os.path.join(a.features, "*.json")):
         with open(path, encoding="utf-8") as fh:
             r = json.load(fh)
-        meta[r["id"]] = (r["extra"].get("label"), r["extra"].get("target"),
-                         (r["features"].get("page_reg_domain") or [None])[0])
+        meta[r["id"]] = (
+            r["extra"].get("label"),
+            r["extra"].get("target"),
+            (r["features"].get("page_reg_domain") or [None])[0],
+        )
     with open(a.result, encoding="utf-8") as fh:
         res = json.load(fh)
     for level in a.level or ["page", "campaign", "operator"]:
@@ -45,10 +49,17 @@ def main() -> None:
             cls[c] += 1
             fams[c].update(e["families"])
         sizes = sorted((len(g["members"]) for g in lv["groups"]), reverse=True)
-        print(f"{level}: {res['n_items']} pages, {len(lv['groups'])} groups (largest {sizes[:5]}), "
-              f"{lv['n_linked_edges']} links")
-        for c in ("benign-benign same site", "benign-benign other site", "benign-phish",
-                  "phish-phish same target", "phish-phish other target"):
+        print(
+            f"{level}: {res['n_items']} pages, {len(lv['groups'])} groups (largest {sizes[:5]}), "
+            f"{lv['n_linked_edges']} links"
+        )
+        for c in (
+            "benign-benign same site",
+            "benign-benign other site",
+            "benign-phish",
+            "phish-phish same target",
+            "phish-phish other target",
+        ):
             print(f"  {c}: {cls[c]}  {dict(fams[c].most_common(6))}")
 
 

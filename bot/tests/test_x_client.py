@@ -3,7 +3,6 @@ from __future__ import annotations
 import unittest
 
 from requests_oauthlib import OAuth1
-
 from xbot.x_client import API_BASE, XApiError, XClient
 
 
@@ -119,10 +118,15 @@ class LookupTest(unittest.TestCase):
         self.assertEqual(res.data, [])
 
     def test_rate_limit_error(self):
-        fs = FakeSession([FakeResponse(
-            status=429, text="too many",
-            headers={"x-rate-limit-reset": "1700000000"},
-        )])
+        fs = FakeSession(
+            [
+                FakeResponse(
+                    status=429,
+                    text="too many",
+                    headers={"x-rate-limit-reset": "1700000000"},
+                )
+            ]
+        )
         with self.assertRaises(XApiError) as ctx:
             client(fs).get_mentions("999")
         self.assertEqual(ctx.exception.status, 429)

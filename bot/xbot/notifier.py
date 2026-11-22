@@ -2,22 +2,19 @@ from __future__ import annotations
 
 import smtplib
 import ssl
+from collections.abc import Sequence
 from email.message import EmailMessage
-from typing import Optional, Sequence, Tuple
 
 _VIDEO_TYPES = {"video", "animated_gif"}
 
 
 def _media_url(item: dict) -> str:
     media_type = item.get("type")
-    url: Optional[str] = None
+    url: str | None = None
     if media_type == "photo":
         url = item.get("url")
     elif media_type in _VIDEO_TYPES:
-        variants = [
-            v for v in item.get("variants") or []
-            if v.get("content_type") == "video/mp4"
-        ]
+        variants = [v for v in item.get("variants") or [] if v.get("content_type") == "video/mp4"]
         if variants:
             best = max(variants, key=lambda v: v.get("bit_rate") or 0)
             url = best.get("url")
@@ -30,7 +27,7 @@ def _media_url(item: dict) -> str:
     return f"media_key {item.get('media_key')} (brak URL, X_EXPAND_MEDIA=false)"
 
 
-def format_email(row: dict) -> Tuple[str, str]:
+def format_email(row: dict) -> tuple[str, str]:
     text = row.get("text") or ""
     flat = " ".join(text.split())
     if flat:
@@ -39,10 +36,7 @@ def format_email(row: dict) -> Tuple[str, str]:
         subject = f"[X bot] Post {row.get('post_id')}"
 
     if row.get("author_username"):
-        author = (
-            f"Autor: @{row['author_username']} ({row.get('author_name')}) "
-            f"[ID {row.get('author_id')}]"
-        )
+        author = f"Autor: @{row['author_username']} ({row.get('author_name')}) [ID {row.get('author_id')}]"
     else:
         author = f"Autor: ID {row.get('author_id')}"
 
@@ -77,10 +71,7 @@ def format_email(row: dict) -> Tuple[str, str]:
             parts.append(f"- {row['campaign_summary']}")
 
     if row.get("tagged_by_username"):
-        tagger = (
-            f"@{row['tagged_by_username']} [ID {row.get('tagged_by_id')}], "
-            f"{row.get('tagged_at')}"
-        )
+        tagger = f"@{row['tagged_by_username']} [ID {row.get('tagged_by_id')}], {row.get('tagged_at')}"
     else:
         tagger = f"ID {row.get('tagged_by_id')}, {row.get('tagged_at')}"
     parts += [
@@ -123,7 +114,7 @@ class EmailNotifier:
         self._factory = smtp_factory or _default_connect
         self._smtp = None
 
-    def __enter__(self) -> "EmailNotifier":
+    def __enter__(self) -> EmailNotifier:
         self._smtp = self._factory(self._host, self._port, self._timeout)
         self._smtp.login(self._user, self._password)
         return self

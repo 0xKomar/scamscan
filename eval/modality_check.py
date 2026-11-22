@@ -12,6 +12,7 @@ Each copy is extracted with ftf.extract and assigned at campaign level against t
 WITHOUT its own original. Expected: attach to the group holding the original's campaign mates
 (eval/truth.json, manual), or "new" when the original's campaign has no other material.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -91,8 +92,12 @@ def main():
             plan.append((iid, mod, vid))
     feats = os.path.join(a.work, "features")
     shutil.rmtree(feats, ignore_errors=True)
-    subprocess.run([sys.executable, "-I", "-m", "ftf.extract", "--data", mod_root, "--out", feats, "--jobs", "4"],
-                   cwd=HERE, check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(
+        [sys.executable, "-I", "-m", "ftf.extract", "--data", mod_root, "--out", feats, "--jobs", "4"],
+        cwd=HERE,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
     variants_items = {it.id: it for it in load_items(feats)}
     base_items = load_items(a.base)
     cfg = Config.load(a.config)
@@ -105,6 +110,7 @@ def main():
             continue
         items = [x for x in base_items if x.id != iid and not x.id.startswith(iid + "/")] + [it]
         import copy
+
         items = copy.deepcopy(items)
         merge_visual_hashes(items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12))
         corpus = Corpus(items, cfg)

@@ -17,6 +17,7 @@ CC BY / CC BY-SA / CC0 / public domain and the face detector finds exactly one f
 a category can contain a photo where only someone else's face is visible.
 Keys match config/narrative_pl.toml.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -34,14 +35,14 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from ftf.extractor import identify  # noqa: E402
+from ftf.extractor import identify
 
 API = "https://commons.wikimedia.org/w/api.php"
 UA = {"User-Agent": "ftf-reference-builder/0.1 (research tool)"}
 FACES_BASE = 6
 FACES_MAX = 9
 THUMB = 960
-PHOTO_THUMB = 500   # photos narrower than the requested width come back as the original, which is throttled
+PHOTO_THUMB = 500  # photos narrower than the requested width come back as the original, which is throttled
 LICENCE_OK = re.compile(r"^(cc[ -]by(-sa)?[ -]?\d|cc0|public domain|pd\b|cc[ -]by(-sa)?$)", re.I)
 
 PERSONS = {
@@ -78,20 +79,23 @@ NEGATIVES_PER = 4
 # Group photos where the person's face is picked by position (checked by eye), and files excluded
 # after looking at the result (another person's face, poster, drawing).
 MANUAL = {
-    "rafal_brzoska": [("File:Omenaa Mensah i Rafał Brzoska podczas gali Global Woman of Impact Award 2026.jpg", "right")],
+    "rafal_brzoska": [
+        ("File:Omenaa Mensah i Rafał Brzoska podczas gali Global Woman of Impact Award 2026.jpg", "right")
+    ],
 }
 EXCLUDE = {
-    "File:Donald Franciszek Tusk - Wojciech Grzegorz Domagała - DSCF9868.jpg",   # stylised low-key portrait
-    "File:Donald Tusk młody 1 (cropped 2).jpg", "File:Donald Tusk młody 1 (cropped).jpg",  # 1980s photo
-    "File:Karol Nawrocki cropped.jpg",                       # a different person (archival photo)
-    "File:Marta Nawrocka Karol Nawrocki.jpg",                # only his wife's face is whole
+    "File:Donald Franciszek Tusk - Wojciech Grzegorz Domagała - DSCF9868.jpg",  # stylised low-key portrait
+    "File:Donald Tusk młody 1 (cropped 2).jpg",
+    "File:Donald Tusk młody 1 (cropped).jpg",  # 1980s photo
+    "File:Karol Nawrocki cropped.jpg",  # a different person (archival photo)
+    "File:Marta Nawrocka Karol Nawrocki.jpg",  # only his wife's face is whole
     "File:Marta Nawrocka Karol Nawrocki Zbigniew Bogucki Adam Andruszkiewicz (cropped).jpg",
     "File:Strajk Wszystkich Polakow - Miska ryzu dla Morawieckiego.jpg",  # protest placard
 }
 LOGOS = {
     "tvn24": ["File:Tvn24 Logo.svg", "File:TVN24 2025.svg"],
     "gazeta_pl": ["File:Gazeta.pl logo.jpg"],
-    "onet": ["File:Onet.pl logo.svg"],   # "Logo Onet.svg" is the French company ONET
+    "onet": ["File:Onet.pl logo.svg"],  # "Logo Onet.svg" is the French company ONET
     "wp_pl": ["File:Wirtualna Polska Logo.png", "File:Wirtualna-Polska-Logo-2014.png"],
     "polsat_news": ["File:Polsat News Logo.svg"],
     # fakt: no Commons file of the Polish daily's logo ("Fakt logo.svg" is the German ARD programme)
@@ -141,13 +145,17 @@ def subcategories(category: str, limit: int = 12) -> list[str]:
 
     def subs(cat: str) -> list[str]:
         d = api(action="query", list="categorymembers", cmtitle=f"Category:{cat}", cmtype="subcat", cmlimit=50)
-        return [m["title"] for m in d.get("query", {}).get("categorymembers", [])
-                if surname in _fold(m["title"]) and not SKIP_SUBCATS.search(m["title"])]
+        return [
+            m["title"]
+            for m in d.get("query", {}).get("categorymembers", [])
+            if surname in _fold(m["title"]) and not SKIP_SUBCATS.search(m["title"])
+        ]
+
     first = subs(category)
     out = []
     for c in first:
         if re.search(r"\bby (year|activity)\b", c):
-            out += sorted(subs(c[len("Category:"):]), reverse=True)[:limit]
+            out += sorted(subs(c[len("Category:") :]), reverse=True)[:limit]
         else:
             out.append(c)
     return out[:limit]
@@ -162,17 +170,31 @@ def file_info(titles: list[str], width: int = THUMB) -> list[dict]:
     """url, thumb url, mime, author, licence of up to 50 files."""
     out = []
     for i in range(0, len(titles), 40):
-        d = api(action="query", titles="|".join(titles[i:i + 40]), prop="imageinfo",
-                iiprop="url|mime|extmetadata", iiurlwidth=width)
+        d = api(
+            action="query",
+            titles="|".join(titles[i : i + 40]),
+            prop="imageinfo",
+            iiprop="url|mime|extmetadata",
+            iiurlwidth=width,
+        )
         for p in d.get("query", {}).get("pages", []):
             ii = (p.get("imageinfo") or [None])[0]
             if not ii:
                 continue
             meta = ii.get("extmetadata") or {}
             val = lambda k: re.sub(r"<[^>]+>", "", html.unescape((meta.get(k) or {}).get("value") or "")).strip()
-            out.append(dict(title=p["title"], page=ii.get("descriptionurl"), url=ii.get("url"),
-                            thumb=ii.get("thumburl"), mime=ii.get("mime"), author=val("Artist")[:200],
-                            licence=val("LicenseShortName"), licence_url=val("LicenseUrl")))
+            out.append(
+                dict(
+                    title=p["title"],
+                    page=ii.get("descriptionurl"),
+                    url=ii.get("url"),
+                    thumb=ii.get("thumburl"),
+                    mime=ii.get("mime"),
+                    author=val("Artist")[:200],
+                    licence=val("LicenseShortName"),
+                    licence_url=val("LicenseUrl"),
+                )
+            )
     order = {t: n for n, t in enumerate(titles)}
     return sorted(out, key=lambda f: order.get(f["title"], 1e9))
 
@@ -195,17 +217,19 @@ def pick_face(path: str, which: str | None = None):
 
 def _fold(s: str) -> str:
     import unicodedata
+
     s = unicodedata.normalize("NFKD", s.replace("ł", "l").replace("Ł", "L"))
     return "".join(c for c in s if not unicodedata.combining(c)).lower()
 
 
 def people(out: str, names: dict, base_dir: str, extra_dir: str | None, per: int, base_n: int, manifest: dict):
     from PIL import Image
+
     for key, name in names.items():
         print(f"{key}: {name}")
         manual = dict(MANUAL.get(key, []))
         have = {v["title"]: k for k, v in manifest.items() if v.get("person") == name}
-        kept = len(have)              # top-up run: keep what is there, add only new files
+        kept = len(have)  # top-up run: keep what is there, add only new files
         in_base = sum(1 for k in have.values() if k.startswith(base_dir + "/"))
         if kept >= per:
             print(f"  kept {kept}")
@@ -213,10 +237,11 @@ def people(out: str, names: dict, base_dir: str, extra_dir: str | None, per: int
         surname = _fold(name.split()[-1])
         titles = list(manual) + [t for t in category_files(name) if t not in manual]
         for sub in subcategories(name):
-            titles += [t for t in category_files(sub[len("Category:"):]) if t not in titles]
+            titles += [t for t in category_files(sub[len("Category:") :]) if t not in titles]
         titles += [t for t in search_files(f'"{name}"', 100) if t not in titles and surname in _fold(t)]
-        titles = [t for t in titles if re.search(r"\.(jpe?g|png|webp)$", t, re.I) and t not in EXCLUDE
-                  and t not in have]
+        titles = [
+            t for t in titles if re.search(r"\.(jpe?g|png|webp)$", t, re.I) and t not in EXCLUDE and t not in have
+        ]
         for f in file_info(titles[:200], PHOTO_THUMB):
             if kept >= per:
                 break
@@ -232,7 +257,7 @@ def people(out: str, names: dict, base_dir: str, extra_dir: str | None, per: int
             os.remove(tmp.name)
             if box is None:
                 continue
-            if f["title"] in manual:       # keep only the chosen person's head and shoulders
+            if f["title"] in manual:  # keep only the chosen person's head and shoulders
                 x, y, w, h = box
                 s = im.width / max(identify.load_grey(im).shape[1], 1)
                 im = im.crop((int((x - w) * s), int((y - h) * s), int((x + 2 * w) * s), int((y + 2.5 * h) * s)))
@@ -241,18 +266,24 @@ def people(out: str, names: dict, base_dir: str, extra_dir: str | None, per: int
             dest_dir = os.path.join(out, base_dir if to_base else extra_dir, key)
             os.makedirs(dest_dir, exist_ok=True)
             n = kept
-            while any(os.path.exists(os.path.join(out, d, key, f"{n:02d}.jpg")) for d in (base_dir, extra_dir or base_dir)):
+            while any(
+                os.path.exists(os.path.join(out, d, key, f"{n:02d}.jpg")) for d in (base_dir, extra_dir or base_dir)
+            ):
                 n += 1
             dest = os.path.join(dest_dir, f"{n:02d}.jpg")
             im.save(dest, quality=92)
-            manifest[os.path.relpath(dest, out)] = dict(person=name, cropped=f["title"] in manual, **{k: f[k] for k in
-                                                        ("title", "page", "url", "thumb", "author", "licence", "licence_url")})
+            manifest[os.path.relpath(dest, out)] = dict(
+                person=name,
+                cropped=f["title"] in manual,
+                **{k: f[k] for k in ("title", "page", "url", "thumb", "author", "licence", "licence_url")},
+            )
             kept += 1
         print(f"  kept {kept}")
 
 
 def logos(out: str, manifest: dict):
     from ftf.extractor.images import RSVG
+
     for key, titles in LOGOS.items():
         for n, f in enumerate(file_info(titles)):
             dest_dir = os.path.join(out, "logos", key)
@@ -276,8 +307,9 @@ def logos(out: str, manifest: dict):
             if not done:
                 with open(dest, "wb") as fh:
                     fh.write(_get(f["thumb"] or f["url"], binary=True))
-            manifest[os.path.relpath(dest, out)] = dict(brand=key, **{k: f[k] for k in
-                                                        ("title", "page", "url", "author", "licence", "licence_url")})
+            manifest[os.path.relpath(dest, out)] = dict(
+                brand=key, **{k: f[k] for k in ("title", "page", "url", "author", "licence", "licence_url")}
+            )
             print(f"{key}: {f['title']} ({f['licence']})")
 
 

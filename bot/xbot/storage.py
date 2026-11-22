@@ -3,8 +3,9 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-from datetime import datetime, timezone
-from typing import Optional, Protocol, Sequence
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from typing import Protocol
 
 import requests
 
@@ -14,7 +15,7 @@ class StorageError(RuntimeError):
 
 
 class Storage(Protocol):
-    def get_state(self, key: str) -> Optional[str]: ...
+    def get_state(self, key: str) -> str | None: ...
     def set_state(self, key: str, value: str) -> None: ...
     def existing_post_ids(self, ids: Sequence[str]) -> set[str]: ...
     def insert_posts(self, rows: Sequence[dict]) -> int: ...
@@ -29,15 +30,27 @@ def make_storage(settings) -> Storage:
 
 
 _COLUMNS = (
-    "post_id", "text", "author_id", "author_username", "author_name",
-    "created_at", "lang", "url", "media", "links",
-    "mention_id", "tagged_by_id", "tagged_by_username", "tagged_at", "raw",
+    "post_id",
+    "text",
+    "author_id",
+    "author_username",
+    "author_name",
+    "created_at",
+    "lang",
+    "url",
+    "media",
+    "links",
+    "mention_id",
+    "tagged_by_id",
+    "tagged_by_username",
+    "tagged_at",
+    "raw",
 )
 _JSON_COLUMNS = {"media", "links", "raw"}
 
 
 def _utcnow() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 class SQLiteStorage:
@@ -74,19 +87,13 @@ class SQLiteStorage:
             """
         )
         # In-place upgrade for DBs created before notified_at existed.
-        cols = {
-            r[1] for r in self._conn.execute("PRAGMA table_info(posts)")
-        }
+        cols = {r[1] for r in self._conn.execute("PRAGMA table_info(posts)")}
         if "notified_at" not in cols:
-            self._conn.execute(
-                "ALTER TABLE posts ADD COLUMN notified_at TEXT"
-            )
+            self._conn.execute("ALTER TABLE posts ADD COLUMN notified_at TEXT")
         self._conn.commit()
 
-    def get_state(self, key: str) -> Optional[str]:
-        row = self._conn.execute(
-            "SELECT value FROM bot_state WHERE key = ?", (key,)
-        ).fetchone()
+    def get_state(self, key: str) -> str | None:
+        row = self._conn.execute("SELECT value FROM bot_state WHERE key = ?", (key,)).fetchone()
         return row[0] if row else None
 
     def set_state(self, key: str, value: str) -> None:
@@ -113,14 +120,10 @@ class SQLiteStorage:
     def insert_posts(self, rows: Sequence[dict]) -> int:
         before = self._conn.total_changes
         for row in rows:
-            values = [
-                json.dumps(row[col]) if col in _JSON_COLUMNS else row.get(col)
-                for col in _COLUMNS
-            ]
+            values = [json.dumps(row[col]) if col in _JSON_COLUMNS else row.get(col) for col in _COLUMNS]
             placeholders = ",".join("?" for _ in _COLUMNS)
             self._conn.execute(
-                f"INSERT OR IGNORE INTO posts ({','.join(_COLUMNS)}) "
-                f"VALUES ({placeholders})",
+                f"INSERT OR IGNORE INTO posts ({','.join(_COLUMNS)}) VALUES ({placeholders})",
                 values,
             )
         self._conn.commit()
@@ -128,8 +131,7 @@ class SQLiteStorage:
 
     def pending_notifications(self, limit: int) -> list[dict]:
         cur = self._conn.execute(
-            "SELECT * FROM posts WHERE notified_at IS NULL "
-            "ORDER BY saved_at ASC, post_id ASC LIMIT ?",
+            "SELECT * FROM posts WHERE notified_at IS NULL ORDER BY saved_at ASC, post_id ASC LIMIT ?",
             (limit,),
         )
         cols = [d[0] for d in cur.description]
@@ -167,7 +169,7 @@ class SupabaseStorage:
         if key.startswith("eyJ"):
             self._headers["Authorization"] = f"Bearer {key}"
 
-    def _request(self, method: str, path: str, **kwargs) -> "requests.Response":
+    def _request(self, method: str, path: str, **kwargs) -> requests.Response:
         resp = self._session.request(
             method,
             self._base + path,
@@ -179,10 +181,8 @@ class SupabaseStorage:
             raise StorageError(f"Supabase error {resp.status_code}: {resp.text[:500]}")
         return resp
 
-    def get_state(self, key: str) -> Optional[str]:
-        resp = self._request(
-            "GET", "/bot_state", params={"select": "value", "key": f"eq.{key}"}
-        )
+    def get_state(self, key: str) -> str | None:
+        resp = self._request("GET", "/bot_state", params={"select": "value", "key": f"eq.{key}"})
         rows = resp.json()
         return rows[0]["value"] if rows else None
 
@@ -191,9 +191,7 @@ class SupabaseStorage:
             "POST",
             "/bot_state",
             params={"on_conflict": "key"},
-            headers={
-                "Prefer": "resolution=merge-duplicates,return=minimal"
-            },
+            headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
             json=[{"key": key, "value": value, "updated_at": _utcnow()}],
         )
 
@@ -217,9 +215,7 @@ class SupabaseStorage:
             "POST",
             "/posts",
             params={"on_conflict": "post_id", "select": "post_id"},
-            headers={
-                "Prefer": "resolution=ignore-duplicates,return=representation"
-            },
+            headers={"Prefer": "resolution=ignore-duplicates,return=representation"},
             json=list(rows),
         )
         return len(resp.json())

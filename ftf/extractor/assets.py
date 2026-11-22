@@ -5,6 +5,7 @@ name or licence banner) are counted separately so that two pages sharing jQuery
 do not look related. Images additionally get a filtered perceptual hash and a
 provenance check. CSS and JS bodies feed fuzzy hashes of the page code.
 """
+
 from __future__ import annotations
 
 import email
@@ -21,9 +22,12 @@ from ftf.extractor import images
 from ftf.extractor.common import Record, is_public_host, norm_asset_name, sha256
 from ftf.extractor.page import LIB_RE
 
-LIB_CONTENT = re.compile(rb"(jQuery v\d|Swiper \d|sweetalert2|Facebook Pixel|@license|Copyright \(c\) .*Google|"
-                         rb"hls\.js|shaka|lazySizes|Embla|Font Awesome|\(c\) jQuery)", re.I)
-MAX_ASSET_BYTES = 64 << 20   # larger files (videos) are hashed by the media stage, not read here
+LIB_CONTENT = re.compile(
+    rb"(jQuery v\d|Swiper \d|sweetalert2|Facebook Pixel|@license|Copyright \(c\) .*Google|"
+    rb"hls\.js|shaka|lazySizes|Embla|Font Awesome|\(c\) jQuery)",
+    re.I,
+)
+MAX_ASSET_BYTES = 64 << 20  # larger files (videos) are hashed by the media stage, not read here
 
 
 @dataclass
@@ -31,9 +35,9 @@ class Asset:
     name: str
     body: bytes
     host: str | None
-    origin: str          # saved | capture | har | mhtml
-    path: str | None     # file on disk, when there is one
-    url: str | None = None   # where it was loaded from (MHTML Content-Location, HAR request URL)
+    origin: str  # saved | capture | har | mhtml
+    path: str | None  # file on disk, when there is one
+    url: str | None = None  # where it was loaded from (MHTML Content-Location, HAR request URL)
 
 
 def files_in(folder: str, origin: str) -> list[Asset]:
@@ -91,18 +95,26 @@ def disguised_js(assets: list[Asset]) -> list[str]:
 
 def _is_css(name: str, body: bytes) -> bool:
     low = name.lower()
-    return low.endswith(".css") or (low.endswith("css2") and b"{" in body[:400]
-                                    and body[:200].lstrip().startswith((b"@", b":root", b"*", b"body", b"html", b".")))
+    return low.endswith(".css") or (
+        low.endswith("css2")
+        and b"{" in body[:400]
+        and body[:200].lstrip().startswith((b"@", b":root", b"*", b"body", b"html", b"."))
+    )
 
 
 def _is_js(name: str, body: bytes) -> bool:
     low = name.lower()
     head = body[:20].lstrip()
-    return (low.endswith(".js") or b"function" in body[:2000]) and not low.endswith((".html", ".htm")) \
+    return (
+        (low.endswith(".js") or b"function" in body[:2000])
+        and not low.endswith((".html", ".htm"))
         and not head.startswith(b"<")
+    )
 
 
-def asset_features(rec: Record, assets: list[Asset], rel, icon_names: set[str] = frozenset()) -> tuple[list[str], list[str]]:
+def asset_features(
+    rec: Record, assets: list[Asset], rel, icon_names: set[str] = frozenset()
+) -> tuple[list[str], list[str]]:
     """Asset hashes, favicon hash + pHash, filtered image pHash (SVGs rasterized), provenance.
     `icon_names` are normalised file names the page declares as <link rel=icon>. Returns (css texts, js texts)."""
     css, js, seen, n_lib = [], [], set(), 0
@@ -147,8 +159,9 @@ def svg_asset(rec: Record, body: bytes, label: str) -> None:
     vh = images.visual_hash(im, images.SVG_MIN_ENTROPY) if im is not None else None
     if vh:
         rec.add("image_phash", vh.phash)
-        rec.info.setdefault("visual_hashes", []).append(dict(kind="image", source=label, phash=vh.phash,
-                                                             dhash=vh.dhash, size=[vh.width, vh.height]))
+        rec.info.setdefault("visual_hashes", []).append(
+            dict(kind="image", source=label, phash=vh.phash, dhash=vh.dhash, size=[vh.width, vh.height])
+        )
 
 
 def image_asset(rec: Record, body: bytes, label: str) -> None:
@@ -161,8 +174,9 @@ def image_asset(rec: Record, body: bytes, label: str) -> None:
         return  # truncated or exotic formats: no visual features, not an error worth reporting
     if vh:
         rec.add("image_phash", vh.phash)
-        rec.info.setdefault("visual_hashes", []).append(dict(kind="image", source=label, phash=vh.phash,
-                                                             dhash=vh.dhash, size=[vh.width, vh.height]))
+        rec.info.setdefault("visual_hashes", []).append(
+            dict(kind="image", source=label, phash=vh.phash, dhash=vh.dhash, size=[vh.width, vh.height])
+        )
 
 
 def add_provenance(rec: Record, prov: dict, label: str) -> None:
@@ -171,8 +185,9 @@ def add_provenance(rec: Record, prov: dict, label: str) -> None:
     for s in prov["software"]:
         rec.add("editing_software", s)
     if prov["c2pa"] or prov["software"] or prov["ai"]:
-        rec.info.setdefault("provenance", []).append(dict(source=label, c2pa=sorted(prov["c2pa"]),
-                                                          software=sorted(prov["software"]), ai_generated=prov["ai"]))
+        rec.info.setdefault("provenance", []).append(
+            dict(source=label, c2pa=sorted(prov["c2pa"]), software=sorted(prov["software"]), ai_generated=prov["ai"])
+        )
 
 
 def normalised_page_source(txt: str) -> str:
@@ -186,8 +201,11 @@ def normalised_page_source(txt: str) -> str:
 def fuzzy_hashes(page_source: str | None, css: list[str], js: list[str]) -> dict:
     """ssdeep and TLSH of the normalised HTML and of the concatenated non-library CSS and JS."""
     out = {}
-    for key, text in (("html", normalised_page_source(page_source) if page_source else None),
-                      ("css", "\n".join(sorted(css)) if css else None), ("js", "\n".join(sorted(js)) if js else None)):
+    for key, text in (
+        ("html", normalised_page_source(page_source) if page_source else None),
+        ("css", "\n".join(sorted(css)) if css else None),
+        ("js", "\n".join(sorted(js)) if js else None),
+    ):
         if text:
             out[f"{key}_ssdeep"] = ppdeep.hash(text)
             out[f"{key}_tlsh"] = tlsh.hash(text.encode("utf-8", "replace")) or None

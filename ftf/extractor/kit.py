@@ -41,6 +41,7 @@ Lead sinks (operator level)
 Public and shared hosts (ftf.generic.is_shared_host, common.is_public_host) never become lead sinks,
 tracker hosts or IP sinks.
 """
+
 from __future__ import annotations
 
 import base64
@@ -52,7 +53,7 @@ from urllib.parse import parse_qsl, unquote, urlparse
 from ftf.extractor.common import Record, h16, is_public_host, path_pattern, reg_domain
 from ftf.generic import is_shared_host, is_shared_ip, tracking_ids
 
-MAX_SCAN = 4 << 20   # characters of one text scanned; larger bundles are cut
+MAX_SCAN = 4 << 20  # characters of one text scanned; larger bundles are cut
 
 
 def _sha(value: str) -> str:
@@ -69,12 +70,44 @@ def _public(host: str) -> bool:
 _GH_RE = re.compile(
     r"(?:(?:[a-z0-9-]+\.)?jsdelivr\.net/gh/([\w.-]{1,39})/([\w.-]{1,100})(?:@([\w.\-]{1,64}))?"
     r"|raw\.githubusercontent\.com/([\w.-]{1,39})/([\w.-]{1,100})/([\w.\-]{1,64})/"
-    r"|(?:raw|rawcdn)\.githack\.com/([\w.-]{1,39})/([\w.-]{1,100})/([\w.\-]{1,64})/)", re.I)
+    r"|(?:raw|rawcdn)\.githack\.com/([\w.-]{1,39})/([\w.-]{1,100})/([\w.\-]{1,64})/)",
+    re.I,
+)
 # Organisations that publish public libraries through these CDNs; their repos say nothing about a kit.
-_LIB_ORGS = {"jquery", "twbs", "npm", "google", "googlechrome", "facebook", "microsoft", "mozilla", "cdnjs",
-             "jsdelivr", "fortawesome", "github", "jackocnr", "select2", "kenwheeler", "sweetalert2", "alpinejs",
-             "vuejs", "angular", "necolas", "fancyapps", "nolimits4web", "ganlanyuan", "mathiasbynens",
-             "jshttp", "lodash", "moment", "chartjs", "highlightjs", "katex", "mermaid-js", "tailwindlabs"}
+_LIB_ORGS = {
+    "jquery",
+    "twbs",
+    "npm",
+    "google",
+    "googlechrome",
+    "facebook",
+    "microsoft",
+    "mozilla",
+    "cdnjs",
+    "jsdelivr",
+    "fortawesome",
+    "github",
+    "jackocnr",
+    "select2",
+    "kenwheeler",
+    "sweetalert2",
+    "alpinejs",
+    "vuejs",
+    "angular",
+    "necolas",
+    "fancyapps",
+    "nolimits4web",
+    "ganlanyuan",
+    "mathiasbynens",
+    "jshttp",
+    "lodash",
+    "moment",
+    "chartjs",
+    "highlightjs",
+    "katex",
+    "mermaid-js",
+    "tailwindlabs",
+}
 
 
 def cdn_repos(rec: Record, text: str) -> None:
@@ -112,7 +145,7 @@ def intl_tel_config(rec: Record, code: str) -> None:
         pu = urlparse(u if not u.startswith("//") else "https:" + u)
         rec.add("intl_tel_config", f"utilsScript={(pu.netloc.lower() + pu.path)[:160]}")
     for m in _ITI_GEO.finditer(code):
-        window = code[m.end():m.end() + 800]
+        window = code[m.end() : m.end() + 800]
         for u in _URL_RE.findall(window):
             host = _host_of(u)
             if host and _GEOIP_HOSTS.search(host):
@@ -126,7 +159,9 @@ _GEOIP_HOSTS = re.compile(
     r"freegeoip\.app|freeipapi\.com|geolocation-db\.com|extreme-ip-lookup\.com|country\.is|geojs\.io|ipdata\.co|"
     r"ipregistry\.co|ip2location\.io|db-ip\.com|geoplugin\.net|ipify\.org|bigdatacloud\.net|ipapi\.com|"
     r"ipstack\.com|ip\.sb|ipapi\.is|ipbase\.com|ipgeolocation\.abstractapi\.com|iplocate\.io|ip-api\.io|"
-    r"seeip\.org|ipwho\.org|geoip\.maxmind\.com|ipqualityscore\.com|myip\.com|wtfismyip\.com)$", re.I)
+    r"seeip\.org|ipwho\.org|geoip\.maxmind\.com|ipqualityscore\.com|myip\.com|wtfismyip\.com)$",
+    re.I,
+)
 _KEY_PARAMS = re.compile(r"^(token|key|apikey|api_key|apiKey|access_key|api-key|auth)$", re.I)
 _URL_RE = re.compile(r"(?:https?:)?//[^\s\"'<>()`\\,;]+")
 
@@ -154,15 +189,28 @@ def geoip_url(rec: Record, url: str) -> bool:
 
 # ---------------------------------------------------------------- cloakers and trackers
 
-_CLOAKERS = [("hideclick", r"hide[-_]?click"), ("adspect", r"adspect"), ("kclient", r"\bkclient\b|kclient\.(?:php|js)"),
-             ("keitaro", r"keitaro"), ("binom", r"\bbinom(?:\b|_)"), ("palladium", r"palladium[-_.]?(?:cloak|track|js|php)"),
-             ("magicchecker", r"magicchecker"), ("trafficarmor", r"traffic[-_]?armor"), ("cloakit", r"cloakit"),
-             ("imklo", r"\bimklo\b")]
+_CLOAKERS = [
+    ("hideclick", r"hide[-_]?click"),
+    ("adspect", r"adspect"),
+    ("kclient", r"\bkclient\b|kclient\.(?:php|js)"),
+    ("keitaro", r"keitaro"),
+    ("binom", r"\bbinom(?:\b|_)"),
+    ("palladium", r"palladium[-_.]?(?:cloak|track|js|php)"),
+    ("magicchecker", r"magicchecker"),
+    ("trafficarmor", r"traffic[-_]?armor"),
+    ("cloakit", r"cloakit"),
+    ("imklo", r"\bimklo\b"),
+]
 _CLOAKER_RE = [(n, re.compile(p, re.I)) for n, p in _CLOAKERS]
-_CLOAKER_TOKEN = re.compile(r"\b(sid|stream|stream_?id|campaign_?id|campaign_?token|token|api_?key|hc_?key|key)"
-                            r"['\"]?\s*[:=]\s*['\"`]([A-Za-z0-9_\-]{8,64})['\"`]", re.I)
+_CLOAKER_TOKEN = re.compile(
+    r"\b(sid|stream|stream_?id|campaign_?id|campaign_?token|token|api_?key|hc_?key|key)"
+    r"['\"]?\s*[:=]\s*['\"`]([A-Za-z0-9_\-]{8,64})['\"`]",
+    re.I,
+)
 _KCLIENT = re.compile(r"new\s+KClient\(\s*['\"`]([^'\"`]{4,200})['\"`]\s*,\s*['\"`]([A-Za-z0-9_\-]{6,64})['\"`]", re.I)
-_CLICK_API = re.compile(r"((?:https?:)?//[^\s\"'<>`/]+)/click_api/v\d+\?[^\s\"'<>`]*?\btoken=([A-Za-z0-9_\-]{6,64})", re.I)
+_CLICK_API = re.compile(
+    r"((?:https?:)?//[^\s\"'<>`/]+)/click_api/v\d+\?[^\s\"'<>`]*?\btoken=([A-Za-z0-9_\-]{6,64})", re.I
+)
 
 
 def _tracker_host(rec: Record, url: str) -> None:
@@ -175,9 +223,9 @@ def cloakers(rec: Record, code: str) -> None:
     for name, rx in _CLOAKER_RE:
         for m in rx.finditer(code):
             rec.add("cloaker_marker", name)
-            window = code[max(0, m.start() - 300):m.end() + 300]
+            window = code[max(0, m.start() - 300) : m.end() + 300]
             for t in _CLOAKER_TOKEN.finditer(window):
-                if not re.fullmatch(r"[a-z_]+", t.group(2)):          # an identifier name, not a token
+                if not re.fullmatch(r"[a-z_]+", t.group(2)):  # an identifier name, not a token
                     rec.add("cloaker_token", _sha(f"{name}:{t.group(2)}"))
     for m in _KCLIENT.finditer(code):
         rec.add("cloaker_marker", "kclient")
@@ -192,22 +240,72 @@ def cloakers(rec: Record, code: str) -> None:
 # ---------------------------------------------------------------- source maps and build paths
 
 _SOURCE_MAP = re.compile(r"[#@]\s*sourceMappingURL\s*=\s*([^\s'\"*\\]+)")
-_BUILD_USER = re.compile(r"(?<![\w/])(?:/Users/|/home/|[A-Za-z]:(?:\\\\|\\|/)Users(?:\\\\|\\|/))"
-                         r"([A-Za-z0-9._-]{2,32})(?=\\|/)")
-_GENERIC_USERS = {"runner", "runneradmin", "user", "users", "admin", "administrator", "ubuntu", "root", "travis",
-                  "circleci", "vsts", "builder", "build", "node", "jenkins", "docker", "ec2-user", "appveyor",
-                  "buildbot", "vagrant", "test", "username", "name", "you", "me", "default", "public", "shared",
-                  "guest", "app", "www", "web", "dev", "developer", "project", "projects", "work", "workspace",
-                  "src", "home", "john", "johndoe", "foo", "example", "yourname", "your-name", "xxx", "<user>"}
-_MAP_LIB = re.compile(r"(jquery|swiper|shaka|hls|bootstrap|bundle\.umd|popper|lodash|moment|video|vue|react|"
-                      r"angular|gsap|axios|slick|aos|lottie|three|chart|intl-tel|utils)", re.I)
+_BUILD_USER = re.compile(
+    r"(?<![\w/])(?:/Users/|/home/|[A-Za-z]:(?:\\\\|\\|/)Users(?:\\\\|\\|/))"
+    r"([A-Za-z0-9._-]{2,32})(?=\\|/)"
+)
+_GENERIC_USERS = {
+    "runner",
+    "runneradmin",
+    "user",
+    "users",
+    "admin",
+    "administrator",
+    "ubuntu",
+    "root",
+    "travis",
+    "circleci",
+    "vsts",
+    "builder",
+    "build",
+    "node",
+    "jenkins",
+    "docker",
+    "ec2-user",
+    "appveyor",
+    "buildbot",
+    "vagrant",
+    "test",
+    "username",
+    "name",
+    "you",
+    "me",
+    "default",
+    "public",
+    "shared",
+    "guest",
+    "app",
+    "www",
+    "web",
+    "dev",
+    "developer",
+    "project",
+    "projects",
+    "work",
+    "workspace",
+    "src",
+    "home",
+    "john",
+    "johndoe",
+    "foo",
+    "example",
+    "yourname",
+    "your-name",
+    "xxx",
+    "<user>",
+}
+_MAP_LIB = re.compile(
+    r"(jquery|swiper|shaka|hls|bootstrap|bundle\.umd|popper|lodash|moment|video|vue|react|"
+    r"angular|gsap|axios|slick|aos|lottie|three|chart|intl-tel|utils)",
+    re.I,
+)
 
 
 def build_artefacts(rec: Record, code: str) -> None:
     for m in _SOURCE_MAP.finditer(code):
         url = m.group(1)
         if url.startswith("data:"):
-            b64 = re.match(r"data:[^,]*;base64,([A-Za-z0-9+/=]{20,})", code[m.start(1):m.start(1) + (2 << 20)])
+            b64 = re.match(r"data:[^,]*;base64,([A-Za-z0-9+/=]{20,})", code[m.start(1) : m.start(1) + (2 << 20)])
             if b64:
                 try:
                     build_users(rec, base64.b64decode(b64.group(1)[: 2 << 20] + "==").decode("utf-8", "replace"))
@@ -218,14 +316,14 @@ def build_artefacts(rec: Record, code: str) -> None:
         if not name or _MAP_LIB.search(name):
             continue
         pu = urlparse(url)
-        rec.add("source_map", _sha(((pu.netloc.lower() + pu.path) if pu.netloc else name)))
+        rec.add("source_map", _sha((pu.netloc.lower() + pu.path) if pu.netloc else name))
     build_users(rec, code)
 
 
 def build_users(rec: Record, code: str) -> None:
     for m in _BUILD_USER.finditer(code):
-        before = code[max(0, m.start() - 12):m.start()].lower()
-        if "file:" in before:      # a local file URL of whoever saved the page, not a build path
+        before = code[max(0, m.start() - 12) : m.start()].lower()
+        if "file:" in before:  # a local file URL of whoever saved the page, not a build path
             continue
         user = m.group(1).lower()
         if user not in _GENERIC_USERS:
@@ -237,11 +335,16 @@ def build_users(rec: Record, code: str) -> None:
 _SINK_CALL = re.compile(
     r"(?:\bfetch\s*\(|\baxios(?:\.post)?\s*\(|\$\.(?:post|ajax)\s*\(|jQuery\.(?:post|ajax)\s*\(|"
     r"\.open\s*\(\s*['\"`]POST['\"`]\s*,|\bsendBeacon\s*\()"
-    r"\s*['\"`]((?:https?:)?//[^'\"`\s]{4,300})['\"`]", re.I)
+    r"\s*['\"`]((?:https?:)?//[^'\"`\s]{4,300})['\"`]",
+    re.I,
+)
 # `url: "..."` counts only inside a request call (an ajax/axios/fetch options object), not in JSON-LD or configs.
-_SINK_KEY = re.compile(r"\b(?:url|endpoint|api_?url|webhook|action)['\"]?\s*[:=]\s*['\"`]((?:https?:)?//[^'\"`\s]{4,300})['\"`]",
-                       re.I)
-_REQUEST_CONTEXT = re.compile(r"ajax|axios|XMLHttpRequest|fetch\s*\(|method\s*:\s*['\"`]POST|type\s*:\s*['\"`]POST", re.I)
+_SINK_KEY = re.compile(
+    r"\b(?:url|endpoint|api_?url|webhook|action)['\"]?\s*[:=]\s*['\"`]((?:https?:)?//[^'\"`\s]{4,300})['\"`]", re.I
+)
+_REQUEST_CONTEXT = re.compile(
+    r"ajax|axios|XMLHttpRequest|fetch\s*\(|method\s*:\s*['\"`]POST|type\s*:\s*['\"`]POST", re.I
+)
 _FORM_ACTION = re.compile(r"<form\b[^>]*?\baction\s*=\s*['\"]([^'\"]{4,300})['\"]", re.I)
 _IP_URL = re.compile(r"(?:https?:)?//(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{2,5}))?(/[^\s\"'<>`\\]*)?")
 _STATIC = re.compile(r"\.(?:css|js|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|mp4|m3u8|ts|map|json)$", re.I)
@@ -255,7 +358,9 @@ _SINK_NOISE = re.compile(
     r"scorecardresearch\.com|gemius\.pl|smartlook\.(?:com|cloud)|mouseflow\.com|fullstory\.com|"
     r"recaptcha\.net|hcaptcha\.com|challenges\.cloudflare\.com|cdn-cgi|pinterest\.com|snapchat\.com|"
     r"twitter\.com|x\.com|reddit\.com|tiktok\.com|vk\.com|mail\.ru|wpcomstaging\.com|wordpress\.com|"
-    r"gravatar\.com|pushpushgo\.com|getresponse\.com|ipify\.org)$", re.I)
+    r"gravatar\.com|pushpushgo\.com|getresponse\.com|ipify\.org)$",
+    re.I,
+)
 
 
 def _routable(ip: str) -> bool:
@@ -293,16 +398,19 @@ def lead_sinks_in_code(rec: Record, code: str, first_party: set[str]) -> None:
         if v:
             rec.add("lead_sink", v)
     for m in _SINK_KEY.finditer(code):
-        if _REQUEST_CONTEXT.search(code[max(0, m.start() - 300):m.end() + 300]):
+        if _REQUEST_CONTEXT.search(code[max(0, m.start() - 300) : m.end() + 300]):
             v = _sink_value(m.group(1), first_party)
             if v:
                 rec.add("lead_sink", v)
     for m in _IP_URL.finditer(code):
         ip, port, path = m.group(1), m.group(2), m.group(3) or "/"
-        if code[max(0, m.start() - 8):m.start()].lower().endswith("file:"):
+        if code[max(0, m.start() - 8) : m.start()].lower().endswith("file:"):
             continue
         if _routable(ip) and not _STATIC.search(path):
-            rec.add("lead_sink", (ip + (f":{port}" if port and port not in ("80", "443") else "") + path_pattern(path))[:160])
+            rec.add(
+                "lead_sink",
+                (ip + (f":{port}" if port and port not in ("80", "443") else "") + path_pattern(path))[:160],
+            )
 
 
 def form_sinks(rec: Record, html: str, first_party: set[str]) -> None:
@@ -316,11 +424,39 @@ def form_sinks(rec: Record, html: str, first_party: set[str]) -> None:
 
 _TG_TOKEN = re.compile(r"(?<![\d])(\d{8,10}):(AA[A-Za-z0-9_-]{33})(?![A-Za-z0-9_-])")
 _TG_CHAT = re.compile(r"chat_?id['\"]?\s*[:=]\s*['\"`]?(-?\d{5,16})\b", re.I)
-_TME = re.compile(r"(?<![\w.])(?:https?://)?(?:t\.me|telegram\.me|telegram\.dog)/(\+[A-Za-z0-9_-]{8,40}|joinchat/[A-Za-z0-9_-]{8,40}|[A-Za-z][A-Za-z0-9_]{3,31})(?![A-Za-z0-9_])", re.I)
-_TME_SKIP = {"share", "s", "iv", "addstickers", "addemoji", "proxy", "socks", "setlanguage", "login", "c", "joinchat",
-             "telegram", "durov", "bot", "addtheme", "confirmphone", "username", "yourusername", "your_username",
-             "channel", "contact", "invoice", "boost", "giftcode"}
-_WA = re.compile(r"(?:wa\.me/|whatsapp\.com/send/?\?(?:[^\s\"'<>]*?&(?:amp;)?)?phone=|whatsapp://send\?phone=)\+?(\d{7,15})", re.I)
+_TME = re.compile(
+    r"(?<![\w.])(?:https?://)?(?:t\.me|telegram\.me|telegram\.dog)/(\+[A-Za-z0-9_-]{8,40}|joinchat/[A-Za-z0-9_-]{8,40}|[A-Za-z][A-Za-z0-9_]{3,31})(?![A-Za-z0-9_])",
+    re.I,
+)
+_TME_SKIP = {
+    "share",
+    "s",
+    "iv",
+    "addstickers",
+    "addemoji",
+    "proxy",
+    "socks",
+    "setlanguage",
+    "login",
+    "c",
+    "joinchat",
+    "telegram",
+    "durov",
+    "bot",
+    "addtheme",
+    "confirmphone",
+    "username",
+    "yourusername",
+    "your_username",
+    "channel",
+    "contact",
+    "invoice",
+    "boost",
+    "giftcode",
+}
+_WA = re.compile(
+    r"(?:wa\.me/|whatsapp\.com/send/?\?(?:[^\s\"'<>]*?&(?:amp;)?)?phone=|whatsapp://send\?phone=)\+?(\d{7,15})", re.I
+)
 
 
 def messengers(rec: Record, text: str) -> None:
@@ -365,14 +501,14 @@ def _b58check(s: str) -> bytes | None:
 def _bech32_ok(addr: str) -> bool:
     charset = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
     hrp, data = addr[:2], addr[3:]
-    gen = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3]
+    gen = [0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD, 0x2A1462B3]
     chk = 1
     for v in [ord(x) >> 5 for x in hrp] + [0] + [ord(x) & 31 for x in hrp] + [charset.index(c) for c in data]:
         b = chk >> 25
-        chk = (chk & 0x1ffffff) << 5 ^ v
+        chk = (chk & 0x1FFFFFF) << 5 ^ v
         for i in range(5):
             chk ^= gen[i] if (b >> i) & 1 else 0
-    return chk in (1, 0x2bc830a3)    # bech32 (segwit v0) or bech32m (taproot)
+    return chk in (1, 0x2BC830A3)  # bech32 (segwit v0) or bech32m (taproot)
 
 
 def wallets(rec: Record, text: str) -> None:
@@ -389,7 +525,7 @@ def wallets(rec: Record, text: str) -> None:
             rec.add("crypto_wallet", "trx:" + m.group(1))
     for m in _ETH.finditer(text):
         a = m.group(1)
-        if len(set(a[2:].lower())) > 4:                     # not 0x000..0 / 0xfff..f placeholders
+        if len(set(a[2:].lower())) > 4:  # not 0x000..0 / 0xfff..f placeholders
             rec.add("crypto_wallet", "eth:" + a.lower())
 
 
@@ -430,8 +566,7 @@ def page_kit_features(rec: Record, html: str, visible_text: str, page_urls: list
     wallets(rec, " ".join(_ATTR_VALUES.findall(html[:MAX_SCAN])))
 
 
-def js_kit_features(rec: Record, js_texts: list[str], page_urls: list[str],
-                    library_named: list[str] = ()) -> None:
+def js_kit_features(rec: Record, js_texts: list[str], page_urls: list[str], library_named: list[str] = ()) -> None:
     """Own JS files of the page (saved *_files, HAR bodies, MHTML parts) and files that are named like a
     library but carry no library banner (assets.disguised_js); real public libraries are not read."""
     fp = first_party_of(page_urls)
@@ -466,5 +601,6 @@ def drop_first_party_sinks(rec: Record, page_urls: list[str]) -> None:
     """Remove lead sinks on the page's own registered domain once all page URLs are known."""
     fp = first_party_of(page_urls)
     if "lead_sink" in rec.features:
-        rec.features["lead_sink"] = {v for v in rec.features["lead_sink"]
-                                     if reg_domain(v.split("/")[0].split(":")[0]) not in fp}
+        rec.features["lead_sink"] = {
+            v for v in rec.features["lead_sink"] if reg_domain(v.split("/")[0].split(":")[0]) not in fp
+        }

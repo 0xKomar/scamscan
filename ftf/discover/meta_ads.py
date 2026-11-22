@@ -47,6 +47,7 @@ cookies kept between runs, only the search terms are sent.
 All responses are untrusted data: they are parsed as JSON, never executed, and
 saved raw under the run directory for audit.
 """
+
 from __future__ import annotations
 
 import datetime as dt
@@ -59,8 +60,10 @@ from dataclasses import dataclass, field
 from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 BASE = "https://www.facebook.com/ads/library/"
-GENERIC_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
-              "Chrome/131.0.0.0 Safari/537.36")
+GENERIC_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
 SCRIPT_JSON = re.compile(r'<script type="application/json"[^>]*>(.*?)</script>', re.S)
 
 
@@ -72,16 +75,21 @@ class Blocked(RuntimeError):
 class Query:
     q: str
     country: str = "PL"
-    active_status: str = "active"        # active | inactive | all
-    start_min: str | None = None         # YYYY-MM-DD: ads that started running on/after this day
+    active_status: str = "active"  # active | inactive | all
+    start_min: str | None = None  # YYYY-MM-DD: ads that started running on/after this day
     start_max: str | None = None
-    search_type: str = "keyword_unordered"   # or keyword_exact_phrase
+    search_type: str = "keyword_unordered"  # or keyword_exact_phrase
     media_type: str = "all"
-    page_id: str | None = None           # all ads of one advertiser page (search_type=page); q is then a label
+    page_id: str | None = None  # all ads of one advertiser page (search_type=page); q is then a label
 
     def url(self) -> str:
-        params = [("active_status", self.active_status), ("ad_type", "all"), ("country", self.country),
-                  ("is_targeted_country", "false"), ("media_type", self.media_type)]
+        params = [
+            ("active_status", self.active_status),
+            ("ad_type", "all"),
+            ("country", self.country),
+            ("is_targeted_country", "false"),
+            ("media_type", self.media_type),
+        ]
         if self.page_id:
             params += [("search_type", "page"), ("view_all_page_id", self.page_id)]
         else:
@@ -95,12 +103,13 @@ class Query:
 class QueryResult:
     query: Query
     ads: list[dict] = field(default_factory=list)
-    total_reported: int | None = None    # "~N results" count from the page
+    total_reported: int | None = None  # "~N results" count from the page
     pages: int = 0
     warnings: list[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------- parsing (pure functions)
+
 
 def _walk(obj, key: str):
     """Yield every value stored under `key` anywhere in a nested JSON object."""
@@ -149,7 +158,7 @@ def html_connections(html: str) -> list[dict]:
 
 def _clean(s) -> str:
     s = (s or "").strip() if isinstance(s, str) else ""
-    return "" if (not s or "{{" in s) else s     # DCO templates such as {{product.name}}
+    return "" if (not s or "{{" in s) else s  # DCO templates such as {{product.name}}
 
 
 def unwrap_link(url: str | None) -> str | None:
@@ -189,7 +198,9 @@ def normalise_ad(node: dict) -> dict:
         if obj.get("original_image_url") or obj.get("resized_image_url"):
             images.append(obj.get("original_image_url") or obj.get("resized_image_url"))
         for v in (obj.get("videos") or []) + ([obj] if obj.get("video_sd_url") or obj.get("video_hd_url") else []):
-            videos.append(dict(sd=v.get("video_sd_url"), hd=v.get("video_hd_url"), preview=v.get("video_preview_image_url")))
+            videos.append(
+                dict(sd=v.get("video_sd_url"), hd=v.get("video_hd_url"), preview=v.get("video_preview_image_url"))
+            )
 
     take(s)
     for c in cards:
@@ -201,7 +212,7 @@ def normalise_ad(node: dict) -> dict:
     uniq = lambda xs: list(dict.fromkeys(x for x in xs if x))
     domains = uniq(display_domain(c) for c in captions)
     regional = (node.get("regional_regulation_data") or {}).get("finserv") or {}
-    epoch = lambda t: dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if t else None
+    epoch = lambda t: dt.datetime.fromtimestamp(t, dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if t else None
     return dict(
         ad_archive_id=str(node.get("ad_archive_id")),
         collation_id=str(node.get("collation_id") or "") or None,
@@ -247,6 +258,7 @@ def ads_from_connection(conn: dict) -> list[dict]:
 
 # ---------------------------------------------------------------- browser driver
 
+
 def _check_blocked(page, html: str | None = None) -> None:
     url = page.url
     if "/login" in url or "checkpoint" in url:
@@ -255,8 +267,15 @@ def _check_blocked(page, html: str | None = None) -> None:
         raise Blocked("captcha required")
 
 
-def search(queries: list[Query], max_per_query: int = 20, max_total: int = 300, pause: float = 5.0,
-           raw_dir: str | None = None, headless: bool = True, log=print) -> list[QueryResult]:
+def search(
+    queries: list[Query],
+    max_per_query: int = 20,
+    max_total: int = 300,
+    pause: float = 5.0,
+    raw_dir: str | None = None,
+    headless: bool = True,
+    log=print,
+) -> list[QueryResult]:
     """Run each query in a fresh page of one browser context; return parsed ads per query.
 
     Sleeps `pause` (+ jitter) seconds between scrolls and queries. Stops everything on Blocked.
@@ -337,8 +356,9 @@ def search(queries: list[Query], max_per_query: int = 20, max_total: int = 300, 
                         for status, body in captured[n_before:]:
                             res.pages += 1
                             if raw_dir:
-                                with open(os.path.join(raw_dir, f"q{qn:02d}_gql{res.pages:02d}.txt"), "w",
-                                          encoding="utf-8") as fh:
+                                with open(
+                                    os.path.join(raw_dir, f"q{qn:02d}_gql{res.pages:02d}.txt"), "w", encoding="utf-8"
+                                ) as fh:
                                     fh.write(body)
                             for doc in json_docs(body):
                                 if doc.get("errors"):
@@ -351,12 +371,14 @@ def search(queries: list[Query], max_per_query: int = 20, max_total: int = 300, 
                                     for ad in ads_from_connection(c):
                                         seen.setdefault(ad["ad_archive_id"], ad)
                     room = max_total - len(seen_total)
-                    for ad in list(seen.values())[:min(max_per_query, room)]:
+                    for ad in list(seen.values())[: min(max_per_query, room)]:
                         ad["query"] = query.q
                         res.ads.append(ad)
                         seen_total.add(ad["ad_archive_id"])
-                    log(f"[meta_ads] {query.q!r}: {len(res.ads)} ads kept (page reports ~{res.total_reported}, "
-                        f"{res.pages} payloads){' WARN ' + '; '.join(res.warnings) if res.warnings else ''}")
+                    log(
+                        f"[meta_ads] {query.q!r}: {len(res.ads)} ads kept (page reports ~{res.total_reported}, "
+                        f"{res.pages} payloads){' WARN ' + '; '.join(res.warnings) if res.warnings else ''}"
+                    )
                 finally:
                     page.close()
                 if qn + 1 < len(queries):
@@ -374,6 +396,7 @@ def default_window(days: int, today: dt.date | None = None) -> tuple[str, str]:
 
 if __name__ == "__main__":
     import argparse
+
     ap = argparse.ArgumentParser(description="Search the Meta Ad Library (no login); print ads as JSON lines")
     ap.add_argument("keywords", nargs="+")
     ap.add_argument("--country", default="PL")

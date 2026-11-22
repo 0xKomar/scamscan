@@ -8,13 +8,20 @@ from xbot.notifier import EmailNotifier, _default_connect, format_email
 
 def row(**extra):
     r = {
-        "post_id": "100", "text": "post text", "author_id": "a1",
-        "author_username": "author", "author_name": "Author N",
-        "created_at": "2024-01-01T00:00:00Z", "lang": "en",
+        "post_id": "100",
+        "text": "post text",
+        "author_id": "a1",
+        "author_username": "author",
+        "author_name": "Author N",
+        "created_at": "2024-01-01T00:00:00Z",
+        "lang": "en",
         "url": "https://x.com/author/status/100",
-        "media": [], "links": [],
-        "mention_id": "10", "tagged_by_id": "u1",
-        "tagged_by_username": "tagger", "tagged_at": "2024-01-02T00:00:00Z",
+        "media": [],
+        "links": [],
+        "mention_id": "10",
+        "tagged_by_id": "u1",
+        "tagged_by_username": "tagger",
+        "tagged_at": "2024-01-02T00:00:00Z",
         "raw": {},
     }
     r.update(extra)
@@ -38,18 +45,17 @@ class FormatEmailTest(unittest.TestCase):
     def test_body_full(self):
         r = row(
             media=[
-                {"media_key": "m1", "type": "photo",
-                 "url": "https://pbs/photo.jpg"},
-                {"media_key": "m2", "type": "video",
-                 "preview_image_url": "https://pbs/prev.jpg",
-                 "variants": [
-                     {"content_type": "video/mp4", "bit_rate": 100,
-                      "url": "https://v/low.mp4"},
-                     {"content_type": "video/mp4", "bit_rate": 800,
-                      "url": "https://v/high.mp4"},
-                     {"content_type": "application/x-mpegURL",
-                      "url": "https://v/hls.m3u8"},
-                 ]},
+                {"media_key": "m1", "type": "photo", "url": "https://pbs/photo.jpg"},
+                {
+                    "media_key": "m2",
+                    "type": "video",
+                    "preview_image_url": "https://pbs/prev.jpg",
+                    "variants": [
+                        {"content_type": "video/mp4", "bit_rate": 100, "url": "https://v/low.mp4"},
+                        {"content_type": "video/mp4", "bit_rate": 800, "url": "https://v/high.mp4"},
+                        {"content_type": "application/x-mpegURL", "url": "https://v/hls.m3u8"},
+                    ],
+                },
                 {"media_key": "m3"},
             ],
             links=["https://ex.com/a", "https://ex.com/b"],
@@ -81,12 +87,18 @@ class FormatEmailTest(unittest.TestCase):
         self.assertNotIn("Linki w poście:", body)
 
     def test_video_without_mp4_uses_preview(self):
-        _, body = format_email(row(media=[{
-            "media_key": "m1", "type": "video",
-            "preview_image_url": "https://pbs/prev.jpg",
-            "variants": [{"content_type": "application/x-mpegURL",
-                          "url": "https://v/hls.m3u8"}],
-        }]))
+        _, body = format_email(
+            row(
+                media=[
+                    {
+                        "media_key": "m1",
+                        "type": "video",
+                        "preview_image_url": "https://pbs/prev.jpg",
+                        "variants": [{"content_type": "application/x-mpegURL", "url": "https://v/hls.m3u8"}],
+                    }
+                ]
+            )
+        )
         self.assertIn("- https://pbs/prev.jpg", body)
 
 
@@ -116,8 +128,13 @@ class EmailNotifierTest(unittest.TestCase):
             return smtp
 
         notifier = EmailNotifier(
-            "smtp.gmail.com", 465, "user@gmail.com", "apppass",
-            "bot@gmail.com", ["a@x.com", "b@x.com"], smtp_factory=factory,
+            "smtp.gmail.com",
+            465,
+            "user@gmail.com",
+            "apppass",
+            "bot@gmail.com",
+            ["a@x.com", "b@x.com"],
+            smtp_factory=factory,
         )
         with notifier as n:
             n.send("Subject", "Body text")

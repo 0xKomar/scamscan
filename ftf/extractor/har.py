@@ -4,6 +4,7 @@ Relies on the HAR 1.2 fields that Chrome, Firefox and the page-capture tool all
 write: log.entries[].request.url, response.status/headers/content, serverIPAddress,
 startedDateTime, and Chrome's optional _resourceType. Missing fields are tolerated.
 """
+
 from __future__ import annotations
 
 import base64
@@ -12,8 +13,7 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
-from ftf.extractor.common import (STATIC_IMAGE_EXT, Record, is_public_host, is_shared_infra_ip, path_pattern,
-                                  reg_domain)
+from ftf.extractor.common import STATIC_IMAGE_EXT, Record, is_public_host, is_shared_infra_ip, path_pattern, reg_domain
 
 
 @dataclass
@@ -32,13 +32,13 @@ class Har:
     creator: str | None
     page_url: str | None
     doc_hosts: set
-    replay: bool                       # recorded from a local file:// copy, not the live site
+    replay: bool  # recorded from a local file:// copy, not the live site
     started: str | None
     hosts: dict
-    bodies: list                       # dicts: url, host, mime, body (bytes), rtype
+    bodies: list  # dicts: url, host, mime, body (bytes), rtype
     routed: bool = False
-    redirects: list = field(default_factory=list)   # (status, from_host, to_host) for 3xx responses
-    requests: list = field(default_factory=list)    # (method, url) of every request, for kit.har_kit_features
+    redirects: list = field(default_factory=list)  # (status, from_host, to_host) for 3xx responses
+    requests: list = field(default_factory=list)  # (method, url) of every request, for kit.har_kit_features
 
 
 def _is_document(entry: dict) -> bool:
@@ -90,10 +90,16 @@ def parse_har(path: str, rel: str, filed_under: str) -> Har:
             if name in ("server", "x-powered-by", "via"):
                 hs.server.add(f"{name}={hd.get('value')}")
         status = resp.get("status") or 0
-        target = resp.get("redirectURL") or next((str(hd.get("value", "")) for hd in resp.get("headers") or []
-                                                  if str(hd.get("name", "")).lower() == "location"), "")
+        target = resp.get("redirectURL") or next(
+            (
+                str(hd.get("value", ""))
+                for hd in resp.get("headers") or []
+                if str(hd.get("name", "")).lower() == "location"
+            ),
+            "",
+        )
         if 300 <= int(status) < 400 and target:
-            to_host = urlparse(target).netloc.lower() or host     # relative Location stays on the same host
+            to_host = urlparse(target).netloc.lower() or host  # relative Location stays on the same host
             redirects.append((int(status), host, to_host))
         hs.paths.add(u.path)
         try:
@@ -101,13 +107,29 @@ def parse_har(path: str, rel: str, filed_under: str) -> Har:
         except (ValueError, UnicodeError):
             body = None
         if body:
-            bodies.append(dict(url=url, host=host, mime=(resp.get("content") or {}).get("mimeType", ""),
-                               body=body, rtype="document" if _is_document(e) else e.get("_resourceType", "")))
-    return Har(path=path, rel=rel, filed_under=filed_under, creator=(log.get("creator") or {}).get("name"),
-               page_url=page_url, doc_hosts={urlparse(u).netloc.lower() for u in live_docs},
-               replay=title.startswith("file:") or (bool(docs) and not live_docs),
-               started=entries[0].get("startedDateTime") if entries else None, hosts=hosts, bodies=bodies,
-               redirects=redirects, requests=requests)
+            bodies.append(
+                dict(
+                    url=url,
+                    host=host,
+                    mime=(resp.get("content") or {}).get("mimeType", ""),
+                    body=body,
+                    rtype="document" if _is_document(e) else e.get("_resourceType", ""),
+                )
+            )
+    return Har(
+        path=path,
+        rel=rel,
+        filed_under=filed_under,
+        creator=(log.get("creator") or {}).get("name"),
+        page_url=page_url,
+        doc_hosts={urlparse(u).netloc.lower() for u in live_docs},
+        replay=title.startswith("file:") or (bool(docs) and not live_docs),
+        started=entries[0].get("startedDateTime") if entries else None,
+        hosts=hosts,
+        bodies=bodies,
+        redirects=redirects,
+        requests=requests,
+    )
 
 
 def main_document(har: Har) -> tuple[str, bytes] | None:
@@ -168,6 +190,7 @@ def redirect_features(rec: Record, har: Har, first_party: set[str]) -> None:
     the operator's tracker or cloaker even when the landing domain rotates.
     `redirect_chain` is the hop pattern ("302 3p>1p"), which shows the delivery setup.
     """
+
     def role(host: str) -> str:
         return "1p" if reg_domain(host) in first_party else "3p"
 

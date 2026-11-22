@@ -1,4 +1,5 @@
 """Pipeline runs and their stages, and the stored outcome of a run (campaigns and memberships)."""
+
 from __future__ import annotations
 
 import os
@@ -30,10 +31,10 @@ class RunParams(BaseModel):
     data: str | None = None
     features: str | None = None
     rdap: str | None = None
-    rdap_live: bool = False       # look up domains missing from `rdap` over RDAP (cached under data/)
-    rdap_offline: bool = False    # registration data from that cache only
-    judge: bool = False           # optional Decisions API second opinion for borderline pairs (ftf/judge.py)
-    judge_all: bool = False       # also send non-public materials to the judge
+    rdap_live: bool = False  # look up domains missing from `rdap` over RDAP (cached under data/)
+    rdap_offline: bool = False  # registration data from that cache only
+    judge: bool = False  # optional Decisions API second opinion for borderline pairs (ftf/judge.py)
+    judge_all: bool = False  # also send non-public materials to the judge
     config: str
     state: str | None = None
     no_video: bool = False
@@ -99,8 +100,8 @@ class CampaignRecord(BaseModel):
     confidence: str
     families: list[str] = Field(default_factory=list)
     members: list[str] = Field(default_factory=list)
-    representative: str | None = None   # member most strongly linked to the rest; stands for the group
-    weakest_link: float | None = None   # lowest linked edge weight inside the group
+    representative: str | None = None  # member most strongly linked to the rest; stands for the group
+    weakest_link: float | None = None  # lowest linked edge weight inside the group
 
 
 class Membership(BaseModel):

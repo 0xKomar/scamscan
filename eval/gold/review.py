@@ -12,6 +12,7 @@ reasons for review) and a decisions template {pair_id: null}. Fill in one of sam
 same_operator_or_tooling, different, unclear, or {"label": ..., "note": ...}. `apply` records human_label;
 null stays unresolved. A pair is never resolved by defaulting to a labeller.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -28,23 +29,43 @@ REVIEW_DIR = os.path.join(GOLD_DIR, "review")
 
 
 def build(rnd: str | None, first: int | None, out: str) -> int:
-    entries = [e for e in load_entries() if (rnd is None or e.round == rnd)
-               and (first is None or e.draw_rank < first)
-               and e.labeller_a and e.labeller_b and e.review_status == ReviewStatus.pending]
-    lines = ["# Review worksheet", "",
-             "For each pair, decide the label using eval/gold/RUBRIC.md and write it into the decisions file "
-             f"(`{os.path.basename(out).replace('.md', '')}.decisions.json`) under the pair id. "
-             "Leave null to keep it unresolved.", "",
-             f"{len(entries)} pairs. Labels: same_campaign, same_operator_or_tooling, different, unclear.", ""]
+    entries = [
+        e
+        for e in load_entries()
+        if (rnd is None or e.round == rnd)
+        and (first is None or e.draw_rank < first)
+        and e.labeller_a
+        and e.labeller_b
+        and e.review_status == ReviewStatus.pending
+    ]
+    lines = [
+        "# Review worksheet",
+        "",
+        "For each pair, decide the label using eval/gold/RUBRIC.md and write it into the decisions file "
+        f"(`{os.path.basename(out).replace('.md', '')}.decisions.json`) under the pair id. "
+        "Leave null to keep it unresolved.",
+        "",
+        f"{len(entries)} pairs. Labels: same_campaign, same_operator_or_tooling, different, unclear.",
+        "",
+    ]
     template = {}
     for n, e in enumerate(entries, 1):
         a, b = e.labeller_a, e.labeller_b
-        lines += [f"---", "", f"## {n}. `{e.pair_id}`", "",
-                  f"Round {e.round.value}, stratum `{e.stratum}`, sources {e.sources[0]} / {e.sources[1]}. "
-                  f"Needs review: {'; '.join(review_reasons(e))}.", "",
-                  f"- **Labeller A**: `{a.label.value}` ({a.confidence.value}): {a.note}",
-                  f"- **Labeller B** (same model family, saw sides swapped): `{b.label.value}` "
-                  f"({b.confidence.value}): {b.note}", "", e.rendered, ""]
+        lines += [
+            "---",
+            "",
+            f"## {n}. `{e.pair_id}`",
+            "",
+            f"Round {e.round.value}, stratum `{e.stratum}`, sources {e.sources[0]} / {e.sources[1]}. "
+            f"Needs review: {'; '.join(review_reasons(e))}.",
+            "",
+            f"- **Labeller A**: `{a.label.value}` ({a.confidence.value}): {a.note}",
+            f"- **Labeller B** (same model family, saw sides swapped): `{b.label.value}` "
+            f"({b.confidence.value}): {b.note}",
+            "",
+            e.rendered,
+            "",
+        ]
         template[e.pair_id] = e.human_label.value if e.human_label else None
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as fh:

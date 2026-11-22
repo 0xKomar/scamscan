@@ -18,6 +18,7 @@ classical chroma filters, no learned model):
 Silent and near-silent frames (RMS below SILENCE_DBFS) give no keys and are masked out
 of ``match``; a file without an audio track, or with only silence, is reported silent.
 """
+
 from __future__ import annotations
 
 import base64
@@ -29,29 +30,56 @@ import numpy as np
 
 SR = 11025
 MAX_SECONDS = 600
-SILENCE_DBFS = -45.0      # frame RMS below this is silence
+SILENCE_DBFS = -45.0  # frame RMS below this is silence
 MIN_VOICED_SECONDS = 2.0  # less voiced audio than this counts as silent
-HOP, WIN = 1365, 4096       # Chromaprint (algorithm 2) frame hop and length in samples
+HOP, WIN = 1365, 4096  # Chromaprint (algorithm 2) frame hop and length in samples
 SHIFTS = (0, 341, 682, 1023)  # sample offsets the keys are computed at (quarter hops)
-KEY_KEEP = 2                # keep 1 in KEY_KEEP keys (chosen by hash, the same on every file)
+KEY_KEEP = 2  # keep 1 in KEY_KEEP keys (chosen by hash, the same on every file)
 MAX_KEYS = 6000
-MATCH_MIN_SECONDS = 6.0     # aligned run (BER < 0.25) that counts as the same audio
-CP_STEP = HOP / SR         # seconds per Chromaprint value
+MATCH_MIN_SECONDS = 6.0  # aligned run (BER < 0.25) that counts as the same audio
+CP_STEP = HOP / SR  # seconds per Chromaprint value
 
 
 # ---------------------------------------------------------------- decoding
 
+
 def has_audio_stream(path: str) -> bool:
-    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
-                        "-of", "json", path], capture_output=True, timeout=120)
+    r = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "json", path],
+        capture_output=True,
+        timeout=120,
+    )
     return bool(json.loads(r.stdout or b"{}").get("streams"))
 
 
 def decode(path: str, seconds: int = MAX_SECONDS) -> np.ndarray:
     """Mono 11 025 Hz samples as int16 (empty when there is no audio)."""
-    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", path, "-vn", "-sn", "-dn", "-map", "0:a:0?",
-                        "-t", str(seconds), "-ac", "1", "-ar", str(SR), "-f", "s16le", "-"],
-                       capture_output=True, timeout=900)
+    r = subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-i",
+            path,
+            "-vn",
+            "-sn",
+            "-dn",
+            "-map",
+            "0:a:0?",
+            "-t",
+            str(seconds),
+            "-ac",
+            "1",
+            "-ar",
+            str(SR),
+            "-f",
+            "s16le",
+            "-",
+        ],
+        capture_output=True,
+        timeout=900,
+    )
     return np.frombuffer(r.stdout, dtype="<i2")
 
 
@@ -59,8 +87,25 @@ def chromaprint(pcm: np.ndarray) -> np.ndarray:
     """Raw Chromaprint values of the samples (fpcalc reads the PCM from stdin)."""
     if len(pcm) < SR * 3:
         return np.zeros(0, np.uint32)
-    r = subprocess.run(["fpcalc", "-format", "s16le", "-rate", str(SR), "-channels", "1", "-raw", "-json",
-                        "-length", str(MAX_SECONDS), "-"], input=pcm.tobytes(), capture_output=True, timeout=300)
+    r = subprocess.run(
+        [
+            "fpcalc",
+            "-format",
+            "s16le",
+            "-rate",
+            str(SR),
+            "-channels",
+            "1",
+            "-raw",
+            "-json",
+            "-length",
+            str(MAX_SECONDS),
+            "-",
+        ],
+        input=pcm.tobytes(),
+        capture_output=True,
+        timeout=300,
+    )
     if r.returncode != 0:
         raise RuntimeError(f"fpcalc: {r.stderr.decode(errors='replace')[:200]}")
     return np.array(json.loads(r.stdout).get("fingerprint") or [], dtype=np.int64).astype(np.uint32)
@@ -77,6 +122,7 @@ def frame_db(pcm: np.ndarray) -> np.ndarray:
 
 
 # ---------------------------------------------------------------- segment keys
+
 
 def segment_keys(pcm: np.ndarray, fp0: np.ndarray | None = None) -> list[str]:
     """Chromaprint values of the voiced audio, taken at SHIFTS sample offsets so that a clip cut
@@ -96,6 +142,7 @@ def segment_keys(pcm: np.ndarray, fp0: np.ndarray | None = None) -> list[str]:
 
 
 # ---------------------------------------------------------------- partial Chromaprint match
+
 
 def popcount32(x: np.ndarray) -> np.ndarray:
     return np.bitwise_count(x.astype(np.uint32))
@@ -120,8 +167,15 @@ def _longest_run(good: np.ndarray) -> tuple[int, int]:
     return int(ends[k] - starts[k]), int(starts[k])
 
 
-def match(a: np.ndarray, b: np.ndarray, ma: np.ndarray | None = None, mb: np.ndarray | None = None,
-          max_ber: float = 0.25, win: int = 16, min_frames: int = 24) -> dict:
+def match(
+    a: np.ndarray,
+    b: np.ndarray,
+    ma: np.ndarray | None = None,
+    mb: np.ndarray | None = None,
+    max_ber: float = 0.25,
+    win: int = 16,
+    min_frames: int = 24,
+) -> dict:
     """Longest aligned common segment of two raw fingerprints over all offsets.
 
     A frame counts as matching when the bit-error rate averaged over ``win`` values
@@ -144,16 +198,19 @@ def match(a: np.ndarray, b: np.ndarray, ma: np.ndarray | None = None, mb: np.nda
         n = min(len(a) - i0, len(b) - j0)
         if n < max(min_frames, best_len + 1):
             continue
-        bits = popcount32(a[i0:i0 + n] ^ b[j0:j0 + n]).astype(np.float32) / 32.0
+        bits = popcount32(a[i0 : i0 + n] ^ b[j0 : j0 + n]).astype(np.float32) / 32.0
         smooth = np.convolve(bits, kernel, mode="same")
-        good = (smooth < max_ber) & ma[i0:i0 + n] & mb[j0:j0 + n]
+        good = (smooth < max_ber) & ma[i0 : i0 + n] & mb[j0 : j0 + n]
         if good.sum() <= best_len:
             continue
         run, start = _longest_run(good)
         if run > best_len:
             best_len = run
-            best = dict(offset_s=round(off * CP_STEP, 2), seconds=round(run * CP_STEP, 2),
-                        ber=round(float(bits[start:start + run].mean()), 3))
+            best = dict(
+                offset_s=round(off * CP_STEP, 2),
+                seconds=round(run * CP_STEP, 2),
+                ber=round(float(bits[start : start + run].mean()), 3),
+            )
     best["matched"] = best["seconds"] >= MATCH_MIN_SECONDS
     return best
 
@@ -172,6 +229,7 @@ def decode_fp(s: str) -> np.ndarray:
 
 # ---------------------------------------------------------------- analysis and record features
 
+
 def analyse(path: str) -> dict:
     """Uncached audio analysis of one media file."""
     if not has_audio_stream(path):
@@ -182,16 +240,22 @@ def analyse(path: str) -> dict:
     silent = voiced < MIN_VOICED_SECONDS
     fp = np.zeros(0, np.uint32) if silent else chromaprint(pcm)
     mask = voiced_mask(pcm, len(fp))
-    return dict(track=True, silent=silent, seconds=round(len(pcm) / SR, 2), voiced_seconds=round(voiced, 2),
-                fp=encode_fp(fp) if len(fp) else "", fp_mask=_b64(np.packbits(mask).tobytes()) if len(fp) else "",
-                keys=[] if silent else segment_keys(pcm, fp))
+    return dict(
+        track=True,
+        silent=silent,
+        seconds=round(len(pcm) / SR, 2),
+        voiced_seconds=round(voiced, 2),
+        fp=encode_fp(fp) if len(fp) else "",
+        fp_mask=_b64(np.packbits(mask).tobytes()) if len(fp) else "",
+        keys=[] if silent else segment_keys(pcm, fp),
+    )
 
 
 def fingerprint(res: dict) -> tuple[np.ndarray, np.ndarray]:
     """(fingerprint, voiced mask) of a cached analysis, ready for ``match``."""
     fp = decode_fp(res.get("fp", ""))
     raw = zlib.decompress(base64.b64decode(res["fp_mask"])) if res.get("fp_mask") else b""
-    mask = np.unpackbits(np.frombuffer(raw, np.uint8))[:len(fp)].astype(bool)
+    mask = np.unpackbits(np.frombuffer(raw, np.uint8))[: len(fp)].astype(bool)
     return fp, mask if len(mask) == len(fp) else np.ones(len(fp), bool)
 
 
@@ -203,5 +267,9 @@ def apply(rec, res: dict, rel: str) -> dict:
         rec.add("audio_segment", k)
     if res.get("fp"):
         rec.info.setdefault("audio_fingerprints", []).append(dict(source=rel, fp=res["fp"], fp_mask=res["fp_mask"]))
-    return dict(audio_track=res["track"], audio_silent=res["silent"], audio_voiced_s=res["voiced_seconds"],
-                audio_keys=len(res["keys"]))
+    return dict(
+        audio_track=res["track"],
+        audio_silent=res["silent"],
+        audio_voiced_s=res["voiced_seconds"],
+        audio_keys=len(res["keys"]),
+    )

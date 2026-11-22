@@ -5,6 +5,7 @@ the file's SHA-256 and an analysis version, so a re-run only decodes new files.
 OCR text is appended to the item text (so text similarity sees it); fields that
 OCR reads reliably become typed features (see ocr.ad_fields).
 """
+
 from __future__ import annotations
 
 import datetime as dt
@@ -40,6 +41,7 @@ def cached(cache_dir: str, kind: str, digest: str, version: int, compute) -> dic
 
 # ---------------------------------------------------------------- analyses (cacheable, no Record access)
 
+
 def analyse_screenshot(path: str) -> dict:
     """Visual hash, provenance and OCR lines of one screenshot."""
     with open(path, "rb") as fh:
@@ -48,9 +50,13 @@ def analyse_screenshot(path: str) -> dict:
     prov = images.provenance(raw, im)
     rgb = images.to_rgb(im)
     vh = images.visual_hash(rgb)
-    res = dict(size=list(rgb.size), phash=vh.phash if vh else None, dhash=vh.dhash if vh else None,
-               provenance=dict(c2pa=sorted(prov["c2pa"]), software=sorted(prov["software"]), ai=prov["ai"]),
-               ocr={})
+    res = dict(
+        size=list(rgb.size),
+        phash=vh.phash if vh else None,
+        dhash=vh.dhash if vh else None,
+        provenance=dict(c2pa=sorted(prov["c2pa"]), software=sorted(prov["software"]), ai=prov["ai"]),
+        ocr={},
+    )
     if ocr.available():
         grey = ocr.prepare_screenshot(rgb)
         res["ocr"] = ocr.lines_to_json(ocr.run_tesseract(grey), grey.height, rgb.height > 1.5 * rgb.width)
@@ -66,16 +72,19 @@ def analyse_page_image(path: str) -> dict:
 
 # ---------------------------------------------------------------- applying results to a record
 
+
 def add_ocr_text(rec: Record, lines: list[str]) -> None:
     """Append OCR text to the record and add its creative-text shingles (same function as for Ad Library ads).
     Platform chrome lines (Ad Library card, feed buttons, comment forms) are dropped before shingling."""
     from ftf.discover.to_records import creative_shingles  # lazy: to_records imports this module
+
     text = "\n".join(ln for ln in lines if ln)
     if not text:
         return
     rec.ocr.append(text)
     for g in creative_shingles("\n".join(ocr.creative_lines(text.splitlines()))):
         rec.add("ocr_shingle", g)
+
 
 def apply_ad_fields(rec: Record, ocr_res: dict, page_urls: list[str]) -> dict:
     """Typed features from OCR ad fields; returns the fields. A phone URL-bar domain is the landing page,
@@ -109,8 +118,10 @@ def filename_timestamps(rec: Record, path: str) -> None:
         rec.timestamp("media.filename", f"{m.group(1)} {m.group(2)}")
     m = re.search(r"(\d\d)-(\d\d)-(20\d\d) (\d\d)-(\d\d)-(\d\d)", base)
     if m:
-        rec.timestamp("media.filename", f"{m.group(3)}-{m.group(1)}-{m.group(2)} "
-                                        f"{m.group(4)}{m.group(5)}{m.group(6)} (ambiguous d/m)")
+        rec.timestamp(
+            "media.filename",
+            f"{m.group(3)}-{m.group(1)}-{m.group(2)} {m.group(4)}{m.group(5)}{m.group(6)} (ambiguous d/m)",
+        )
 
 
 def screenshot_features(rec: Record, path: str, rel: str, cache_dir: str, page_urls: list[str]) -> None:
@@ -121,8 +132,9 @@ def screenshot_features(rec: Record, path: str, rel: str, cache_dir: str, page_u
     res = cached(cache_dir, "image", digest, SCREENSHOT_VERSION, lambda: analyse_screenshot(path))
     if res["phash"]:
         rec.add("screenshot_phash", res["phash"])
-        rec.info.setdefault("visual_hashes", []).append(dict(kind="screenshot", source=rel, phash=res["phash"],
-                                                             dhash=res["dhash"], size=res["size"]))
+        rec.info.setdefault("visual_hashes", []).append(
+            dict(kind="screenshot", source=rel, phash=res["phash"], dhash=res["dhash"], size=res["size"])
+        )
     prov = res["provenance"]
     add_provenance(rec, dict(c2pa=set(prov["c2pa"]), software=set(prov["software"]), ai=prov["ai"]), rel)
     text = ocr.readable_text(ocr.lines_from_json(res["ocr"]))
@@ -132,8 +144,9 @@ def screenshot_features(rec: Record, path: str, rel: str, cache_dir: str, page_u
     rec.info["media"].append(dict(file=rel, kind="image", phash=res["phash"], ocr_lines=len(text), ocr_fields=fields))
 
 
-def video_features(rec: Record, path: str, rel: str, cache_dir: str, page_urls: list[str], run_video: bool,
-                   kind: str = "video") -> None:
+def video_features(
+    rec: Record, path: str, rel: str, cache_dir: str, page_urls: list[str], run_video: bool, kind: str = "video"
+) -> None:
     """Frame hashes, on-screen text, ad fields and provenance of one video (skipped analysis with --no-video)."""
     digest = file_sha256(path)
     rec.source("media", rel)
@@ -161,7 +174,8 @@ def _apply_video(rec: Record, res: dict, rel: str, page_urls: list[str], kind: s
         rec.add("video_frame_phash", fh["phash"])
     rec.info.setdefault("visual_hashes", []).extend(
         dict(kind="video_frame", source=f"{rel}#{fh['frame']}", phash=fh["phash"], dhash=fh["dhash"])
-        for fh in res["frame_hashes"])
+        for fh in res["frame_hashes"]
+    )
     prov = res["provenance"]
     add_provenance(rec, dict(c2pa=set(prov["c2pa"]), software=set(prov["software"]), ai=prov["ai"]), rel)
     segments = video.transcript(ocr.lines_from_json(res["ocr"]))
@@ -169,9 +183,19 @@ def _apply_video(rec: Record, res: dict, rel: str, page_urls: list[str], kind: s
     add_ocr_text(rec, segments)
     fields = apply_ad_fields(rec, res["ocr"], page_urls)
     rec.timestamp("video.creation_time", res.get("creation_time"))
-    rec.info["media"].append(dict(file=rel, kind=kind, duration=res["duration"], n_frames_hashed=len(res["frame_hashes"]),
-                                  region=res["region"], ocr_frames=res["ocr_frames"],
-                                  transcript_chars=sum(len(t) for t in segments), ocr_fields=fields, **extra))
+    rec.info["media"].append(
+        dict(
+            file=rel,
+            kind=kind,
+            duration=res["duration"],
+            n_frames_hashed=len(res["frame_hashes"]),
+            region=res["region"],
+            ocr_frames=res["ocr_frames"],
+            transcript_chars=sum(len(t) for t in segments),
+            ocr_fields=fields,
+            **extra,
+        )
+    )
 
 
 def ytdlp_features(rec: Record, path: str, rel: str) -> None:
@@ -186,15 +210,15 @@ def ytdlp_features(rec: Record, path: str, rel: str) -> None:
     rec.add("title", d.get("title"))
     rec.info["title"] = rec.info["title"] or d.get("title") or ""
     if d.get("epoch"):
-        stamp = dt.datetime.fromtimestamp(d["epoch"], dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        stamp = dt.datetime.fromtimestamp(d["epoch"], dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         rec.timestamp("ytdlp.epoch", stamp)
     rec.info["ytdlp_extractor"] = d.get("extractor")
 
 
 # ---------------------------------------------------------------- images saved with a page
 
-PAGE_IMAGE_MIN_SIDE = 200   # smaller images are icons, avatars and buttons
-PAGE_IMAGE_MAX = 8          # images read per item, largest first
+PAGE_IMAGE_MIN_SIDE = 200  # smaller images are icons, avatars and buttons
+PAGE_IMAGE_MAX = 8  # images read per item, largest first
 PAGE_IMAGE_VERSION = 1
 
 
@@ -202,6 +226,7 @@ def page_image_candidates(assets: list) -> list[tuple[str, str]]:
     """(path, sha256) of the largest distinct on-disk page images with a short side >= PAGE_IMAGE_MIN_SIDE."""
     from ftf.extractor.assets import is_library
     from ftf.extractor.common import norm_asset_name, sha256
+
     seen, cands = set(), []
     for a in assets:
         if not a.path or images.is_svg(a.name, a.body) or not images.is_image_bytes(norm_asset_name(a.name), a.body):
@@ -213,7 +238,7 @@ def page_image_candidates(assets: list) -> list[tuple[str, str]]:
             continue
         seen.add(digest)
         try:
-            w, h = images.load_image(a.body).size   # header only, pixels are not decoded here
+            w, h = images.load_image(a.body).size  # header only, pixels are not decoded here
         except Exception:
             continue
         if min(w, h) >= PAGE_IMAGE_MIN_SIDE:
@@ -244,9 +269,11 @@ def page_image_features(rec: Record, assets: list, cache_dir: str, rel) -> None:
 
 # ---------------------------------------------------------------- HLS playlists (.m3u8 + .ts segments)
 
+
 def _playlist_segments(path: str) -> list[str]:
     """Segment file names listed in an .m3u8 playlist, in order (URIs reduced to their file name)."""
     from ftf.extractor.common import norm_asset_name
+
     with open(path, encoding="utf-8", errors="replace") as fh:
         return [norm_asset_name(ln.strip()) for ln in fh if ln.strip() and not ln.startswith("#")]
 
@@ -255,6 +282,7 @@ def group_playlists(paths: list[str]) -> list[tuple[str, list[str]]]:
     """Video units: (label path, files in play order). Segments listed by an .m3u8 next to them form one
     unit labelled with the playlist; every other video is a unit of its own."""
     from ftf.extractor.common import norm_asset_name, strip_save_suffix
+
     units, used = [], set()
     for d in sorted({os.path.dirname(p) for p in paths}):
         try:
@@ -281,12 +309,21 @@ def group_playlists(paths: list[str]) -> list[tuple[str, list[str]]]:
     return sorted(units, key=lambda u: u[0])
 
 
-def playlist_features(rec: Record, playlist: str, segments: list[str], rel, cache_dir: str, page_urls: list[str],
-                      run_video: bool, kind: str = "page_video") -> None:
+def playlist_features(
+    rec: Record,
+    playlist: str,
+    segments: list[str],
+    rel,
+    cache_dir: str,
+    page_urls: list[str],
+    run_video: bool,
+    kind: str = "page_video",
+) -> None:
     """One video from the locally saved segments of a playlist: the MPEG-TS segments are concatenated
     byte-wise (valid for TS) into a temporary file under the cache dir, analysed once, then removed."""
     import hashlib
     import tempfile
+
     for s in segments:
         rec.source("media", rel(s))
         rec.add("media_sha256", file_sha256(s)[:20])
@@ -308,11 +345,32 @@ def playlist_features(rec: Record, playlist: str, segments: list[str], rel, cach
                 with open(listing, "w", encoding="utf-8") as fh:
                     fh.writelines("file '" + os.path.abspath(s).replace("'", "'\\''") + "'\n" for s in segments)
                 # concat demuxer with stream copy: timestamps continue across segments (no re-encoding)
-                r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "concat", "-safe", "0",
-                                    "-i", listing, "-map", "0", "-c", "copy", "-f", "mpegts", tmp],
-                                   capture_output=True, timeout=600)
+                r = subprocess.run(
+                    [
+                        "ffmpeg",
+                        "-nostdin",
+                        "-v",
+                        "error",
+                        "-y",
+                        "-f",
+                        "concat",
+                        "-safe",
+                        "0",
+                        "-i",
+                        listing,
+                        "-map",
+                        "0",
+                        "-c",
+                        "copy",
+                        "-f",
+                        "mpegts",
+                        tmp,
+                    ],
+                    capture_output=True,
+                    timeout=600,
+                )
                 if r.returncode != 0 or not os.path.getsize(tmp):
-                    with open(tmp, "wb") as out:      # fallback: MPEG-TS segments can be joined byte-wise
+                    with open(tmp, "wb") as out:  # fallback: MPEG-TS segments can be joined byte-wise
                         for s in segments:
                             with open(s, "rb") as fh:
                                 while chunk := fh.read(1 << 20):
@@ -322,6 +380,7 @@ def playlist_features(rec: Record, playlist: str, segments: list[str], rel, cach
                 for p in (tmp, listing):
                     if os.path.exists(p):
                         os.remove(p)
+
         return compute
 
     res = cached(cache_dir, "playlist", digest, VIDEO_VERSION, joined(video.analyse))

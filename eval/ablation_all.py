@@ -22,6 +22,7 @@ and components: removing a family never changes another family's hits, so this e
 A different TOML (--config) gets its own corpus and hits. Rule-based scorers replace edge_at.
 Nothing in ftf/ or config/ is modified.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -38,8 +39,20 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from ftf.graph import (LEVEL_RANK, Config, Corpus, Edge, apply_chaining_guard, components, edge_at,  # noqa: E402
-                       enrich_generic, enrich_with_rdap, load_items, merge_visual_hashes, pair_hits)
+from ftf.graph import (  # noqa: E402
+    LEVEL_RANK,
+    Config,
+    Corpus,
+    Edge,
+    apply_chaining_guard,
+    components,
+    edge_at,
+    enrich_generic,
+    enrich_with_rdap,
+    load_items,
+    merge_visual_hashes,
+    pair_hits,
+)
 
 CONFIG = os.path.join(ROOT, "config", "relations.toml")
 CYR = re.compile("[Ѐ-ӿ]")
@@ -50,6 +63,7 @@ def log(*a):
 
 
 # ---------------------------------------------------------------- variants
+
 
 def without(cfg: Config, drop: set[str]) -> Config:
     c = copy.copy(cfg)
@@ -72,15 +86,21 @@ class Variant:
         return edge_at(a, b, level, corpus, hits)
 
 
-def make_rule(strong: set[str], copy_fams: set[str], need_copies: int = 2, min_strength: float = 0.5,
-              name: str = "", strong_min: float | None = None):
+def make_rule(
+    strong: set[str],
+    copy_fams: set[str],
+    need_copies: int = 2,
+    min_strength: float = 0.5,
+    name: str = "",
+    strong_min: float | None = None,
+):
     """Link when one strong family matches, or >= need_copies copy families match (each at
     strength >= min_strength, tier <= level, not corroboration-only). Conflict vetoes still apply.
     Edge weight = number of matching signals (so the chaining guard cuts single-signal bridges)."""
+
     def rule(a, b, level, corpus, hits):
         rank = LEVEL_RANK[level]
-        ok = [h for h in hits if not h.corroboration_only and LEVEL_RANK[h.tier] <= rank
-              and h.strength >= min_strength]
+        ok = [h for h in hits if not h.corroboration_only and LEVEL_RANK[h.tier] <= rank and h.strength >= min_strength]
         smin = min_strength if strong_min is None else strong_min
         n_strong = sum(h.family in strong and h.strength >= smin for h in ok)
         n_copy = sum(h.family in copy_fams for h in ok)
@@ -89,11 +109,13 @@ def make_rule(strong: set[str], copy_fams: set[str], need_copies: int = 2, min_s
         w = float(n_strong + n_copy) if linked else 0.0
         fams = [h.family for h in ok]
         return Edge(a.id, b.id, level, w, w, 0.0, 0.0, 0.0, fams, hits)
+
     rule.__name__ = name
     return rule
 
 
 # ---------------------------------------------------------------- datasets
+
 
 class Dataset:
     name = ""
@@ -101,8 +123,8 @@ class Dataset:
     big = False
 
     def __init__(self):
-        self.items = []        # list of Item (cfg independent, enriched)
-        self.state = {}        # cfg_key -> (corpus, pair -> hits)
+        self.items = []  # list of Item (cfg independent, enriched)
+        self.state = {}  # cfg_key -> (corpus, pair -> hits)
 
     def corpus_for(self, key, cfg, items=None):
         items = self.items if items is None else items
@@ -110,6 +132,7 @@ class Dataset:
         ids = sorted(corpus.items)
         if self.big:
             from eval.datasets_eval import candidate_pairs
+
             pairs = candidate_pairs(corpus)
         else:
             pairs = itertools.combinations(ids, 2)
@@ -184,7 +207,9 @@ class Ext(Dataset):
         self.items = load_items(feats)
         enrich_with_rdap(self.items, rdap)
         enrich_generic(self.items, None)
-        merge_visual_hashes(self.items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12))
+        merge_visual_hashes(
+            self.items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12)
+        )
         self.exp = json.load(open(expected, encoding="utf-8"))["items"]
 
     def score(self, key, cfg, v):
@@ -194,9 +219,13 @@ class Ext(Dataset):
         for level in self.levels:
             groups, _ = graph(corpus, hits, level, v)
             r = pairwise(groups, {i: self.exp[i][level] for i in sure})
-            neg = sum(1 for g in groups if len(g) > 1
-                      and any(str(self.exp.get(m, {}).get("bucket")) in ("3", "4") for m in g)
-                      and any(str(self.exp.get(m, {}).get("bucket")) not in ("3", "4") for m in g))
+            neg = sum(
+                1
+                for g in groups
+                if len(g) > 1
+                and any(str(self.exp.get(m, {}).get("bucket")) in ("3", "4") for m in g)
+                and any(str(self.exp.get(m, {}).get("bucket")) not in ("3", "4") for m in g)
+            )
             out[level] = dict(p=r["p"], r=r["r"], neg=neg)
         return out
 
@@ -209,7 +238,9 @@ class Sample(Dataset):
         self.items = load_items(feats)
         enrich_with_rdap(self.items, rdap)
         enrich_generic(self.items, data)
-        merge_visual_hashes(self.items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12))
+        merge_visual_hashes(
+            self.items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12)
+        )
         self.truth = json.load(open(truth, encoding="utf-8"))["campaign"]["by_identifiers"]
 
     def score(self, key, cfg, v):
@@ -245,8 +276,9 @@ class Synth(Dataset):
             enrich_generic(items, None)
             merge_visual_hashes(items, cfg.scoring["phash_max_distance"])
             return items
+
         self.single = {m["id"]: build(originals + [synth[m["id"]]]) for m in self.manifest}
-        self.items = build(originals + [synth[m["id"]] for m in self.manifest])   # batch ALL
+        self.items = build(originals + [synth[m["id"]] for m in self.manifest])  # batch ALL
 
     def prepare(self, key, cfg):
         if key not in self.state:
@@ -287,9 +319,18 @@ class Synth(Dataset):
             for i in orig:
                 by[t[i]].add(where[i])
             splits = sum(len(s) > 1 for s in by.values())
-            negs = sum(1 for g in groups for x in g if x.startswith("neg_") and any(not y.startswith("neg_") for y in g))
-            res[level] = dict(attach=c["ok_attach"], new=c["ok_new"], wrong=c["wrong"], amb=c["ambiguous"],
-                              merges=merges, splits=splits, neg_grouped=negs)
+            negs = sum(
+                1 for g in groups for x in g if x.startswith("neg_") and any(not y.startswith("neg_") for y in g)
+            )
+            res[level] = dict(
+                attach=c["ok_attach"],
+                new=c["ok_new"],
+                wrong=c["wrong"],
+                amb=c["ambiguous"],
+                merges=merges,
+                splits=splits,
+                neg_grouped=negs,
+            )
         res["per_op"] = {op: {f"{lv}": cnt[(lv, True)] for lv in self.levels} for op, cnt in per_op.items()}
         return res
 
@@ -303,8 +344,12 @@ class Disc(Dataset):
         super().__init__()
         self.items = load_items(feats)
         enrich_generic(self.items, None)
-        merge_visual_hashes(self.items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12))
-        self.page = {it.id: min(it.features.get("ad_library_page_id", {None}) - {None}, default=None) for it in self.items}
+        merge_visual_hashes(
+            self.items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12)
+        )
+        self.page = {
+            it.id: min(it.features.get("ad_library_page_id", {None}) - {None}, default=None) for it in self.items
+        }
         self.pname = {it.id: min(it.features.get("ad_library_page_name", {""}), default="") for it in self.items}
         self.cyr = {i for i, n in self.pname.items() if CYR.search(n)}
 
@@ -322,9 +367,15 @@ class Disc(Dataset):
             xtb = {g_of[i] for i, p in self.page.items() if p == self.XTB_GENUINE}
             xtb_bad = sum(1 for i, p in self.page.items() if p in self.XTB_FAKES and g_of[i] in xtb)
             cross = [sorted({self.pname[m] for m in g}) for g in groups if len({self.page[m] for m in g}) > 1]
-            out[level] = dict(p=r["p"], r=r["r"], cyr_groups=len(cyr_groups),
-                              cyr_max_pages=max((len(s) for s in cyr_pages_by_group.values()), default=0),
-                              xtb_merged=xtb_bad, cross_groups=len(cross), cross=cross)
+            out[level] = dict(
+                p=r["p"],
+                r=r["r"],
+                cyr_groups=len(cyr_groups),
+                cyr_max_pages=max((len(s) for s in cyr_pages_by_group.values()), default=0),
+                xtb_merged=xtb_bad,
+                cross_groups=len(cross),
+                cross=cross,
+            )
         return out
 
 
@@ -334,6 +385,7 @@ class Purino(Dataset):
     def __init__(self, feats, cfg):
         super().__init__()
         from eval.datasets_eval import load as dload
+
         items, extras = dload([feats], None, set(), None, None, set())
         enrich_generic(items, None)
         merge_visual_hashes(items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12))
@@ -362,6 +414,7 @@ class Netlab(Dataset):
     def __init__(self, feats, cfg):
         super().__init__()
         from eval.datasets_eval import load as dload
+
         items, extras = dload([feats], None, set(), None, None, set())
         enrich_generic(items, None)
         merge_visual_hashes(items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12))
@@ -382,6 +435,7 @@ class PP(Dataset):
     def __init__(self, feats, html_root, cfg, split_mod=4):
         super().__init__()
         from eval.datasets_eval import load as dload
+
         items, extras = dload([feats], html_root, set(), None, split_mod, {1})
         enrich_generic(items, html_root)
         merge_visual_hashes(items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12))
@@ -404,27 +458,40 @@ class PP(Dataset):
                     c = "pp_same" if ta == tb else "pp_other"
                 cls[c] += 1
             mixed = sum(1 for g in groups if len({self.meta[m][0] for m in g}) > 1)
-            out[level] = dict(bb_other=cls["bb_other"], b_phish=cls["b_phish"], pp_other=cls["pp_other"],
-                              pp_same=cls["pp_same"], mixed_groups=mixed, largest=max((len(g) for g in groups), default=0))
+            out[level] = dict(
+                bb_other=cls["bb_other"],
+                b_phish=cls["b_phish"],
+                pp_other=cls["pp_other"],
+                pp_same=cls["pp_same"],
+                mixed_groups=mixed,
+                largest=max((len(g) for g in groups), default=0),
+            )
         return out
 
 
 # ---------------------------------------------------------------- formatting
 
+
 def cell(ds: str, r: dict) -> str:
     if ds == "ext":
         c, o = r["campaign"], r["operator"]
-        return f"{c['p']:.2f}/{c['r']:.2f} · {o['p']:.2f}/{o['r']:.2f}" + (f" ·neg{c['neg']}+{o['neg']}" if c["neg"] + o["neg"] else "")
+        return f"{c['p']:.2f}/{c['r']:.2f} · {o['p']:.2f}/{o['r']:.2f}" + (
+            f" ·neg{c['neg']}+{o['neg']}" if c["neg"] + o["neg"] else ""
+        )
     if ds == "sample":
         return f"{r['loo']}/{r['n']} · {r['pr']['p']:.2f}/{r['pr']['r']:.2f}"
     if ds == "synth":
         c, t = r["campaign"], r["tooling"]
-        return (f"c {c['attach']}+{c['new']} w{c['wrong']} · t {t['attach']}+{t['new']} w{t['wrong']}"
-                f" · b {c['merges']}/{c['splits']}/{c['neg_grouped']}")
+        return (
+            f"c {c['attach']}+{c['new']} w{c['wrong']} · t {t['attach']}+{t['new']} w{t['wrong']}"
+            f" · b {c['merges']}/{c['splits']}/{c['neg_grouped']}"
+        )
     if ds == "disc":
         c, o = r["campaign"], r["operator"]
-        return (f"{c['p']:.2f}/{c['r']:.2f} · cyr {c['cyr_groups']}g · xtb {c['xtb_merged']}/{o['xtb_merged']}"
-                f" · x{c['cross_groups']}")
+        return (
+            f"{c['p']:.2f}/{c['r']:.2f} · cyr {c['cyr_groups']}g · xtb {c['xtb_merged']}/{o['xtb_merged']}"
+            f" · x{c['cross_groups']}"
+        )
     if ds == "purino":
         return f"{r['p']:.2f}/{r['r']:.2f} · mix {r['mixed']}"
     if ds == "netlab":
@@ -459,15 +526,37 @@ def strip(r):
 # ---------------------------------------------------------------- main
 
 FAMILY_GROUPS = {
-    "page tier (all)": {"same_landing", "shared_page_assets", "shared_visuals", "same_copy", "same_layout",
-                        "similar_html", "near_identical_text"},
-    "exact-copy content": {"shared_page_assets", "shared_visuals", "same_copy", "near_identical_text",
-                           "similar_html", "same_layout", "reused_image", "creative_text"},
+    "page tier (all)": {
+        "same_landing",
+        "shared_page_assets",
+        "shared_visuals",
+        "same_copy",
+        "same_layout",
+        "similar_html",
+        "near_identical_text",
+    },
+    "exact-copy content": {
+        "shared_page_assets",
+        "shared_visuals",
+        "same_copy",
+        "near_identical_text",
+        "similar_html",
+        "same_layout",
+        "reused_image",
+        "creative_text",
+    },
     "text families": {"same_copy", "near_identical_text", "creative_text", "narrative", "narrative_entities"},
     "identifiers": {"same_landing", "tracker_campaign", "ad_page", "ad_creative", "ad_account", "operator_account"},
     "operator non-identifiers": {"shared_backend_host", "tracking_vocabulary", "affiliate_keys"},
-    "tooling / kit": {"kit_template", "backend_shape", "kit_paths", "kit_runtime", "page_structure", "dom_skeleton",
-                      "reused_image"},
+    "tooling / kit": {
+        "kit_template",
+        "backend_shape",
+        "kit_paths",
+        "kit_runtime",
+        "page_structure",
+        "dom_skeleton",
+        "reused_image",
+    },
     "infrastructure (RDAP)": {"registrar_ns", "registration_batch"},
     "ad-only families": {"ad_page", "ad_creative", "creative_text", "ad_display", "ad_cta", "media_provenance"},
     "offer names": {"same_offer"},
@@ -502,12 +591,23 @@ def main():
             if hasattr(d, "state_scam"):
                 d.state_scam = {}
     loaders = {
-        "ext": lambda: Ext(f"{sc}/merged_feats", f"{sc}/external/expected_grouping.json",
-                           f"{sc}/infra/rdap_summary.json", full),
-        "sample": lambda: Sample(os.path.join(ROOT, "out/features"), os.path.join(ROOT, "eval/truth.json"),
-                                 f"{sc}/infra/rdap_summary.json", a.data, full),
-        "synth": lambda: Synth(os.path.join(ROOT, "out/features"), f"{sc}/synth", os.path.join(ROOT, "eval/truth.json"),
-                               f"{sc}/infra/rdap_summary.json", full),
+        "ext": lambda: Ext(
+            f"{sc}/merged_feats", f"{sc}/external/expected_grouping.json", f"{sc}/infra/rdap_summary.json", full
+        ),
+        "sample": lambda: Sample(
+            os.path.join(ROOT, "out/features"),
+            os.path.join(ROOT, "eval/truth.json"),
+            f"{sc}/infra/rdap_summary.json",
+            a.data,
+            full,
+        ),
+        "synth": lambda: Synth(
+            os.path.join(ROOT, "out/features"),
+            f"{sc}/synth",
+            os.path.join(ROOT, "eval/truth.json"),
+            f"{sc}/infra/rdap_summary.json",
+            full,
+        ),
         "disc": lambda: Disc(os.path.join(ROOT, "data/discover/features"), full),
         "purino": lambda: Purino(f"{sc}/ds/purino_feats", full),
         "netlab": lambda: Netlab(f"{sc}/ds/netlab60", full),
@@ -528,7 +628,9 @@ def main():
         variants += [Variant(f"−{f}", drop={f}) for f in sorted(full.families)]
         variants += [Variant(f"−[{g}]", drop=fs & set(full.families)) for g, fs in FAMILY_GROUPS.items()]
         variants.append(Variant("−[corroboration-only (all)]", drop=corr))
-        variants.append(Variant("−[all tier tooling]", drop={f for f, x in full.families.items() if x.tier == "tooling"}))
+        variants.append(
+            Variant("−[all tier tooling]", drop={f for f, x in full.families.items() if x.tier == "tooling"})
+        )
     else:
         for key in cfgs:
             if key != "full":
@@ -548,15 +650,24 @@ def main():
         with open(a.json, "w", encoding="utf-8") as fh:
             json.dump(results, fh, ensure_ascii=False, indent=1)
     base = strip(results["full"])
-    L = [f"# ablation_all ({a.mode})", "", LEGEND, "", "| variant | " + " | ".join(datasets) + " |",
-         "|---|" + "---|" * len(datasets)]
+    L = [
+        f"# ablation_all ({a.mode})",
+        "",
+        LEGEND,
+        "",
+        "| variant | " + " | ".join(datasets) + " |",
+        "|---|" + "---|" * len(datasets),
+    ]
     for name, r in results.items():
         sr = strip(r)
         changed = [k for k in datasets if sr[k] != base[k]]
         if name != "full" and a.mode == "ablation" and not changed:
             continue
-        L.append(f"| {name} | " + " | ".join(("**" + cell(k, r[k]) + "**") if k in changed else cell(k, r[k])
-                                             for k in datasets) + " |")
+        L.append(
+            f"| {name} | "
+            + " | ".join(("**" + cell(k, r[k]) + "**") if k in changed else cell(k, r[k]) for k in datasets)
+            + " |"
+        )
     if a.mode == "ablation":
         unchanged = [n for n, r in results.items() if n != "full" and strip(r) == base]
         L += ["", f"No change on any dataset ({len(unchanged)}): " + ", ".join(unchanged)]
@@ -568,41 +679,84 @@ def main():
 
 def rule_variants(full: Config) -> list[Variant]:
     ids = {f for f, x in full.families.items() if x.identifier}
-    copy_core = {"shared_page_assets", "shared_visuals", "same_copy", "near_identical_text", "similar_html",
-                 "same_layout", "creative_text", "reused_image"}
+    copy_core = {
+        "shared_page_assets",
+        "shared_visuals",
+        "same_copy",
+        "near_identical_text",
+        "similar_html",
+        "same_layout",
+        "creative_text",
+        "reused_image",
+    }
     kit = {"kit_template", "backend_shape", "kit_paths", "kit_runtime", "page_structure"}
     return [
         Variant("rule A: id or domain or 2 copies", rule=make_rule(ids | {"shared_domain"}, copy_core)),
-        Variant("rule B: A + assets strong", rule=make_rule(ids | {"shared_domain", "shared_page_assets"},
-                                                            copy_core - {"shared_page_assets"})),
-        Variant("rule C: B + backend host strong", rule=make_rule(
-            ids | {"shared_domain", "shared_page_assets", "shared_backend_host"}, copy_core - {"shared_page_assets"})),
-        Variant("rule D: C + kit/offer as copies", rule=make_rule(
-            ids | {"shared_domain", "shared_page_assets", "shared_backend_host"},
-            (copy_core - {"shared_page_assets"}) | kit | {"same_offer", "affiliate_keys", "tracking_vocabulary"})),
+        Variant(
+            "rule B: A + assets strong",
+            rule=make_rule(ids | {"shared_domain", "shared_page_assets"}, copy_core - {"shared_page_assets"}),
+        ),
+        Variant(
+            "rule C: B + backend host strong",
+            rule=make_rule(
+                ids | {"shared_domain", "shared_page_assets", "shared_backend_host"}, copy_core - {"shared_page_assets"}
+            ),
+        ),
+        Variant(
+            "rule D: C + kit/offer as copies",
+            rule=make_rule(
+                ids | {"shared_domain", "shared_page_assets", "shared_backend_host"},
+                (copy_core - {"shared_page_assets"}) | kit | {"same_offer", "affiliate_keys", "tracking_vocabulary"},
+            ),
+        ),
     ]
 
 
 def simple_rule_variants() -> list[Variant]:
     """Rules over the families of eval/proposals/relations_simple.toml."""
-    strong = {"same_landing", "campaign_id", "operator_id", "shared_domain", "shared_page_assets", "shared_visuals",
-              "shared_backend_host", "creative_text", "reused_image", "same_kit"}
+    strong = {
+        "same_landing",
+        "campaign_id",
+        "operator_id",
+        "shared_domain",
+        "shared_page_assets",
+        "shared_visuals",
+        "shared_backend_host",
+        "creative_text",
+        "reused_image",
+        "same_kit",
+    }
     weak = {"same_copy", "near_identical_text", "same_offer"}
     return [
-        Variant("rule E (simple families): one strong signal or 2 weak", "relations_simple",
-                rule=make_rule(strong, weak)),
-        Variant("rule F: E, visuals weak", "relations_simple",
-                rule=make_rule(strong - {"shared_visuals"}, weak | {"shared_visuals"})),
-        Variant("rule G: E, strength >= 0.3", "relations_simple",
-                rule=make_rule(strong, weak, min_strength=0.3)),
-        Variant("rule H: one strong signal (rarity >= 0.9) or any 2 signals (>= 0.3)", "relations_simple",
-                rule=make_rule(strong, strong | weak, min_strength=0.3, strong_min=0.9)),
-        Variant("rule I: H with strong rarity >= 0.8", "relations_simple",
-                rule=make_rule(strong, strong | weak, min_strength=0.3, strong_min=0.8)),
-        Variant("rule J: one strong signal (>= 0.9) or 2 weak (>= 0.5)", "relations_simple",
-                rule=make_rule(strong, weak, min_strength=0.5, strong_min=0.9)),
-        Variant("rule K: one strong signal (>= 0.9) or any 2 signals (>= 0.5)", "relations_simple",
-                rule=make_rule(strong, strong | weak, min_strength=0.5, strong_min=0.9)),
+        Variant(
+            "rule E (simple families): one strong signal or 2 weak", "relations_simple", rule=make_rule(strong, weak)
+        ),
+        Variant(
+            "rule F: E, visuals weak",
+            "relations_simple",
+            rule=make_rule(strong - {"shared_visuals"}, weak | {"shared_visuals"}),
+        ),
+        Variant("rule G: E, strength >= 0.3", "relations_simple", rule=make_rule(strong, weak, min_strength=0.3)),
+        Variant(
+            "rule H: one strong signal (rarity >= 0.9) or any 2 signals (>= 0.3)",
+            "relations_simple",
+            rule=make_rule(strong, strong | weak, min_strength=0.3, strong_min=0.9),
+        ),
+        Variant(
+            "rule I: H with strong rarity >= 0.8",
+            "relations_simple",
+            rule=make_rule(strong, strong | weak, min_strength=0.3, strong_min=0.8),
+        ),
+        Variant(
+            "rule J: one strong signal (>= 0.9) or 2 weak (>= 0.5)",
+            "relations_simple",
+            rule=make_rule(strong, weak, min_strength=0.5, strong_min=0.9),
+        ),
+        Variant(
+            "rule K: one strong signal (>= 0.9) or any 2 signals (>= 0.5)",
+            "relations_simple",
+            rule=make_rule(strong, strong | weak, min_strength=0.5, strong_min=0.9),
+        ),
     ]
 
 

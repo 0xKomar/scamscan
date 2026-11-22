@@ -6,14 +6,27 @@
 Tables are created on first use for SQLite. For Postgres the same DDL is in
 ftf/storage/schema.sql and is applied by a human (see CLAUDE.md, Database).
 """
+
 from __future__ import annotations
 
 import datetime as dt
 import os
 from functools import cache
 
-from sqlalchemy import (JSON, Column, Engine, Float, Integer, MetaData, String, Table, Text, create_engine, delete,
-                        select)
+from sqlalchemy import (
+    JSON,
+    Column,
+    Engine,
+    Float,
+    Integer,
+    MetaData,
+    String,
+    Table,
+    Text,
+    create_engine,
+    delete,
+    select,
+)
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
@@ -24,7 +37,8 @@ from ftf.storage.repository import Store
 metadata = MetaData()
 
 materials_t = Table(
-    "materials", metadata,
+    "materials",
+    metadata,
     Column("id", String, primary_key=True),
     Column("source", String, nullable=False, index=True),
     Column("parent", String),
@@ -37,7 +51,8 @@ materials_t = Table(
     Column("updated_at", String, nullable=False),
 )
 runs_t = Table(
-    "runs", metadata,
+    "runs",
+    metadata,
     Column("id", String, primary_key=True),
     Column("created_at", String, nullable=False, index=True),
     Column("status", String, nullable=False),
@@ -45,7 +60,8 @@ runs_t = Table(
     Column("stages", JSON, nullable=False),
 )
 campaigns_t = Table(
-    "campaigns", metadata,
+    "campaigns",
+    metadata,
     Column("run_id", String, primary_key=True),
     Column("level", String, primary_key=True),
     Column("id", String, primary_key=True),
@@ -55,7 +71,8 @@ campaigns_t = Table(
     Column("families", JSON, nullable=False),
 )
 memberships_t = Table(
-    "memberships", metadata,
+    "memberships",
+    metadata,
     Column("run_id", String, primary_key=True),
     Column("level", String, primary_key=True),
     Column("material_id", String, primary_key=True, index=True),
@@ -64,7 +81,7 @@ memberships_t = Table(
 
 
 def _now() -> str:
-    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    return dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
 
 
 def _domain(rec: FeatureRecord) -> str | None:
@@ -91,32 +108,72 @@ class SqlStore(Store):
 
     def upsert_materials(self, records: list[FeatureRecord], run_id: str) -> int:
         now = _now()
-        rows = [dict(id=r.id, source=r.source.value, parent=r.parent, title=r.title[:500], domain=_domain(r),
-                     observed_at=r.timestamps[0][1] if r.timestamps else None,
-                     record=r.model_dump(mode="json"), first_seen_run=run_id, last_seen_run=run_id, updated_at=now)
-                for r in records]
+        rows = [
+            dict(
+                id=r.id,
+                source=r.source.value,
+                parent=r.parent,
+                title=r.title[:500],
+                domain=_domain(r),
+                observed_at=r.timestamps[0][1] if r.timestamps else None,
+                record=r.model_dump(mode="json"),
+                first_seen_run=run_id,
+                last_seen_run=run_id,
+                updated_at=now,
+            )
+            for r in records
+        ]
         for start in range(0, len(rows), 500):
-            self._upsert(materials_t, rows[start:start + 500], ["id"],
-                         ["source", "parent", "title", "domain", "observed_at", "record", "last_seen_run",
-                          "updated_at"])
+            self._upsert(
+                materials_t,
+                rows[start : start + 500],
+                ["id"],
+                ["source", "parent", "title", "domain", "observed_at", "record", "last_seen_run", "updated_at"],
+            )
         return len(rows)
 
     def save_run(self, run: Run) -> None:
         dumped = run.model_dump(mode="json")
-        self._upsert(runs_t, [dict(id=run.id, created_at=run.created_at, status=run.status.value,
-                                   params=dumped["params"], stages=dumped["stages"])],
-                     ["id"], ["status", "params", "stages"])
+        self._upsert(
+            runs_t,
+            [
+                dict(
+                    id=run.id,
+                    created_at=run.created_at,
+                    status=run.status.value,
+                    params=dumped["params"],
+                    stages=dumped["stages"],
+                )
+            ],
+            ["id"],
+            ["status", "params", "stages"],
+        )
 
     def save_groups(self, run_id: str, groups: list[CampaignRecord]) -> None:
         with self.engine.begin() as con:
             con.execute(delete(campaigns_t).where(campaigns_t.c.run_id == run_id))
             con.execute(delete(memberships_t).where(memberships_t.c.run_id == run_id))
             if groups:
-                con.execute(campaigns_t.insert(), [dict(run_id=run_id, level=g.level.value, id=g.id, size=g.size,
-                                                        score=g.score, confidence=g.confidence, families=g.families)
-                                                   for g in groups])
-                members = [dict(run_id=run_id, level=g.level.value, material_id=m, campaign_id=g.id)
-                           for g in groups for m in g.members]
+                con.execute(
+                    campaigns_t.insert(),
+                    [
+                        dict(
+                            run_id=run_id,
+                            level=g.level.value,
+                            id=g.id,
+                            size=g.size,
+                            score=g.score,
+                            confidence=g.confidence,
+                            families=g.families,
+                        )
+                        for g in groups
+                    ],
+                )
+                members = [
+                    dict(run_id=run_id, level=g.level.value, material_id=m, campaign_id=g.id)
+                    for g in groups
+                    for m in g.members
+                ]
                 if members:
                     con.execute(memberships_t.insert(), members)
 
@@ -150,45 +207,88 @@ class SqlStore(Store):
     def campaigns(self, run_id: str, level: Level | str) -> list[CampaignRecord]:
         lvl = Level(level).value
         with self.engine.connect() as con:
-            groups = con.execute(select(campaigns_t).where(campaigns_t.c.run_id == run_id,
-                                                           campaigns_t.c.level == lvl)).all()
-            members = con.execute(select(memberships_t).where(memberships_t.c.run_id == run_id,
-                                                              memberships_t.c.level == lvl)).all()
+            groups = con.execute(
+                select(campaigns_t).where(campaigns_t.c.run_id == run_id, campaigns_t.c.level == lvl)
+            ).all()
+            members = con.execute(
+                select(memberships_t).where(memberships_t.c.run_id == run_id, memberships_t.c.level == lvl)
+            ).all()
         by_group: dict[str, list[str]] = {}
         for m in members:
             by_group.setdefault(m.campaign_id, []).append(m.material_id)
-        return [CampaignRecord(run_id=run_id, level=Level(g.level), id=g.id, size=g.size, score=g.score,
-                               confidence=g.confidence, families=list(g.families), members=sorted(by_group.get(g.id, [])))
-                for g in groups]
+        return [
+            CampaignRecord(
+                run_id=run_id,
+                level=Level(g.level),
+                id=g.id,
+                size=g.size,
+                score=g.score,
+                confidence=g.confidence,
+                families=list(g.families),
+                members=sorted(by_group.get(g.id, [])),
+            )
+            for g in groups
+        ]
 
     def material_history(self, material_id: str, level: Level | str) -> list[Membership]:
         lvl = Level(level).value
-        mine = (select(memberships_t.c.run_id, memberships_t.c.campaign_id, runs_t.c.created_at, campaigns_t.c.size)
-                .join(runs_t, runs_t.c.id == memberships_t.c.run_id)
-                .join(campaigns_t, (campaigns_t.c.run_id == memberships_t.c.run_id)
-                      & (campaigns_t.c.level == memberships_t.c.level) & (campaigns_t.c.id == memberships_t.c.campaign_id))
-                .where(memberships_t.c.material_id == material_id, memberships_t.c.level == lvl)
-                .order_by(runs_t.c.created_at.desc(), runs_t.c.id.desc()))
+        mine = (
+            select(memberships_t.c.run_id, memberships_t.c.campaign_id, runs_t.c.created_at, campaigns_t.c.size)
+            .join(runs_t, runs_t.c.id == memberships_t.c.run_id)
+            .join(
+                campaigns_t,
+                (campaigns_t.c.run_id == memberships_t.c.run_id)
+                & (campaigns_t.c.level == memberships_t.c.level)
+                & (campaigns_t.c.id == memberships_t.c.campaign_id),
+            )
+            .where(memberships_t.c.material_id == material_id, memberships_t.c.level == lvl)
+            .order_by(runs_t.c.created_at.desc(), runs_t.c.id.desc())
+        )
         with self.engine.connect() as con:
             rows = con.execute(mine).all()
             out = []
             for r in rows:
-                peers = con.execute(select(memberships_t.c.material_id).where(
-                    memberships_t.c.run_id == r.run_id, memberships_t.c.level == lvl,
-                    memberships_t.c.campaign_id == r.campaign_id)).scalars().all()
-                out.append(Membership(run_id=r.run_id, run_created_at=r.created_at, level=Level(lvl),
-                                      campaign_id=r.campaign_id, size=r.size, members=sorted(peers)))
+                peers = (
+                    con.execute(
+                        select(memberships_t.c.material_id).where(
+                            memberships_t.c.run_id == r.run_id,
+                            memberships_t.c.level == lvl,
+                            memberships_t.c.campaign_id == r.campaign_id,
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                out.append(
+                    Membership(
+                        run_id=r.run_id,
+                        run_created_at=r.created_at,
+                        level=Level(lvl),
+                        campaign_id=r.campaign_id,
+                        size=r.size,
+                        members=sorted(peers),
+                    )
+                )
         return out
 
 
 def _material(m) -> Material:
-    return Material(id=m["id"], source=Source(m["source"]), parent=m["parent"], title=m["title"], domain=m["domain"],
-                    observed_at=m["observed_at"], first_seen_run=m["first_seen_run"], last_seen_run=m["last_seen_run"])
+    return Material(
+        id=m["id"],
+        source=Source(m["source"]),
+        parent=m["parent"],
+        title=m["title"],
+        domain=m["domain"],
+        observed_at=m["observed_at"],
+        first_seen_run=m["first_seen_run"],
+        last_seen_run=m["last_seen_run"],
+    )
 
 
 def _run(m) -> Run:
-    return Run.model_validate(dict(id=m["id"], dir="", created_at=m["created_at"], status=m["status"],
-                                   params=m["params"], stages=m["stages"]))
+    return Run.model_validate(
+        dict(id=m["id"], dir="", created_at=m["created_at"], status=m["status"], params=m["params"], stages=m["stages"])
+    )
 
 
 def default_url() -> str:

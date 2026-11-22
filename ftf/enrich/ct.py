@@ -30,6 +30,7 @@ Only 200 is cached; anything else is retried on the next run. crt.sh is slow and
   python -I -m ftf.enrich.ct DOMAIN ...            # look up and print
   python -I -m ftf.enrich.ct --offline DOMAIN ...  # cache only
 """
+
 from __future__ import annotations
 
 import datetime as dt
@@ -48,31 +49,44 @@ DEFAULT_CACHE = os.path.join(os.path.dirname(_RDAP_CACHE), "ct_cache.json")
 CRTSH_URL = "https://crt.sh/?q={q}&output=json"
 USER_AGENT = "follow-the-fake/0.1 (ct lookup)"
 
-MAX_ROWS = 600              # earliest 100 + latest 500 rows; big media domains have thousands
-ROW_FIELDS = ("issuer_ca_id", "issuer_name", "common_name", "name_value", "not_before", "entry_timestamp",
-              "serial_number")
-PLATFORM_APEX = re.compile(r"^(translate\.goog|blogspot\.[a-z.]+|r2\.dev|wixsite\.com|myshopify\.com|"
-                           r"weebly\.com|webflow\.io|carrd\.co|glitch\.me|onrender\.com|azurewebsites\.net)$")
+MAX_ROWS = 600  # earliest 100 + latest 500 rows; big media domains have thousands
+ROW_FIELDS = (
+    "issuer_ca_id",
+    "issuer_name",
+    "common_name",
+    "name_value",
+    "not_before",
+    "entry_timestamp",
+    "serial_number",
+)
+PLATFORM_APEX = re.compile(
+    r"^(translate\.goog|blogspot\.[a-z.]+|r2\.dev|wixsite\.com|myshopify\.com|"
+    r"weebly\.com|webflow\.io|carrd\.co|glitch\.me|onrender\.com|azurewebsites\.net)$"
+)
 _HOSTNAME = re.compile(r"^(\*\.)?[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
-MAX_SAN_NAMES = 20            # more names than this: shared hosting or CDN bundle
-MAX_LE_DOMAINS = 5            # Let's Encrypt cert for more registered domains: multi-tenant hosting
+MAX_SAN_NAMES = 20  # more names than this: shared hosting or CDN bundle
+MAX_LE_DOMAINS = 5  # Let's Encrypt cert for more registered domains: multi-tenant hosting
 BUCKET_MIN = 10
 # CDN and multi-tenant hosting certificates: their SAN list mixes unrelated customers.
 _CDN_ISSUER = re.compile(r"cloudflare", re.I)
-_CDN_NAME = re.compile(r"(^|\.)(cloudflaressl\.com|cloudflare\.net|cloudflare-dns\.com|fastly\.net|"
-                       r"akamai(?:edge)?\.net|edgekey\.net|azureedge\.net|cloudfront\.net|herokuapp\.com|"
-                       r"netlify\.app|vercel\.app|pages\.dev|github\.io|web\.app|firebaseapp\.com|"
-                       r"wixsite\.com|myshopify\.com|hostingersite\.com|wpengine\.com|"
-                       r"squarespace\.com|webflow\.io|b-cdn\.net)$", re.I)
+_CDN_NAME = re.compile(
+    r"(^|\.)(cloudflaressl\.com|cloudflare\.net|cloudflare-dns\.com|fastly\.net|"
+    r"akamai(?:edge)?\.net|edgekey\.net|azureedge\.net|cloudfront\.net|herokuapp\.com|"
+    r"netlify\.app|vercel\.app|pages\.dev|github\.io|web\.app|firebaseapp\.com|"
+    r"wixsite\.com|myshopify\.com|hostingersite\.com|wpengine\.com|"
+    r"squarespace\.com|webflow\.io|b-cdn\.net)$",
+    re.I,
+)
 
 
 def http_fetch(url: str, timeout: float) -> tuple[int, bytes]:
-    return _rdap_fetch(url, timeout)          # same urllib fetch, json Accept is harmless for crt.sh
+    return _rdap_fetch(url, timeout)  # same urllib fetch, json Accept is harmless for crt.sh
 
 
 def _reg(name: str) -> str | None:
     """Registered domain of a certificate name (wildcards and subdomains folded)."""
     from ftf.generic import _SECOND_LEVEL
+
     labels = [x for x in name.lower().strip().lstrip("*.").rstrip(".").split(".") if x]
     if len(labels) < 2:
         return None
@@ -82,8 +96,10 @@ def _reg(name: str) -> str | None:
 
 def _issuer_short(issuer_name: str) -> str:
     # "C=PL, O=Firma sp. z o.o., CN=CA 1": values may hold commas, so split before each KEY=
-    parts = {k: v.strip().strip('"').rstrip(",").strip()
-             for k, v in re.findall(r"(?:^|,\s*)([A-Za-z]+)=((?:[^,]|,(?!\s*[A-Za-z]+=))*)", issuer_name or "")}
+    parts = {
+        k: v.strip().strip('"').rstrip(",").strip()
+        for k, v in re.findall(r"(?:^|,\s*)([A-Za-z]+)=((?:[^,]|,(?!\s*[A-Za-z]+=))*)", issuer_name or "")
+    }
     return " ".join(x for x in (parts.get("O"), parts.get("CN")) if x) or issuer_name or "?"
 
 
@@ -122,8 +138,9 @@ def summarise(rows: list[dict]) -> list[dict]:
         nb = str(r.get("not_before") or "")
         # CAs that date certificates at midnight say nothing about the hour: use the log entry time
         when = r.get("entry_timestamp") if nb.endswith("T00:00:00") and r.get("entry_timestamp") else nb
-        c = certs.setdefault(key, {"issuer": _issuer_short(r.get("issuer_name") or ""),
-                                   "not_before": when or None, "names": set()})
+        c = certs.setdefault(
+            key, {"issuer": _issuer_short(r.get("issuer_name") or ""), "not_before": when or None, "names": set()}
+        )
         if when and (not c["not_before"] or when < c["not_before"]):
             c["not_before"] = when
         c["names"] |= names
@@ -131,28 +148,49 @@ def summarise(rows: list[dict]) -> list[dict]:
     for c in certs.values():
         names = c.pop("names")
         cdn = bool(_CDN_ISSUER.search(c["issuer"])) or any(_CDN_NAME.search(n.lstrip("*.")) for n in names)
-        out.append({**c, "n_names": len(names), "cdn": cdn,
-                    "domains": sorted({d for d in map(_reg, names) if d})[:MAX_SAN_NAMES + 1]})
+        out.append(
+            {
+                **c,
+                "n_names": len(names),
+                "cdn": cdn,
+                "domains": sorted({d for d in map(_reg, names) if d})[: MAX_SAN_NAMES + 1],
+            }
+        )
     return sorted(out, key=lambda c: (c.get("not_before") or "", c["issuer"]))
 
 
 def _trim(rows: list) -> list[dict]:
     rows = sorted((r for r in rows if isinstance(r, dict)), key=lambda r: str(r.get("entry_timestamp") or ""))
     if len(rows) > MAX_ROWS:
-        rows = rows[:100] + rows[-(MAX_ROWS - 100):]
+        rows = rows[:100] + rows[-(MAX_ROWS - 100) :]
     return [{k: r.get(k) for k in ROW_FIELDS if r.get(k) is not None} for r in rows]
 
 
 def is_platform(domain: str) -> bool:
-    from ftf.generic import is_shared_host
-    return bool(PLATFORM_APEX.match(domain) or is_shared_host(domain))
+    """A platform apex or a tenant on it: the certificate is the platform's wildcard."""
+    from ftf.generic import MULTI_TENANT_APEX, is_shared_host
+
+    tail = ".".join(domain.split(".")[-2:])
+    return bool(
+        PLATFORM_APEX.match(domain)
+        or PLATFORM_APEX.match(tail)
+        or MULTI_TENANT_APEX.match(tail)
+        or is_shared_host(domain)
+    )
 
 
 class Ct:
     """crt.sh lookups with a JSON cache, one request at a time, min_interval apart, retried once."""
 
-    def __init__(self, cache_path: str = DEFAULT_CACHE, offline: bool = False, timeout: float = 45.0,
-                 min_interval: float = 2.0, retry_wait: float = 5.0, fetch: Fetch | None = None):
+    def __init__(
+        self,
+        cache_path: str = DEFAULT_CACHE,
+        offline: bool = False,
+        timeout: float = 45.0,
+        min_interval: float = 2.0,
+        retry_wait: float = 5.0,
+        fetch: Fetch | None = None,
+    ):
         self.cache_path = cache_path
         self.offline = offline
         self.timeout = timeout
@@ -208,7 +246,7 @@ class Ct:
                 out[d] = rec
                 if rec["status"] == 200:
                     self.cache["domains"][d] = rec
-                    _write_json(self.cache_path, self.cache)     # keep what we have if the run stops
+                    _write_json(self.cache_path, self.cache)  # keep what we have if the run stops
         return out
 
 
@@ -232,19 +270,19 @@ def features_for(domain: str, rec: dict) -> dict[str, set[str]]:
     """cert_san_shared from every certificate of the domain; cert_batch from its first one only
     (renewals of long-lived sites coincide by chance; the batch that matters is at set-up)."""
     san, batch = set(), set()
-    certs = [c for c in summarise(rec.get("rows") or [])
-             if domain in (c.get("domains") or ())]  # crt.sh full-text hits on other names dropped
+    certs = [
+        c for c in summarise(rec.get("rows") or []) if domain in (c.get("domains") or ())
+    ]  # crt.sh full-text hits on other names dropped
     for c in certs:
         if usable_for_san(c):
             san.update(c["domains"])
     first = [c for c in certs if not c.get("cdn") and c.get("not_before")][:1]
     for c in first:
-        if True:
-            b0, b5 = _bucket(c["not_before"]), _bucket(c["not_before"], 5)
-            if b0:
-                batch.add(f"{c['issuer']} @ {b0}")
-            if b5:
-                batch.add(f"{c['issuer']} @ ~{b5}")
+        b0, b5 = _bucket(c["not_before"]), _bucket(c["not_before"], 5)
+        if b0:
+            batch.add(f"{c['issuer']} @ {b0}")
+        if b5:
+            batch.add(f"{c['issuer']} @ ~{b5}")
     return {"cert_san_shared": san, "cert_batch": batch}
 
 
@@ -263,8 +301,9 @@ def apply(items, records: dict[str, dict]) -> int:
     return hit
 
 
-def enrich(items, live: bool = False, offline: bool = False, cache_path: str = DEFAULT_CACHE,
-           client: Ct | None = None) -> dict:
+def enrich(
+    items, live: bool = False, offline: bool = False, cache_path: str = DEFAULT_CACHE, client: Ct | None = None
+) -> dict:
     """Look up item domains (cache, then crt.sh unless offline) and add CT features. Returns counts."""
     if not (live or offline):
         return {"domains": 0, "items_with_ct": 0}
@@ -277,6 +316,7 @@ def enrich(items, live: bool = False, offline: bool = False, cache_path: str = D
 
 def main(argv: list[str] | None = None) -> None:
     import argparse
+
     ap = argparse.ArgumentParser(prog="ftf.enrich.ct")
     ap.add_argument("domains", nargs="+")
     ap.add_argument("--offline", action="store_true", help="cache only, no network")
@@ -287,4 +327,5 @@ def main(argv: list[str] | None = None) -> None:
 
 if __name__ == "__main__":
     import sys
+
     main(sys.argv[1:])

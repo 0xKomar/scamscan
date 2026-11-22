@@ -17,6 +17,7 @@ Data: by default only public materials (Meta Ad Library ads, URL inputs, urlscan
 are sent; `judge_all` sends any material (do this only with a zero-data-retention account).
 Verdicts are cached per pair and payload (data/judge_cache.json), so a pair is asked once.
 """
+
 from __future__ import annotations
 
 import concurrent.futures as cf
@@ -25,7 +26,7 @@ import json
 import os
 import urllib.request
 
-from ftf.graph import LEVEL_RANK, Corpus, edge_at, pair_hits
+from ftf.graph import Corpus, edge_at, pair_hits
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(HERE, "data", "judge_cache.json")
@@ -36,31 +37,46 @@ QUESTION = (
     "CAMPAIGN: the same promotion run by the same actor (same lure/offer and creative or text, possibly rotated "
     "across advertiser pages or domains)? Answer false when they only share a theme, a celebrity, a generic host, "
     "or when they are different promotions of the same advertiser. Trust computed_facts for what the two "
-    "materials share.")
+    "materials share."
+)
 
 
 def is_public(item) -> bool:
     src = item.sources or {}
-    return bool(src.get("ad_library") or src.get("urlscan_uuid") or src.get("url_input")
-                or "ad_library_page_id" in item.features)
+    return bool(
+        src.get("ad_library")
+        or src.get("urlscan_uuid")
+        or src.get("url_input")
+        or "ad_library_page_id" in item.features
+    )
 
 
 def _side(item) -> dict:
-    return {"advertiser_page": sorted(item.features.get("ad_library_page_name", ()))[:1] or None,
-            "title": (item.title or "")[:200], "domains": sorted(item.features.get("page_reg_domain", ()))[:5]}
+    return {
+        "advertiser_page": sorted(item.features.get("ad_library_page_name", ()))[:1] or None,
+        "title": (item.title or "")[:200],
+        "domains": sorted(item.features.get("page_reg_domain", ()))[:5],
+    }
 
 
 def _facts(a, b, corpus: Corpus, hits) -> dict:
-    return {"shared_evidence": [{"family": h.family, "strength": round(h.strength, 2),
-                                 "values": [v[:60] for v in h.values[:3]]} for h in hits if h.contribution > 0],
-            "conflicting_identifiers": [v for h in hits if h.conflict for v in h.conflict_values][:3],
-            "same_advertiser_page": bool(set(a.features.get("ad_library_page_id", ())) &
-                                         set(b.features.get("ad_library_page_id", ()))),
-            "text_similarity_tfidf": round(corpus.sim.text(a.id, b.id) or 0.0, 2)}
+    return {
+        "shared_evidence": [
+            {"family": h.family, "strength": round(h.strength, 2), "values": [v[:60] for v in h.values[:3]]}
+            for h in hits
+            if h.contribution > 0
+        ],
+        "conflicting_identifiers": [v for h in hits if h.conflict for v in h.conflict_values][:3],
+        "same_advertiser_page": bool(
+            set(a.features.get("ad_library_page_id", ())) & set(b.features.get("ad_library_page_id", ()))
+        ),
+        "text_similarity_tfidf": round(corpus.sim.text(a.id, b.id) or 0.0, 2),
+    }
 
 
 def borderline_pairs(corpus: Corpus, level: str = "campaign", include_private: bool = False) -> list[tuple]:
     from ftf.graph import candidate_pairs
+
     lo, hi = corpus.cfg.judge.get("zone", [0.3, 1.5])
     out = []
     for x, y in candidate_pairs(corpus, list(corpus.items)):
@@ -76,8 +92,11 @@ def borderline_pairs(corpus: Corpus, level: str = "campaign", include_private: b
 
 
 def _ask(payload: dict, key: str) -> float | None:
-    req = urllib.request.Request(ENDPOINT, data=json.dumps(payload).encode(),
-                                 headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+    req = urllib.request.Request(
+        ENDPOINT,
+        data=json.dumps(payload).encode(),
+        headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+    )
     for _ in range(3):
         try:
             d = json.load(urllib.request.urlopen(req, timeout=60))
@@ -87,8 +106,9 @@ def _ask(payload: dict, key: str) -> float | None:
     return None
 
 
-def judge(corpus: Corpus, include_private: bool = False, api_key: str | None = None,
-          cache_path: str = CACHE, workers: int = 8) -> dict:
+def judge(
+    corpus: Corpus, include_private: bool = False, api_key: str | None = None, cache_path: str = CACHE, workers: int = 8
+) -> dict:
     """Fill corpus.judged {(a, b): probability} for borderline pairs; returns a small report."""
     key = api_key or os.environ.get("OPENAI_API_KEY")
     if not key:
@@ -101,10 +121,14 @@ def judge(corpus: Corpus, include_private: bool = False, api_key: str | None = N
     pairs = borderline_pairs(corpus, include_private=include_private)
     for x, y, hits in pairs:
         a, b = corpus.items[x], corpus.items[y]
-        payload = {"model": MODEL, "questions": [{"type": "predicate", "name": "same_campaign",
-                                                  "instructions": QUESTION}],
-                   "input": json.dumps({"material_A": _side(a), "material_B": _side(b),
-                                        "computed_facts": _facts(a, b, corpus, hits)}, ensure_ascii=False)}
+        payload = {
+            "model": MODEL,
+            "questions": [{"type": "predicate", "name": "same_campaign", "instructions": QUESTION}],
+            "input": json.dumps(
+                {"material_A": _side(a), "material_B": _side(b), "computed_facts": _facts(a, b, corpus, hits)},
+                ensure_ascii=False,
+            ),
+        }
         h = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24]
         if h in cache:
             judged[(x, y)] = cache[h]
@@ -120,5 +144,10 @@ def judge(corpus: Corpus, include_private: bool = False, api_key: str | None = N
         json.dump(cache, fh)
     corpus.judged = judged
     thr = corpus.cfg.judge.get("threshold", 0.5)
-    return {"enabled": True, "borderline_pairs": len(pairs), "asked": len(todo),
-            "from_cache": len(pairs) - len(todo), "yes": sum(p >= thr for p in judged.values())}
+    return {
+        "enabled": True,
+        "borderline_pairs": len(pairs),
+        "asked": len(todo),
+        "from_cache": len(pairs) - len(todo),
+        "yes": sum(p >= thr for p in judged.values()),
+    }

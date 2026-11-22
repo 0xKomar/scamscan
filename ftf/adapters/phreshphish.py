@@ -7,6 +7,7 @@ production HTML and URL extractors. The HTML is also written to
 graph.enrich_generic can recompute the DOM skeleton and TLSH when the engine is
 run with ``--data <html_dir>``. HTML is only parsed, never rendered.
 """
+
 from __future__ import annotations
 
 import glob
@@ -31,14 +32,22 @@ def _one(args: tuple[dict, str, str]) -> dict | None:
     with open(os.path.join(html_dir, rel), "w", encoding="utf-8", errors="replace") as fh:
         fh.write(html)
     target = row.get("target")
-    extra = dict(dataset=DATASET, row=row["sha256"], shard=shard, label=row.get("label"),
-                 target=None if target in (None, "None") else target, lang=row.get("lang"), url=row.get("url"))
+    extra = dict(
+        dataset=DATASET,
+        row=row["sha256"],
+        shard=shard,
+        label=row.get("label"),
+        target=None if target in (None, "None") else target,
+        lang=row.get("lang"),
+        url=row.get("url"),
+    )
     date = row["date"].isoformat() if row.get("date") else None
     return html_record(f"pp/{key}", html, row.get("url"), extra, rel, date)
 
 
-def run(src_dir: str, out_dir: str, html_dir: str, limit: int | None = None, jobs: int = 6,
-        shards: list[str] | None = None) -> tuple[int, int]:
+def run(
+    src_dir: str, out_dir: str, html_dir: str, limit: int | None = None, jobs: int = 6, shards: list[str] | None = None
+) -> tuple[int, int]:
     os.makedirs(out_dir, exist_ok=True)
     os.makedirs(html_dir, exist_ok=True)
     n, skipped = 0, 0

@@ -1,30 +1,26 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Optional, Sequence
 
 import requests
 from requests_oauthlib import OAuth1
 
 API_BASE = "https://api.x.com/2"
 
-MENTION_FIELDS = (
-    "id,text,author_id,created_at,conversation_id,in_reply_to_user_id,referenced_tweets"
-)
+MENTION_FIELDS = "id,text,author_id,created_at,conversation_id,in_reply_to_user_id,referenced_tweets"
 POST_FIELDS = (
     "id,text,author_id,created_at,conversation_id,lang,entities,attachments,"
     "note_tweet,public_metrics,possibly_sensitive"
 )
-MEDIA_FIELDS = (
-    "media_key,type,url,preview_image_url,variants,width,height,alt_text,duration_ms"
-)
+MEDIA_FIELDS = "media_key,type,url,preview_image_url,variants,width,height,alt_text,duration_ms"
 USER_FIELDS = "id,username,name"
 
 _CHUNK = 100  # GET /2/tweets accepts up to 100 ids per request
 
 
 class XApiError(RuntimeError):
-    def __init__(self, status: int, text: str, rate_limit_reset: Optional[str] = None):
+    def __init__(self, status: int, text: str, rate_limit_reset: str | None = None):
         self.status = status
         message = f"X API error {status}: {text[:500]}"
         if status == 429 and rate_limit_reset:
@@ -67,9 +63,7 @@ class XClient:
         self.expand_media = expand_media
 
     def _get(self, path: str, params: dict) -> dict:
-        resp = self._session.get(
-            API_BASE + path, params=params, auth=self._auth, timeout=self._timeout
-        )
+        resp = self._session.get(API_BASE + path, params=params, auth=self._auth, timeout=self._timeout)
         if resp.status_code >= 400:
             raise XApiError(
                 resp.status_code,
@@ -87,9 +81,7 @@ class XClient:
             result.media[item["media_key"]] = item
         result.errors.extend(payload.get("errors") or [])
 
-    def get_mentions(
-        self, user_id: str, since_id: Optional[str] = None, max_pages: int = 5
-    ) -> XResult:
+    def get_mentions(self, user_id: str, since_id: str | None = None, max_pages: int = 5) -> XResult:
         result = XResult()
         params: dict = {"max_results": 100, "tweet.fields": MENTION_FIELDS}
         if since_id:

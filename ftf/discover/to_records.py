@@ -19,6 +19,7 @@ and visual_hashes [{kind, source, phash, dhash}] with the extractor's size/entro
 filter: "image" for still images and video poster frames, "video_frame" for
 distinct frames of the video.
 """
+
 from __future__ import annotations
 
 import datetime as dt
@@ -32,22 +33,24 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
+from ftf.discover.meta_ads import GENERIC_UA
 from ftf.extractor import images, ocr, video
 from ftf.extractor.common import is_public_host, reg_domain, sha256
 from ftf.extractor.media import cached, normalise_name
 from ftf.extractor.page import person_names, prices
 
-from ftf.discover.meta_ads import GENERIC_UA
-
 MAX_VIDEO_BYTES = 20 << 20
 MAX_IMAGE_BYTES = 15 << 20
 MAX_FRAME_HASHES = 12
-PLATFORM = re.compile(r"(^|\.)(facebook\.com|fb\.me|fb\.com|instagram\.com|messenger\.com|whatsapp\.com|wa\.me|"
-                      r"meta\.com|m\.me|apps\.apple\.com|play\.google\.com|bit\.ly)$")
+PLATFORM = re.compile(
+    r"(^|\.)(facebook\.com|fb\.me|fb\.com|instagram\.com|messenger\.com|whatsapp\.com|wa\.me|"
+    r"meta\.com|m\.me|apps\.apple\.com|play\.google\.com|bit\.ly)$"
+)
 ANALYSIS_VERSION = 1
 
 
 # ---------------------------------------------------------------- media download (CDN only)
+
 
 def _ext(body: bytes) -> str:
     if body[:3] == b"\xff\xd8\xff":
@@ -67,7 +70,7 @@ def download(url: str, media_dir: str, limit: int, pause: float = 0.5) -> str | 
     """Fetch one fbcdn media URL into media_dir/<sha256[:20]><ext>; None on error, non-CDN host or oversize."""
     host = urlparse(url).netloc.lower()
     if not (host.endswith(".fbcdn.net") or host.endswith(".cdninstagram.com")):
-        return None              # never follow anything that is not Meta's media CDN
+        return None  # never follow anything that is not Meta's media CDN
     req = urllib.request.Request(url, headers={"User-Agent": GENERIC_UA})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
@@ -87,6 +90,7 @@ def download(url: str, media_dir: str, limit: int, pause: float = 0.5) -> str | 
 
 # ---------------------------------------------------------------- analyses (cached per file content)
 
+
 def analyse_image(path: str, run_ocr: bool) -> dict:
     with open(path, "rb") as fh:
         raw = fh.read()
@@ -102,11 +106,13 @@ def analyse_video(path: str) -> dict:
     meta = video.probe(path)
     duration = float((meta.get("format") or {}).get("duration") or 0)
     from PIL import Image
+
     fr = [Image.fromarray(f) for f in video.frames(path, duration)]
     return dict(duration=round(duration, 2), n_frames=len(fr), frame_hashes=video.frame_hashes(fr)[:MAX_FRAME_HASHES])
 
 
 # ---------------------------------------------------------------- records
+
 
 def _norm_host(url: str) -> str | None:
     try:
@@ -121,14 +127,21 @@ def triage(ad: dict) -> list[str]:
     """Cheap textual red flags, for the operator's eyes only (not used by the engine)."""
     text = " ".join(ad["body"] + ad["titles"] + ad["link_descriptions"]).lower()
     flags = []
-    if re.search(r"brzosk|inpost|morawieck|tusk|olejnik|lewandowsk|kwaśniewsk|duda|nawrock|orlen|pko|glapiński|"
-                 r"baltic pipe|elon musk", text) and re.search(r"inwestyc|zarab|dochód|zysk|platform\w* inwest|"
-                                                              r"zł dzienn|pasywn|kryptow|bitcoin", text):
+    if re.search(
+        r"brzosk|inpost|morawieck|tusk|olejnik|lewandowsk|kwaśniewsk|duda|nawrock|orlen|pko|glapiński|"
+        r"baltic pipe|elon musk",
+        text,
+    ) and re.search(
+        r"inwestyc|zarab|dochód|zysk|platform\w* inwest|"
+        r"zł dzienn|pasywn|kryptow|bitcoin",
+        text,
+    ):
         flags.append("celebrity/brand + investment lure")
     if re.search(r"(\d[\d .]*\s?(zł|pln|€|euro)).{0,40}(dzien|dzień|tydzień|miesiąc|tygodn)", text):
         flags.append("income promise")
-    if re.search(r"prostat|stawy|stawów|odchudz|cukrzyc|nadciśnien|grzybic|potencj|łuszczyc", text) and \
-            re.search(r"lekarz|profesor|cudown|metod|naturaln|rewolucyjn|tylko dziś|-\d+ ?%", text):
+    if re.search(r"prostat|stawy|stawów|odchudz|cukrzyc|nadciśnien|grzybic|potencj|łuszczyc", text) and re.search(
+        r"lekarz|profesor|cudown|metod|naturaln|rewolucyjn|tylko dziś|-\d+ ?%", text
+    ):
         flags.append("miracle-cure / supplement")
     if re.search(r"kasyn|casino|bonanza|darmow\w* spin|free spin|jackpot|slot|plinko|aviator", text):
         flags.append("gambling")
@@ -149,8 +162,9 @@ def creative_shingles(ocr_text: str, n: int = 4, limit: int = 300) -> list[str]:
     """
     from ftf.extractor.common import h16
     from ftf.extractor.ocr import fold
+
     words = re.findall(r"[a-z]{3,}", fold(ocr_text or ""))
-    grams = dict.fromkeys(" ".join(words[k:k + n]) for k in range(len(words) - n + 1))
+    grams = dict.fromkeys(" ".join(words[k : k + n]) for k in range(len(words) - n + 1))
     return sorted({h16(g)[:12] for g in list(grams)[:limit]})
 
 
@@ -195,26 +209,31 @@ def build_record(ad: dict, media: list[dict], run: str, data_root: str) -> dict:
             visual.append(dict(kind="image", source=rel, phash=res["phash"], dhash=res["dhash"]))
             ocr_text += res.get("ocr", [])
         elif m["kind"] == "video":
-            visual += [dict(kind="video_frame", source=f"{rel}#{f['frame']}", phash=f["phash"], dhash=f["dhash"])
-                       for f in res.get("frame_hashes", [])]
+            visual += [
+                dict(kind="video_frame", source=f"{rel}#{f['frame']}", phash=f["phash"], dhash=f["dhash"])
+                for f in res.get("frame_hashes", [])
+            ]
     ocr_joined = "\n".join(dict.fromkeys(ocr_text))
     for g in creative_shingles(ocr_joined):
         add("ocr_shingle", g)
-    now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     stamps = [["ad_library.start_date", ad["start_date"]]] if ad.get("start_date") else []
     stamps.append(["discover.seen", now])
     headline = ad["titles"][0] if ad["titles"] else None
     title = f"{ad.get('page_name') or '?'}: {headline or (ad['body'][0][:80] if ad['body'] else '')}"
     return dict(
-        id=f"fb_{ad['ad_archive_id']}", parent=f"fb_{ad['ad_archive_id']}",
+        id=f"fb_{ad['ad_archive_id']}",
+        parent=f"fb_{ad['ad_archive_id']}",
         sources=dict(ad_library=[ad["library_url"]], media=[os.path.relpath(m["path"], data_root) for m in media]),
-        title=title[:200], headline=headline,
+        title=title[:200],
+        headline=headline,
         text="\n".join(ad["body"] + ad["titles"] + ad["link_descriptions"])[:20000],
         timestamps=stamps,
         features={k: sorted(v) for k, v in sorted(feats.items())},
         visual_hashes=visual,
         ocr_text=ocr_joined[:5000],
-        ad=ad, triage=triage(ad),
+        ad=ad,
+        triage=triage(ad),
         discover=dict(run=run, query=ad.get("query"), first_seen=now, last_seen=now),
     )
 
@@ -241,15 +260,29 @@ def ad_media(ad: dict, media_dir: str, cache_dir: str, run_video: bool, run_ocr:
             if m["kind"] == "video":
                 m["analysis"] = cached(cache_dir, "advideo", digest, ANALYSIS_VERSION, lambda: analyse_video(m["path"]))
             else:
-                m["analysis"] = cached(cache_dir, "adimage" + ("-ocr" if run_ocr else ""), digest, ANALYSIS_VERSION,
-                                       lambda: analyse_image(m["path"], run_ocr))
+                m["analysis"] = cached(
+                    cache_dir,
+                    "adimage" + ("-ocr" if run_ocr else ""),
+                    digest,
+                    ANALYSIS_VERSION,
+                    lambda: analyse_image(m["path"], run_ocr),
+                )
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             m["analysis"] = dict(error=f"{type(exc).__name__}: {exc}"[:200])
     return out
 
 
-def write_records(ads: list[dict], features_dir: str, run_dir: str, data_root: str, run: str,
-                  run_video: bool = True, run_ocr: bool = True, jobs: int = 4, log=print) -> dict[str, str]:
+def write_records(
+    ads: list[dict],
+    features_dir: str,
+    run_dir: str,
+    data_root: str,
+    run: str,
+    run_video: bool = True,
+    run_ocr: bool = True,
+    jobs: int = 4,
+    log=print,
+) -> dict[str, str]:
     """Write one record per ad; returns {record id: 'new' | 'updated'}.
 
     An ad already recorded by an earlier run keeps its media, hashes and first_seen;
@@ -267,10 +300,10 @@ def write_records(ads: list[dict], features_dir: str, run_dir: str, data_root: s
         if os.path.exists(path):
             with open(path, encoding="utf-8") as fh:
                 old = json.load(fh)
-            now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            now = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
             old["ad"].update({k: ad[k] for k in ("is_active", "end_date", "versions", "page_like_count")})
             old["discover"]["last_seen"] = now
-            if "ocr_shingle" not in old["features"] and old.get("ocr_text"):     # records from before v2
+            if "ocr_shingle" not in old["features"] and old.get("ocr_text"):  # records from before v2
                 old["features"]["ocr_shingle"] = creative_shingles(old["ocr_text"])
             rec, state = old, "updated"
         else:

@@ -11,6 +11,7 @@ so an unseen kit still yields something to compare. Ideas, not code, from:
 - dnstwist: TLSH of normalised HTML as a graded page similarity.
 - Infoblox: algorithmic domain-name shapes.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -34,7 +35,10 @@ TRACKING_PATTERNS = [
     ("fb_pixel", re.compile(r"fbq\(\s*['\"]init['\"]\s*,\s*['\"]?(\d{13,17})")),
     ("fb_pixel", re.compile(r"facebook\.com/tr/?\?id=(\d{13,17})")),
     ("tiktok_pixel", re.compile(r"ttq\.load\(\s*['\"]([A-Z0-9]{15,25})['\"]")),
-    ("tiktok_pixel", re.compile(r"analytics\.tiktok\.com/i18n/pixel/events\.js\?(?:[^\"'\s<>]*&)?sdkid=([A-Z0-9]{15,25})\b")),
+    (
+        "tiktok_pixel",
+        re.compile(r"analytics\.tiktok\.com/i18n/pixel/events\.js\?(?:[^\"'\s<>]*&)?sdkid=([A-Z0-9]{15,25})\b"),
+    ),
     # any ym(<counter>, '<method>') call, the tag/watch URLs and the legacy yaCounter<N> global (DFRLab/Secjuice)
     ("yandex_metrika", re.compile(r"\bym\(\s*(\d{6,10})\s*,\s*['\"]")),
     ("yandex_metrika", re.compile(r"mc\.yandex\.(?:ru|com|by|kz|ua|com\.tr)/(?:watch|webvisor)/(\d{6,10})\b")),
@@ -57,20 +61,45 @@ PUBLIC_HOSTS = re.compile(
     # ad-tech, consent, push and analytics SaaS seen linking unrelated pages in the archive test
     r"googlesyndication\.com|googleadservices\.com|piano\.io|tinypass\.com|pushpushgo\.com|mail\.ru|"
     r"cloudflareinsights\.com|cookiebot\.com|onetrust\.com|ipapi\.co|flagcdn\.com|gemius\.pl|"
-    r"jsdelivr\.com|fontawesome\.com|cloudflare-dns\.com)$")
+    r"jsdelivr\.com|fontawesome\.com|cloudflare-dns\.com)$"
+)
 # Multi-tenant hosting: the apex is shared by everyone, a tenant subdomain belongs to one customer.
-MULTI_TENANT_APEX = re.compile(r"^(netlify\.app|vercel\.app|pages\.dev|lovable\.app|b-cdn\.net|"
-                               r"github\.io|web\.app|firebaseapp\.com|herokuapp\.com)$")
+MULTI_TENANT_APEX = re.compile(
+    r"^(netlify\.app|vercel\.app|pages\.dev|lovable\.app|b-cdn\.net|"
+    r"github\.io|web\.app|firebaseapp\.com|herokuapp\.com)$"
+)
 
 
 # Anycast/CDN ranges: an address here is shared by millions of sites.
 # Cloudflare ranges from https://www.cloudflare.com/ips/ ; Fastly 151.101.0.0/16.
-_SHARED_NETS = [ipaddress.ip_network(n) for n in (
-    "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18",
-    "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17",
-    "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
-    "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32",
-    "2a06:98c0::/29", "2c0f:f248::/32", "151.101.0.0/16")]
+_SHARED_NETS = [
+    ipaddress.ip_network(n)
+    for n in (
+        "173.245.48.0/20",
+        "103.21.244.0/22",
+        "103.22.200.0/22",
+        "103.31.4.0/22",
+        "141.101.64.0/18",
+        "108.162.192.0/18",
+        "190.93.240.0/20",
+        "188.114.96.0/20",
+        "197.234.240.0/22",
+        "198.41.128.0/17",
+        "162.158.0.0/15",
+        "104.16.0.0/13",
+        "104.24.0.0/14",
+        "172.64.0.0/13",
+        "131.0.72.0/22",
+        "2400:cb00::/32",
+        "2606:4700::/32",
+        "2803:f800::/32",
+        "2405:b500::/32",
+        "2405:8100::/32",
+        "2a06:98c0::/29",
+        "2c0f:f248::/32",
+        "151.101.0.0/16",
+    )
+]
 
 
 def is_shared_ip(value: str) -> bool:
@@ -112,6 +141,7 @@ def tracking_ids(text: str) -> set[str]:
 
 
 # ---------------------------------------------------------------- DOM skeleton
+
 
 def dom_skeleton(html: str, max_depth: int = 14) -> str | None:
     """Hash of the set of tag paths (root to element). Ignores text, classes and ids."""
@@ -157,10 +187,15 @@ def tlsh_similarity(a: str | None, b: str | None) -> float | None:
 # Values that say nothing about who runs the ad: platform defaults and placeholders.
 _GENERIC_PARAM_VALUES = re.compile(
     r"^(fb|facebook|ig|instagram|paid|cpc|cpm|social|an|msg|others|feed|google|youtube|pl|true|false|null|none|"
-    r"\{[^}]*\}|replace_if_need|image|video|\d{1,3})$", re.I)
+    r"\{[^}]*\}|replace_if_need|image|video|\d{1,3})$",
+    re.I,
+)
 _RANDOMISH = re.compile(r"^(?=.*\d)(?=.*[a-zA-Z])[A-Za-z0-9_-]{16,}$")
-_SKIP_KEYS = re.compile(r"^(fbclid|gclid|wbraid|gbraid|dclid|clickid|click_id|utm_visit|access_token|token|key|"
-                        r"lpkey|pixel_fb|fbpx|sub\d*_?id|visit|session|uid)$", re.I)
+_SKIP_KEYS = re.compile(
+    r"^(fbclid|gclid|wbraid|gbraid|dclid|clickid|click_id|utm_visit|access_token|token|key|"
+    r"lpkey|pixel_fb|fbpx|sub\d*_?id|visit|session|uid)$",
+    re.I,
+)
 
 
 def tracking_parameters(url: str) -> tuple[set[str], set[str]]:
@@ -173,6 +208,7 @@ def tracking_parameters(url: str) -> tuple[set[str], set[str]]:
     "####_pl_w_..."), which reflect one media buyer's naming habit.
     """
     from urllib.parse import parse_qsl
+
     values, templates = set(), set()
     for k, v in parse_qsl(urlparse(url).query, keep_blank_values=False):
         k, v = k.strip(), v.strip()
@@ -181,7 +217,7 @@ def tracking_parameters(url: str) -> tuple[set[str], set[str]]:
         # per-visit random tokens, e.g. AIO's utm_campaign=5DkJlRt5Wj: mixed case, no separators
         if re.fullmatch(r"[A-Za-z0-9]{8,}", v) and re.search(r"[a-z]", v) and re.search(r"[A-Z]", v):
             continue
-        if re.fullmatch(r"\d{6,}", v):          # ad, ad-set and campaign ids are scored elsewhere
+        if re.fullmatch(r"\d{6,}", v):  # ad, ad-set and campaign ids are scored elsewhere
             continue
         if len(v) <= 24:
             values.add(f"{k.lower()}={v.lower()}")
@@ -204,8 +240,11 @@ def har_shapes(har_path: str, page_domain: str | None) -> dict[str, set[str]]:
         # the landing document itself: tagged as a document, or the first request in the capture
         url = e.get("request", {}).get("url", "")
         host = urlparse(url).netloc.lower().split(":")[0]
-        if page_domain and _reg_domain(host) == _reg_domain(page_domain) and \
-                (e.get("_resourceType") == "document" or n == 0):
+        if (
+            page_domain
+            and _reg_domain(host) == _reg_domain(page_domain)
+            and (e.get("_resourceType") == "document" or n == 0)
+        ):
             v, t = tracking_parameters(url)
             param_values |= v
             name_templates |= t
@@ -222,12 +261,17 @@ def har_shapes(har_path: str, page_domain: str | None) -> dict[str, set[str]]:
         templ = _template_path(u.path or "/")
         where = "" if first_party else "3p:"
         if STATIC_EXT.search(u.path or ""):
-            if templ.count("/") >= 2:          # a bare /logo.png says nothing
+            if templ.count("/") >= 2:  # a bare /logo.png says nothing
                 assets.add(where + templ)
         elif templ not in ("/", ""):
             backend.add(f"{req.get('method', 'GET')} {where}{templ}")
-    return {"request_shape": backend, "asset_path": assets, "tracking_id": ids,
-            "tracking_param_value": param_values, "ad_naming_template": name_templates}
+    return {
+        "request_shape": backend,
+        "asset_path": assets,
+        "tracking_id": ids,
+        "tracking_param_value": param_values,
+        "ad_naming_template": name_templates,
+    }
 
 
 # ---------------------------------------------------------------- domain shape
@@ -255,26 +299,156 @@ def domain_shape(domain: str | None) -> str | None:
 # registered label, with those affixes removed, links such siblings without any network call.
 
 # Second-level public suffixes seen in our material; the registrable label sits one further left.
-_SECOND_LEVEL = {"com", "net", "org", "co", "gov", "edu", "ac", "biz", "info", "waw", "krakow", "wroclaw", "gda",
-                 "poznan", "lodz", "katowice", "szczecin", "lublin", "sklep", "shop", "nom", "ltd", "plc", "me"}
+_SECOND_LEVEL = {
+    "com",
+    "net",
+    "org",
+    "co",
+    "gov",
+    "edu",
+    "ac",
+    "biz",
+    "info",
+    "waw",
+    "krakow",
+    "wroclaw",
+    "gda",
+    "poznan",
+    "lodz",
+    "katowice",
+    "szczecin",
+    "lublin",
+    "sklep",
+    "shop",
+    "nom",
+    "ltd",
+    "plc",
+    "me",
+}
 # Affixes removed when they stand as a separate hyphen-joined token ("aportunex-app").
-_HYPHEN_AFFIXES = {"app", "apps", "platform", "pl", "official", "ai", "online", "pro", "web", "site", "hub", "eu",
-                   "io", "login", "portal", "polska", "poland", "invest", "trade", "trading", "group", "global",
-                   "my", "the", "get", "go", "new", "best", "top", "www"}
+_HYPHEN_AFFIXES = {
+    "app",
+    "apps",
+    "platform",
+    "pl",
+    "official",
+    "ai",
+    "online",
+    "pro",
+    "web",
+    "site",
+    "hub",
+    "eu",
+    "io",
+    "login",
+    "portal",
+    "polska",
+    "poland",
+    "invest",
+    "trade",
+    "trading",
+    "group",
+    "global",
+    "my",
+    "the",
+    "get",
+    "go",
+    "new",
+    "best",
+    "top",
+    "www",
+}
 # Affixes removed when glued to the stem ("aportunexapp"), only if at least _STEM_MIN letters remain.
 _GLUED_SUFFIXES = ("platform", "official", "online", "app", "pl")
 _STEM_MIN = 6
 # Dictionary words and real brands that unrelated (and legitimate) sites share as a whole stem.
 _STEM_STOP = {
-    "bitcoin", "crypto", "kryptowaluty", "invest", "investment", "investments", "inwestycje", "inwestuj",
-    "trading", "trader", "traders", "finance", "finanse", "financial", "capital", "profit", "profits", "wealth",
-    "money", "market", "markets", "forex", "exchange", "wallet", "broker", "income", "zarobki", "dochod",
-    "polska", "poland", "polskie", "official", "online", "platform", "global", "news", "wiadomosci", "informacje",
-    "portal", "health", "zdrowie", "energy", "energia", "google", "facebook", "instagram", "youtube", "tiktok",
-    "twitter", "whatsapp", "telegram", "netlify", "vercel", "github", "blogspot", "wordpress", "cloudflare",
-    "amazon", "microsoft", "binance", "coinbase", "revolut", "paypal", "allegro", "orlen", "pkobp", "mbank",
-    "santander", "pekao", "inpost", "interia", "gazeta", "polsat", "tvn24", "tvpinfo", "biznes", "business",
-    "solutions", "services", "digital", "media", "studio", "system", "systems", "academy", "akademia",
+    "bitcoin",
+    "crypto",
+    "kryptowaluty",
+    "invest",
+    "investment",
+    "investments",
+    "inwestycje",
+    "inwestuj",
+    "trading",
+    "trader",
+    "traders",
+    "finance",
+    "finanse",
+    "financial",
+    "capital",
+    "profit",
+    "profits",
+    "wealth",
+    "money",
+    "market",
+    "markets",
+    "forex",
+    "exchange",
+    "wallet",
+    "broker",
+    "income",
+    "zarobki",
+    "dochod",
+    "polska",
+    "poland",
+    "polskie",
+    "official",
+    "online",
+    "platform",
+    "global",
+    "news",
+    "wiadomosci",
+    "informacje",
+    "portal",
+    "health",
+    "zdrowie",
+    "energy",
+    "energia",
+    "google",
+    "facebook",
+    "instagram",
+    "youtube",
+    "tiktok",
+    "twitter",
+    "whatsapp",
+    "telegram",
+    "netlify",
+    "vercel",
+    "github",
+    "blogspot",
+    "wordpress",
+    "cloudflare",
+    "amazon",
+    "microsoft",
+    "binance",
+    "coinbase",
+    "revolut",
+    "paypal",
+    "allegro",
+    "orlen",
+    "pkobp",
+    "mbank",
+    "santander",
+    "pekao",
+    "inpost",
+    "interia",
+    "gazeta",
+    "polsat",
+    "tvn24",
+    "tvpinfo",
+    "biznes",
+    "business",
+    "solutions",
+    "services",
+    "digital",
+    "media",
+    "studio",
+    "system",
+    "systems",
+    "academy",
+    "akademia",
 }
 
 
@@ -282,10 +456,10 @@ def _registrable_label(domain: str) -> str | None:
     labels = [x for x in domain.lower().strip(".").split(":")[0].split(".") if x]
     if len(labels) < 2:
         return None
-    if MULTI_TENANT_APEX.match(".".join(labels[-2:])):      # tenant.netlify.app: the tenant is the name
+    if MULTI_TENANT_APEX.match(".".join(labels[-2:])):  # tenant.netlify.app: the tenant is the name
         return labels[-3] if len(labels) >= 3 else None
     if len(labels) >= 3 and labels[-2] in _SECOND_LEVEL and len(labels[-1]) == 2:
-        return labels[-3]                                    # name.com.pl, name.co.uk
+        return labels[-3]  # name.com.pl, name.co.uk
     return labels[-2]
 
 
@@ -300,7 +474,7 @@ def domain_stem(domain: str | None) -> str | None:
     label = _registrable_label(domain)
     if not label:
         return None
-    if label.startswith("xn--"):                            # punycode: keep the encoded label whole
+    if label.startswith("xn--"):  # punycode: keep the encoded label whole
         stem = label[4:].replace("-", "")
     else:
         tokens = [t for t in re.split(r"[-_]+", label) if t]
@@ -311,7 +485,7 @@ def domain_stem(domain: str | None) -> str | None:
             changed = False
             for suf in _GLUED_SUFFIXES:
                 if stem.endswith(suf) and len(stem) - len(suf) >= _STEM_MIN:
-                    stem, changed = stem[:-len(suf)], True
+                    stem, changed = stem[: -len(suf)], True
     if len(stem) < _STEM_MIN or stem in _STEM_STOP:
         return None
     return stem

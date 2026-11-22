@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping, Optional, Tuple
 
 _TRUE = {"1", "true", "yes", "on"}
 
@@ -11,7 +11,7 @@ class ConfigError(Exception):
     pass
 
 
-def _get(env: Mapping[str, str], name: str) -> Optional[str]:
+def _get(env: Mapping[str, str], name: str) -> str | None:
     value = env.get(name)
     if value is None or not value.strip():
         return None
@@ -37,20 +37,20 @@ class Settings:
     max_mention_pages: int = 5
     storage_backend: str = "sqlite"
     sqlite_path: str = "data/bot.db"
-    supabase_url: Optional[str] = None
-    supabase_secret_key: Optional[str] = None
+    supabase_url: str | None = None
+    supabase_secret_key: str | None = None
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = 465
     smtp_user: str = ""
     smtp_password: str = ""
-    email_from: Optional[str] = None
-    email_to: Tuple[str, ...] = ()
+    email_from: str | None = None
+    email_to: tuple[str, ...] = ()
 
     @classmethod
-    def from_env(cls, env: Mapping[str, str] = os.environ) -> "Settings":
+    def from_env(cls, env: Mapping[str, str] = os.environ) -> Settings:
         missing: list[str] = []
 
-        def required(name: str) -> Optional[str]:
+        def required(name: str) -> str | None:
             value = _get(env, name)
             if value is None:
                 missing.append(name)
@@ -72,9 +72,7 @@ class Settings:
         smtp_user = required("SMTP_USER")
         smtp_password = required("SMTP_PASSWORD")
         email_to_raw = _get(env, "EMAIL_TO")
-        email_to = tuple(
-            item.strip() for item in email_to_raw.split(",") if item.strip()
-        ) if email_to_raw else ()
+        email_to = tuple(item.strip() for item in email_to_raw.split(",") if item.strip()) if email_to_raw else ()
         if not email_to:
             missing.append("EMAIL_TO")
 
@@ -82,9 +80,7 @@ class Settings:
         supabase_url = _get(env, "SUPABASE_URL")
         supabase_key = _get(env, "SUPABASE_SECRET_KEY")
         if backend not in ("sqlite", "supabase"):
-            raise ConfigError(
-                f"STORAGE_BACKEND must be 'sqlite' or 'supabase', got {backend!r}"
-            )
+            raise ConfigError(f"STORAGE_BACKEND must be 'sqlite' or 'supabase', got {backend!r}")
         if backend == "supabase":
             if supabase_url is None:
                 missing.append("SUPABASE_URL")
@@ -92,9 +88,7 @@ class Settings:
                 missing.append("SUPABASE_SECRET_KEY")
 
         if missing:
-            raise ConfigError(
-                "Missing required environment variables: " + ", ".join(missing)
-            )
+            raise ConfigError("Missing required environment variables: " + ", ".join(missing))
 
         raw_pages = _get(env, "X_MAX_MENTION_PAGES")
         try:

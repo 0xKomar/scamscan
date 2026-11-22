@@ -8,6 +8,7 @@ analyses are cached in FEATURES_DIR/_cache/. The data root is only read: nothing
 in it is executed, rendered or modified, and no network request is made. Visitor
 IPs, sessions and click tokens found in the data are stored only as hashes.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -39,6 +40,7 @@ class Context:
 
 
 # ---------------------------------------------------------------- HAR loading and routing
+
 
 def page_hosts(item: Item) -> set[str]:
     """Hosts the item's own page files say they came from (save comment, capture manifest, MHTML header)."""
@@ -88,12 +90,14 @@ def route_hars(items: list[Item], hars: dict[str, list[Har]]) -> list[dict]:
                 har.routed = True
                 hars[src].remove(har)
                 hars[target].append(har)
-            log.append(dict(har=har.rel, filed_under=src, page_host=urlparse(har.page_url or "").netloc,
-                            assigned_to=target))
+            log.append(
+                dict(har=har.rel, filed_under=src, page_host=urlparse(har.page_url or "").netloc, assigned_to=target)
+            )
     return log
 
 
 # ---------------------------------------------------------------- one item
+
 
 def _read(path: str) -> bytes:
     with open(path, "rb") as fh:
@@ -176,6 +180,7 @@ def identities(rec: Record, item: Item, files: list, loose_videos: list[str], ct
     """Faces and logos from the reference base (ftf.extractor.identify) in screenshots, page images
     and sampled video frames (videos only without --no-video). No-op without OpenCV contrib or base."""
     from ftf.extractor import identify
+
     if not identify.available():
         return
     targets = [(p, None) for p in item.media if file_kind(os.path.basename(p)) == "image"]
@@ -219,8 +224,12 @@ def extract_item(item: Item, hars: list[Har], har_errors: list[str], ctx: Contex
     files: list[assets_mod.Asset] = []
     try:
         files = [a for d in item.asset_dirs for a in assets_mod.files_in(d, "files")] + mhtml_parts
-        files += [assets_mod.Asset(urlparse(b["url"]).path.rsplit("/", 1)[-1] or "index", b["body"], b["host"], "har", None)
-                  for h in hars for b in h.bodies if b["rtype"] != "document"]
+        files += [
+            assets_mod.Asset(urlparse(b["url"]).path.rsplit("/", 1)[-1] or "index", b["body"], b["host"], "har", None)
+            for h in hars
+            for b in h.bodies
+            if b["rtype"] != "document"
+        ]
         css, js = assets_mod.asset_features(rec, files, ctx.rel, icon_names(pages))
         kit.js_kit_features(rec, js, page_urls, assets_mod.disguised_js(files))
         for a in files:
@@ -266,6 +275,7 @@ def extract_item(item: Item, hars: list[Har], har_errors: list[str], ctx: Contex
 
 # ---------------------------------------------------------------- output
 
+
 def record_filename(item_id: str) -> str:
     return re.sub(r"[^\w.\-]", "_", item_id.replace("/", "__")) + ".json"
 
@@ -308,8 +318,10 @@ def run(ctx: Context, jobs: int) -> list[dict]:
             rec = Record(item.id, item.parent).to_json()
             rec["errors"].append(f"item: {type(exc).__name__}: {str(exc)[:160]}")
         write_json(os.path.join(ctx.out, record_filename(item.id)), rec)
-        print(f"{item.id}: {len(rec['features'])} feature types, {len(rec['errors'])} errors, "
-              f"{time.time() - t0:.1f}s", flush=True)
+        print(
+            f"{item.id}: {len(rec['features'])} feature types, {len(rec['errors'])} errors, {time.time() - t0:.1f}s",
+            flush=True,
+        )
         return rec
 
     with ThreadPoolExecutor(max(1, jobs)) as pool:

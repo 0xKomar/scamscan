@@ -7,43 +7,89 @@
 - `state`: the campaign registry to store for the next run,
 - `stats`: per-level counts used to show how data flows through the linking stage.
 """
+
 from __future__ import annotations
 
-from ftf.graph import (LEVELS, Assignment, Corpus, build_graph, confidence_label, match_registry,
-                       group_shape, score_group)
+from ftf.graph import (
+    LEVELS,
+    Assignment,
+    Corpus,
+    build_graph,
+    confidence_label,
+    group_shape,
+    match_registry,
+    score_group,
+)
 
 PREFIX = {"page": "P", "campaign": "C", "operator": "O", "tooling": "T"}
 
 
 def hit_json(h) -> dict:
-    return dict(family=h.family, tier=h.tier, corroboration_only=h.corroboration_only, strength=h.strength,
-                contribution=h.contribution, values=h.values, common_ignored=h.common_ignored, detail=h.detail,
-                conflict=h.conflict, conflict_values=h.conflict_values)
+    return dict(
+        family=h.family,
+        tier=h.tier,
+        corroboration_only=h.corroboration_only,
+        strength=h.strength,
+        contribution=h.contribution,
+        values=h.values,
+        common_ignored=h.common_ignored,
+        detail=h.detail,
+        conflict=h.conflict,
+        conflict_values=h.conflict_values,
+    )
 
 
 def edge_json(e) -> dict:
-    return dict(a=e.a, b=e.b, weight=e.weight, primary=e.primary, corroboration=e.corroboration,
-                bonus=e.bonus, conflict=e.conflict, linked=e.linked, hits=[hit_json(h) for h in e.hits])
+    return dict(
+        a=e.a,
+        b=e.b,
+        weight=e.weight,
+        primary=e.primary,
+        corroboration=e.corroboration,
+        bonus=e.bonus,
+        conflict=e.conflict,
+        linked=e.linked,
+        hits=[hit_json(h) for h in e.hits],
+    )
 
 
 def node_json(it) -> dict:
-    return dict(id=it.id, parent=it.parent, title=it.title[:120], domain=it.domain,
-                observed=it.observed.isoformat() if it.observed else None,
-                n_features=sum(len(v) for v in it.features.values()),
-                feature_types=sorted(it.features))
+    return dict(
+        id=it.id,
+        parent=it.parent,
+        title=it.title[:120],
+        domain=it.domain,
+        observed=it.observed.isoformat() if it.observed else None,
+        n_features=sum(len(v) for v in it.features.values()),
+        feature_types=sorted(it.features),
+    )
 
 
 def assignment_json(a: Assignment) -> dict:
-    return dict(item=a.item, level=a.level, decision=a.decision, group=a.group, score=a.score,
-                runner_up=a.runner_up,
-                candidates=[dict(group=c["group"], score=c["score"], linked_members=c["linked_members"],
-                                 evidence=[hit_json(h) for h in c["evidence"]]) for c in a.candidates])
+    return dict(
+        item=a.item,
+        level=a.level,
+        decision=a.decision,
+        group=a.group,
+        score=a.score,
+        runner_up=a.runner_up,
+        candidates=[
+            dict(
+                group=c["group"],
+                score=c["score"],
+                linked_members=c["linked_members"],
+                evidence=[hit_json(h) for h in c["evidence"]],
+            )
+            for c in a.candidates
+        ],
+    )
 
 
 def build_outputs(corpus: Corpus, state: dict, data_root: str | None = None) -> tuple[dict, list[str], dict, dict]:
     """`export["explanations"]` holds the Polish explanations (see ftf.explain); the pipeline writes
     them to 06_report/explanations.json and leaves graph.json in its original shape."""
     from ftf.explain import LevelView, build_explanations
+
     cache: dict = {}
     views: dict = {}
     groups_by_level: dict = {}
@@ -52,21 +98,34 @@ def build_outputs(corpus: Corpus, state: dict, data_root: str | None = None) -> 
     new_state = {}
     for level in LEVELS:
         g = build_graph(corpus, level, hit_cache=cache)
-        named, events = match_registry(g.groups, state.get(level, {}),
-                                       corpus.cfg.registry["same_campaign_jaccard"], PREFIX[level])
+        named, events = match_registry(
+            g.groups, state.get(level, {}), corpus.cfg.registry["same_campaign_jaccard"], PREFIX[level]
+        )
         new_state[level] = named
         groups_out = []
         for cid, members in named.items():
             score, fams = score_group(members, g.edges)
-            groups_out.append(dict(id=cid, members=members, score=score, confidence=confidence_label(score),
-                                   families=fams, **group_shape(members, g.edges, corpus)))
+            groups_out.append(
+                dict(
+                    id=cid,
+                    members=members,
+                    score=score,
+                    confidence=confidence_label(score),
+                    families=fams,
+                    **group_shape(members, g.edges, corpus),
+                )
+            )
         groups_out.sort(key=lambda x: (-len(x["members"]), -x["score"]))
         singletons = [m[0] for m in g.groups if len(m) == 1]
         views[level] = LevelView(level, g.edges, named, list(corpus.items))
         groups_by_level[level] = groups_out
         export["levels"][level] = dict(
-            groups=groups_out, singletons=singletons, edges=[edge_json(e) for e in g.edges], events=events,
-            cut_by_guard=[dict(a=e.a, b=e.b, weight=e.weight) for e in g.cut_edges])
+            groups=groups_out,
+            singletons=singletons,
+            edges=[edge_json(e) for e in g.edges],
+            events=events,
+            cut_by_guard=[dict(a=e.a, b=e.b, weight=e.weight) for e in g.cut_edges],
+        )
         stats[level] = dict(
             pairs_with_evidence=len(g.edges),
             linked=sum(e.linked for e in g.edges),
@@ -76,38 +135,49 @@ def build_outputs(corpus: Corpus, state: dict, data_root: str | None = None) -> 
             groups=len(groups_out),
             items_in_groups=sum(len(x["members"]) for x in groups_out),
             singletons=len(singletons),
-            registry_events=len(events))
+            registry_events=len(events),
+        )
     export["explanations"] = build_explanations(corpus, views, groups_by_level, data_root)
     lines = analyst_note(corpus, export, stats)
     return export, lines, new_state, stats
 
 
 def _event_pl(e: str) -> str:
-    for en, pl in ((": new group ", ": nowa grupa "), (": members changed ", ": zmiana składu "),
-                   (": merges previous groups ", ": łączy wcześniejsze grupy "),
-                   (": no longer a group (was ", ": nie jest już grupą (było ")):
+    for en, pl in (
+        (": new group ", ": nowa grupa "),
+        (": members changed ", ": zmiana składu "),
+        (": merges previous groups ", ": łączy wcześniejsze grupy "),
+        (": no longer a group (was ", ": nie jest już grupą (było "),
+    ):
         e = e.replace(en, pl)
     return e
 
 
 def analyst_note(corpus: Corpus, export: dict, stats: dict, max_links: int = 60, max_alone: int = 40) -> list[str]:
     """report.md: an analyst's note in Polish, built only from the stored explanations."""
-    from ftf.explain import LEVEL_PL, num, plural
+    from ftf.explain import LEVEL_PL, plural
+
     ex = export["explanations"]["levels"]
     camp = ex["campaign"]
     st = stats["campaign"]
     n = corpus.n
-    lines = ["# Notatka analityczna: powiązania materiałów", "",
-             f"Przeanalizowano {n} {plural(n, 'materiał', 'materiały', 'materiałów')}. "
-             f"Na poziomie kampanii powstało {st['groups']} {plural(st['groups'], 'grupa', 'grupy', 'grup')} "
-             f"obejmujących {st['items_in_groups']} materiałów; {st['singletons']} "
-             f"{plural(st['singletons'], 'materiał pozostał', 'materiały pozostały', 'materiałów pozostało')} bez grupy. "
-             f"Wartość uznajemy za zbyt powszechną, gdy występuje w co najmniej {corpus.common_limit} materiałach "
-             f"albo jest na liście wartości typowych dla zwykłych stron; takie wartości pokazujemy, ale nie liczymy.", "",
-             "**Jak czytać:** dowód *rozstrzygający* to taki, bez którego połączenie by nie powstało (sprawdzamy to, "
-             "licząc wagę ponownie bez tej rodziny dowodów). *Wspierające* dowody tylko podnoszą wagę. "
-             "*Przeciw* to sprzeczne identyfikatory, które odejmują wagę albo blokują połączenie.", ""]
+    lines = [
+        "# Notatka analityczna: powiązania materiałów",
+        "",
+        f"Przeanalizowano {n} {plural(n, 'materiał', 'materiały', 'materiałów')}. "
+        f"Na poziomie kampanii powstało {st['groups']} {plural(st['groups'], 'grupa', 'grupy', 'grup')} "
+        f"obejmujących {st['items_in_groups']} materiałów; {st['singletons']} "
+        f"{plural(st['singletons'], 'materiał pozostał', 'materiały pozostały', 'materiałów pozostało')} bez grupy. "
+        f"Wartość uznajemy za zbyt powszechną, gdy występuje w co najmniej {corpus.common_limit} materiałach "
+        f"albo jest na liście wartości typowych dla zwykłych stron; takie wartości pokazujemy, ale nie liczymy.",
+        "",
+        "**Jak czytać:** dowód *rozstrzygający* to taki, bez którego połączenie by nie powstało (sprawdzamy to, "
+        "licząc wagę ponownie bez tej rodziny dowodów). *Wspierające* dowody tylko podnoszą wagę. "
+        "*Przeciw* to sprzeczne identyfikatory, które odejmują wagę albo blokują połączenie.",
+        "",
+    ]
     import collections
+
     decided = collections.Counter()
     linked = [l for l in camp["links"].values() if l["linked"]]
     for l in linked:
@@ -119,7 +189,9 @@ def analyst_note(corpus: Corpus, export: dict, stats: dict, max_links: int = 60,
         for lab, k in decided.most_common(8):
             lines.append(f"- {lab}: rozstrzyga {k} z {len(linked)} połączeń")
         if redundant:
-            lines.append(f"- {redundant} z {len(linked)} połączeń ma nadmiarowe dowody (żaden pojedynczy nie jest konieczny)")
+            lines.append(
+                f"- {redundant} z {len(linked)} połączeń ma nadmiarowe dowody (żaden pojedynczy nie jest konieczny)"
+            )
         lines.append("")
     for level in ("campaign", "operator", "page", "tooling"):
         lv = ex[level]
@@ -138,17 +210,28 @@ def analyst_note(corpus: Corpus, export: dict, stats: dict, max_links: int = 60,
                     for v in g["common"][:6]:
                         lines.append(f"- {v['text']}: w {v['members']} z {g['size']} członków grupy, {v['rarity']}")
                 if g["ignored_common"]:
-                    lines.append("- pominięte jako powszechne: " + "; ".join(
-                        f"~~{v['text']}~~ ({v['rarity']})" for v in g["ignored_common"][:3]))
+                    lines.append(
+                        "- pominięte jako powszechne: "
+                        + "; ".join(f"~~{v['text']}~~ ({v['rarity']})" for v in g["ignored_common"][:3])
+                    )
             lines.append("")
         events = export["levels"][level]["events"]
         if events:
-            lines += ["Zmiany od poprzedniego przebiegu (rejestr kampanii):", *[f"- {_event_pl(e)}" for e in events], ""]
+            lines += [
+                "Zmiany od poprzedniego przebiegu (rejestr kampanii):",
+                *[f"- {_event_pl(e)}" for e in events],
+                "",
+            ]
         cut = export["levels"][level]["cut_by_guard"]
         if cut:
-            lines += ["Połączenia przecięte przez zabezpieczenie przed łańcuchowaniem:",
-                      *[f"- {lv['links'].get(c['a'] + '|' + c['b'], {}).get('sentence', c['a'] + ' — ' + c['b'])}"
-                        for c in cut], ""]
+            lines += [
+                "Połączenia przecięte przez zabezpieczenie przed łańcuchowaniem:",
+                *[
+                    f"- {lv['links'].get(c['a'] + '|' + c['b'], {}).get('sentence', c['a'] + ' — ' + c['b'])}"
+                    for c in cut
+                ],
+                "",
+            ]
     alone = [i for i in camp["items"].values() if not i["group"]]
     if alone:
         lines += ["## Materiały bez kampanii: dlaczego zostały same", ""]
@@ -174,15 +257,30 @@ def analyst_note(corpus: Corpus, export: dict, stats: dict, max_links: int = 60,
 # ---------------------------------------------------------------- enriched dataset (one row per material)
 
 DATASET_FEATURES = {
-    "persons": ["person_ref", "person_face"], "brands": ["brand_impersonated", "brand_logo"],
-    "scam_category": ["scam_category"], "techniques": ["persuasion_technique"], "keywords": ["keyword"],
-    "domains": ["page_domain"], "registered_domains": ["page_reg_domain"], "redirect_hosts": ["redirect_host"],
-    "backend_hosts": ["har_host", "third_party_host"], "registrar": ["registrar"],
-    "registration_day": ["registration_day"], "nameservers": ["nameserver_set"],
-    "advertiser_page": ["ad_library_page_name"], "advertiser_page_id": ["ad_library_page_id"],
+    "persons": ["person_ref", "person_face"],
+    "brands": ["brand_impersonated", "brand_logo"],
+    "scam_category": ["scam_category"],
+    "techniques": ["persuasion_technique"],
+    "keywords": ["keyword"],
+    "domains": ["page_domain"],
+    "registered_domains": ["page_reg_domain"],
+    "redirect_hosts": ["redirect_host"],
+    "backend_hosts": ["har_host", "third_party_host"],
+    "registrar": ["registrar"],
+    "registration_day": ["registration_day"],
+    "nameservers": ["nameserver_set"],
+    "advertiser_page": ["ad_library_page_name"],
+    "advertiser_page_id": ["ad_library_page_id"],
     "posting_account": ["social_account"],
-    "tracker_ids": ["aio_campaign_uuid", "aio_owner_uuid", "fb_pixel", "google_ads_id", "fb_campaign_id",
-                    "binom_trk_camp", "tracking_id"],
+    "tracker_ids": [
+        "aio_campaign_uuid",
+        "aio_owner_uuid",
+        "fb_pixel",
+        "google_ads_id",
+        "fb_campaign_id",
+        "binom_trk_camp",
+        "tracking_id",
+    ],
 }
 
 
@@ -197,9 +295,14 @@ def dataset_rows(corpus: Corpus, export: dict) -> list[dict]:
                 rep_of[(level, m)] = g.get("representative")
     rows = []
     for it in sorted(corpus.items.values(), key=lambda x: x.id):
-        row = dict(id=it.id, parent=it.parent, title=it.title[:200], domain=it.domain,
-                   observed=it.observed.isoformat() if it.observed else None,
-                   registered=it.registered.isoformat() if it.registered else None)
+        row = dict(
+            id=it.id,
+            parent=it.parent,
+            title=it.title[:200],
+            domain=it.domain,
+            observed=it.observed.isoformat() if it.observed else None,
+            registered=it.registered.isoformat() if it.registered else None,
+        )
         for col, types in DATASET_FEATURES.items():
             row[col] = sorted({v for t in types for v in it.features.get(t, ())})[:25]
         for level in LEVELS:
@@ -216,6 +319,7 @@ def write_dataset(rows: list[dict], out_dir: str) -> list[str]:
     import csv
     import json
     import os
+
     os.makedirs(out_dir, exist_ok=True)
     jl, cs = os.path.join(out_dir, "dataset.jsonl"), os.path.join(out_dir, "dataset.csv")
     with open(jl, "w", encoding="utf-8") as fh:

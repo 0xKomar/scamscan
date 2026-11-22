@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Optional
 
 from xbot.notifier import format_email
 
@@ -21,7 +20,7 @@ class RunStats:
     skipped: int = 0
 
 
-def parent_ref(mention: dict) -> Optional[str]:
+def parent_ref(mention: dict) -> str | None:
     refs = mention.get("referenced_tweets") or mention.get("referenced_posts") or []
     for wanted in ("replied_to", "quoted"):
         for ref in refs:
@@ -38,11 +37,7 @@ def build_row(post: dict, mention: dict, users: dict, media: dict) -> dict:
     author = users.get(author_id) or {}
     username = author.get("username")
     post_id = post["id"]
-    url = (
-        f"https://x.com/{username}/status/{post_id}"
-        if username
-        else f"https://x.com/i/status/{post_id}"
-    )
+    url = f"https://x.com/{username}/status/{post_id}" if username else f"https://x.com/i/status/{post_id}"
 
     media_keys = (post.get("attachments") or {}).get("media_keys") or []
     post_media = [media.get(k, {"media_key": k}) for k in media_keys]
@@ -121,10 +116,7 @@ def collect_once(client, storage, bot_user_id: str, max_pages: int = 5) -> RunSt
             if post is None:
                 stats.skipped += 1
                 continue
-            mentioned = {
-                m.get("id")
-                for m in (post.get("entities") or {}).get("mentions") or []
-            }
+            mentioned = {m.get("id") for m in (post.get("entities") or {}).get("mentions") or []}
             if bot_user_id in mentioned:
                 stats.skipped += 1
                 continue
@@ -136,10 +128,13 @@ def collect_once(client, storage, bot_user_id: str, max_pages: int = 5) -> RunSt
     storage.set_state(STATE_KEY, str(newest))
 
     logger.info(
-        "Done: mentions=%d candidates=%d already_saved=%d fetched=%d "
-        "inserted=%d skipped=%d",
-        stats.mentions, stats.candidates, stats.already_saved,
-        stats.fetched, stats.inserted, stats.skipped,
+        "Done: mentions=%d candidates=%d already_saved=%d fetched=%d inserted=%d skipped=%d",
+        stats.mentions,
+        stats.candidates,
+        stats.already_saved,
+        stats.fetched,
+        stats.inserted,
+        stats.skipped,
     )
     return stats
 

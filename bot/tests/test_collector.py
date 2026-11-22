@@ -11,15 +11,23 @@ BOT = "999"
 
 
 class FakeClient:
-    def __init__(self, mentions=None, posts=None, mention_users=None,
-                 lookup_users=None, lookup_media=None, lookup_errors=None,
-                 truncated=False, lookup_error=None):
-        self._mentions = XResult(
-            data=mentions or [], users=mention_users or {}, truncated=truncated
-        )
+    def __init__(
+        self,
+        mentions=None,
+        posts=None,
+        mention_users=None,
+        lookup_users=None,
+        lookup_media=None,
+        lookup_errors=None,
+        truncated=False,
+        lookup_error=None,
+    ):
+        self._mentions = XResult(data=mentions or [], users=mention_users or {}, truncated=truncated)
         self._lookup = XResult(
-            data=posts or [], users=lookup_users or {},
-            media=lookup_media or {}, errors=lookup_errors or [],
+            data=posts or [],
+            users=lookup_users or {},
+            media=lookup_media or {},
+            errors=lookup_errors or [],
         )
         self._lookup_error = lookup_error
         self.mention_calls = []
@@ -37,8 +45,7 @@ class FakeClient:
 
 
 def mention(mid, author="u1", refs=None, **extra):
-    m = {"id": mid, "author_id": author,
-         "created_at": "2024-01-01T00:00:00Z"}
+    m = {"id": mid, "author_id": author, "created_at": "2024-01-01T00:00:00Z"}
     if refs is not None:
         m["referenced_tweets"] = refs
     m.update(extra)
@@ -50,18 +57,14 @@ def replied(pid):
 
 
 def post(pid, author="a1", **extra):
-    p = {"id": pid, "text": f"text of {pid}", "author_id": author,
-         "created_at": "2024-01-01T00:00:00Z", "lang": "en"}
+    p = {"id": pid, "text": f"text of {pid}", "author_id": author, "created_at": "2024-01-01T00:00:00Z", "lang": "en"}
     p.update(extra)
     return p
 
 
 def rows(storage):
     cols = [r[1] for r in storage._conn.execute("PRAGMA table_info(posts)")]
-    return [
-        dict(zip(cols, r))
-        for r in storage._conn.execute("SELECT * FROM posts ORDER BY post_id")
-    ]
+    return [dict(zip(cols, r)) for r in storage._conn.execute("SELECT * FROM posts ORDER BY post_id")]
 
 
 class CollectorTest(unittest.TestCase):
@@ -77,15 +80,16 @@ class CollectorTest(unittest.TestCase):
             "100",
             note_tweet={"text": "full long text"},
             attachments={"media_keys": ["m2", "m1"]},
-            entities={"urls": [
-                {"url": "https://t.co/pic", "media_key": "m1"},
-                {"url": "https://t.co/x", "expanded_url": "https://ex.com/x"},
-                {"url": "https://t.co/y", "unwound_url": "https://real.com/y"},
-                {"url": "https://t.co/x", "expanded_url": "https://ex.com/x"},
-            ]},
+            entities={
+                "urls": [
+                    {"url": "https://t.co/pic", "media_key": "m1"},
+                    {"url": "https://t.co/x", "expanded_url": "https://ex.com/x"},
+                    {"url": "https://t.co/y", "unwound_url": "https://real.com/y"},
+                    {"url": "https://t.co/x", "expanded_url": "https://ex.com/x"},
+                ]
+            },
         )
-        media = {"m1": {"media_key": "m1", "type": "photo"},
-                 "m2": {"media_key": "m2", "type": "video"}}
+        media = {"m1": {"media_key": "m1", "type": "photo"}, "m2": {"media_key": "m2", "type": "video"}}
         client = FakeClient(mentions=[m], posts=[p], lookup_media=media)
         stats = collect_once(client, self.storage, BOT)
 
@@ -98,10 +102,8 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual(row["post_id"], "100")
         self.assertEqual(row["text"], "full long text")  # note_tweet wins
         self.assertEqual(row["url"], "https://x.com/i/status/100")
-        self.assertEqual([m_["media_key"] for m_ in json.loads(row["media"])],
-                         ["m2", "m1"])  # order kept
-        self.assertEqual(json.loads(row["links"]),
-                         ["https://ex.com/x", "https://real.com/y"])
+        self.assertEqual([m_["media_key"] for m_ in json.loads(row["media"])], ["m2", "m1"])  # order kept
+        self.assertEqual(json.loads(row["links"]), ["https://ex.com/x", "https://real.com/y"])
         self.assertEqual(row["mention_id"], "10")
         self.assertEqual(row["tagged_by_id"], "u1")
         self.assertEqual(row["tagged_at"], "2024-01-01T00:00:00Z")
@@ -112,8 +114,7 @@ class CollectorTest(unittest.TestCase):
             "a1": {"id": "a1", "username": "author", "name": "Author N"},
             "u1": {"id": "u1", "username": "tagger", "name": "Tagger"},
         }
-        client = FakeClient(mentions=[mention("10", refs=replied("100"))],
-                            posts=[post("100")], mention_users=users)
+        client = FakeClient(mentions=[mention("10", refs=replied("100"))], posts=[post("100")], mention_users=users)
         collect_once(client, self.storage, BOT)
         row = rows(self.storage)[0]
         self.assertEqual(row["url"], "https://x.com/author/status/100")
@@ -146,11 +147,11 @@ class CollectorTest(unittest.TestCase):
         p_quote = post("400")
         mentions = [
             mention("10", refs=[{"type": "retweeted", "id": "200"}]),
-            mention("11"),                      # standalone, no refs
+            mention("11"),  # standalone, no refs
             mention("12", author=BOT, refs=replied("500")),  # bot's own
             mention("20", refs=replied("21")),  # parent is another mention
-            mention("21"),                      # the mention replied to above
-            mention("22", refs=replied("300")), # parent tags the bot itself
+            mention("21"),  # the mention replied to above
+            mention("22", refs=replied("300")),  # parent tags the bot itself
             mention("23", refs=[{"type": "quoted", "id": "400"}]),
         ]
         client = FakeClient(mentions=mentions, posts=[p_noise, p_quote])
@@ -175,8 +176,7 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual(self.storage.get_state(STATE_KEY), "10")
 
     def test_lookup_error_leaves_state(self):
-        client = FakeClient(mentions=[mention("10", refs=replied("100"))],
-                            lookup_error=XApiError(500, "boom"))
+        client = FakeClient(mentions=[mention("10", refs=replied("100"))], lookup_error=XApiError(500, "boom"))
         with self.assertRaises(XApiError):
             collect_once(client, self.storage, BOT)
         self.assertIsNone(self.storage.get_state(STATE_KEY))
@@ -189,17 +189,18 @@ class CollectorTest(unittest.TestCase):
         self.assertIsNone(self.storage.get_state(STATE_KEY))
 
     def test_new_vocabulary(self):
-        m = {"id": "10", "author_id": "u1", "created_at": "2024-01-01",
-             "referenced_posts": [{"type": "replied_to", "id": "700"}]}
+        m = {
+            "id": "10",
+            "author_id": "u1",
+            "created_at": "2024-01-01",
+            "referenced_posts": [{"type": "replied_to", "id": "700"}],
+        }
         p = post("700", note_post={"text": "new vocab note"})
         client = FakeClient(mentions=[m], posts=[p])
         collect_once(client, self.storage, BOT)
         self.assertEqual(rows(self.storage)[0]["text"], "new vocab note")
 
-        self.assertIsNone(parent_ref(
-            {"referenced_posts": [{"type": "reposted", "id": "1"}]}
-        ))
-
+        self.assertIsNone(parent_ref({"referenced_posts": [{"type": "reposted", "id": "1"}]}))
 
 
 class FakeNotifier:

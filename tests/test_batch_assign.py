@@ -1,4 +1,5 @@
 """Batch assignment, pasted URLs, thumbnails and timeline in the API (synthetic fixtures only)."""
+
 import io
 import os
 
@@ -14,9 +15,20 @@ FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "materials")
 @pytest.fixture(scope="module")
 def client_run(tmp_path_factory):
     from ftf import api
+
     runs = tmp_path_factory.mktemp("runs")
-    r = pipeline.new_run(str(runs), dict(data=os.path.abspath(FIXTURES), features=None, rdap=None,
-                                         config=pipeline.DEFAULT_CONFIG, state=None, no_video=True, jobs=2))
+    r = pipeline.new_run(
+        str(runs),
+        dict(
+            data=os.path.abspath(FIXTURES),
+            features=None,
+            rdap=None,
+            config=pipeline.DEFAULT_CONFIG,
+            state=None,
+            no_video=True,
+            jobs=2,
+        ),
+    )
     pipeline.execute(r)
     mp = pytest.MonkeyPatch()
     mp.setattr(api, "RUNS_DIR", str(runs))
@@ -38,9 +50,11 @@ def _png() -> bytes:
 def test_batch_assigns_every_material_and_proposes_a_new_campaign(client_run):
     c, run = client_run
     # two copies of campaign A, one copy of campaign B, each in its own folder (a folder upload)
-    files = [("files", ("a1/page.html", _page("campaign_a_v1"), "text/html")),
-             ("files", ("a2/page.html", _page("campaign_a_v2"), "text/html")),
-             ("files", ("b1/page.html", _page("campaign_b_v1"), "text/html"))]
+    files = [
+        ("files", ("a1/page.html", _page("campaign_a_v1"), "text/html")),
+        ("files", ("a2/page.html", _page("campaign_a_v2"), "text/html")),
+        ("files", ("b1/page.html", _page("campaign_b_v1"), "text/html")),
+    ]
     res = c.post(f"/api/runs/{run.id}/assign", files=files)
     assert res.status_code == 200, res.text
     body = res.json()
@@ -50,17 +64,18 @@ def test_batch_assigns_every_material_and_proposes_a_new_campaign(client_run):
     assert set(decisions["b1"]["group"]) == {"campaign_b_v1", "campaign_b_v2"}
     groups = body["batch_groups"]["campaign"]
     assert len(groups) == 1 and groups[0]["size"] == 2
-    assert groups[0]["decision"] == "joins_known"           # both copies of A are known
+    assert groups[0]["decision"] == "joins_known"  # both copies of A are known
     assert groups[0]["links"] and groups[0]["links"][0]["linked"]
 
 
 def test_new_materials_linked_only_to_each_other_are_a_proposed_campaign(client_run):
     c, run = client_run
     # two pages of a campaign the run has never seen: same domain, no link to the known ones
-    html = (b'<!DOCTYPE html>\n<!-- saved from url=(0035)https://nowa-kampania.example/oferta -->\n'
-            b'<html><head><title>Nowa oferta</title></head><body><p>Fikcyjna oferta testowa %d.</p></body></html>')
-    files = [("files", ("n1/page.html", html % 1, "text/html")),
-             ("files", ("n2/page.html", html % 2, "text/html"))]
+    html = (
+        b"<!DOCTYPE html>\n<!-- saved from url=(0035)https://nowa-kampania.example/oferta -->\n"
+        b"<html><head><title>Nowa oferta</title></head><body><p>Fikcyjna oferta testowa %d.</p></body></html>"
+    )
+    files = [("files", ("n1/page.html", html % 1, "text/html")), ("files", ("n2/page.html", html % 2, "text/html"))]
     body = c.post(f"/api/runs/{run.id}/assign", files=files).json()
     assert all(i["levels"]["campaign"]["decision"] == "new" for i in body["items"])
     groups = body["batch_groups"]["campaign"]
@@ -73,9 +88,12 @@ def test_new_materials_linked_only_to_each_other_are_a_proposed_campaign(client_
 def test_pasted_url_is_matched_by_domain_without_opening_it(client_run, monkeypatch):
     c, run = client_run
     import urllib.request
+
     monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: pytest.fail("the URL must not be opened"))
-    body = c.post(f"/api/runs/{run.id}/assign",
-                  data={"urls": "https://zysk-alpha.example/oferta/12345?utm_source=fb\nprzepisy.example"}).json()
+    body = c.post(
+        f"/api/runs/{run.id}/assign",
+        data={"urls": "https://zysk-alpha.example/oferta/12345?utm_source=fb\nprzepisy.example"},
+    ).json()
     by_input = {i["extracted_from"]: i for i in body["items"]}
     alpha = by_input["https://zysk-alpha.example/oferta/12345?utm_source=fb"]
     assert "page_reg_domain" in alpha["feature_types"] and "landing_path_pattern" in alpha["feature_types"]
@@ -91,8 +109,10 @@ def test_upload_without_files_or_urls_is_rejected(client_run):
 
 def test_media_served_for_uploaded_screenshot_and_not_outside(client_run):
     c, run = client_run
-    files = [("files", ("shot/page.html", _page("unrelated_page"), "text/html")),
-             ("files", ("shot/screen.png", _png(), "image/png"))]
+    files = [
+        ("files", ("shot/page.html", _page("unrelated_page"), "text/html")),
+        ("files", ("shot/screen.png", _png(), "image/png")),
+    ]
     body = c.post(f"/api/runs/{run.id}/assign", files=files).json()
     media = body["items"][0]["media"]
     assert len(media) == 1

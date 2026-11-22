@@ -18,6 +18,7 @@ Rules (relying only on folder layout and file names):
   no page of its own). HARs are re-routed later by page URL (see extract.route_hars).
 - Browser save suffixes ``.pobrane`` / ``.pobierz`` are ignored when classifying.
 """
+
 from __future__ import annotations
 
 import os
@@ -42,8 +43,8 @@ class Item:
     html: list[str] = field(default_factory=list)
     mhtml: list[str] = field(default_factory=list)
     har: list[str] = field(default_factory=list)
-    media: list[str] = field(default_factory=list)       # screenshots and recordings of the ad / page
-    info: list[str] = field(default_factory=list)        # yt-dlp .info.json
+    media: list[str] = field(default_factory=list)  # screenshots and recordings of the ad / page
+    info: list[str] = field(default_factory=list)  # yt-dlp .info.json
     manifest: str | None = None
     asset_dirs: list[str] = field(default_factory=list)  # saved *_files dirs, capture resources/
     notes: list[str] = field(default_factory=list)
@@ -152,7 +153,7 @@ def collect(folder: str, item_id: str, parent: str) -> list[Item]:
     for d in dirs:
         if _is_asset_dir(d):
             asset_dirs.append(d)
-        elif (cap := find_capture(d)):
+        elif cap := find_capture(d):
             captures.append(cap)
         elif _has_page(d):
             subfolders.append(d)

@@ -18,6 +18,7 @@ Output: per level, groups (members), singletons, cut bridges, in the graph.json
 shape eval/external_check.py reads, plus label-purity numbers when the records
 carry a label (extra.<key>).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -32,12 +33,29 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from ftf import graph  # noqa: E402
-from ftf.graph import (LEVELS, Config, Corpus, apply_chaining_guard, components, edge_at,  # noqa: E402
-                       enrich_generic, load_items, merge_visual_hashes, pair_hits)
+from ftf.graph import (  # noqa: E402
+    LEVELS,
+    Config,
+    Corpus,
+    apply_chaining_guard,
+    components,
+    edge_at,
+    enrich_generic,
+    load_items,
+    merge_visual_hashes,
+    pair_hits,
+)
 
 
-def load(dirs: list[str], data_root: str | None, drop: set[str], select: str | None,
-         split_mod: int | None, split_keep: set[int], where: dict | None = None) -> tuple[list, dict]:
+def load(
+    dirs: list[str],
+    data_root: str | None,
+    drop: set[str],
+    select: str | None,
+    split_mod: int | None,
+    split_keep: set[int],
+    where: dict | None = None,
+) -> tuple[list, dict]:
     items, extras = [], {}
     for d in dirs:
         for name in os.listdir(d):
@@ -61,6 +79,7 @@ def load(dirs: list[str], data_root: str | None, drop: set[str], select: str | N
 
 def _sha(s: str) -> str:
     import hashlib
+
     return hashlib.sha256(s.encode()).hexdigest()[:8]
 
 
@@ -81,11 +100,14 @@ def candidate_pairs(corpus: Corpus) -> set[tuple[str, str]]:
                 pairs.add((a, b))
     n_shared = len(pairs)
     # text: lowest floor of a text family that can create an edge
-    floors = [f.floor for f in cfg.families.values() if f.kind == "similarity" and f.source == "text"
-              and not f.corroboration_only]
+    floors = [
+        f.floor
+        for f in cfg.families.values()
+        if f.kind == "similarity" and f.source == "text" and not f.corroboration_only
+    ]
     if floors and corpus.sim.vec:
-        import numpy as np
         from scipy import sparse
+
         ids = sorted(corpus.sim.vec)
         vocab = {}
         rows, cols, vals = [], [], []
@@ -97,22 +119,28 @@ def candidate_pairs(corpus: Corpus) -> set[tuple[str, str]]:
         m = sparse.csr_matrix((vals, (rows, cols)), shape=(len(ids), len(vocab)))
         thr = min(floors) - 1e-6
         for start in range(0, len(ids), 500):
-            block = (m[start:start + 500] @ m.T).tocoo()
+            block = (m[start : start + 500] @ m.T).tocoo()
             for r, c, v in zip(block.row, block.col, block.data):
                 a, b = ids[start + r], ids[c]
                 if a < b and v >= thr:
                     pairs.add((a, b))
     n_text = len(pairs) - n_shared
-    tl = [f.floor for f in cfg.families.values() if f.kind == "similarity" and f.source == "tlsh"
-          and not f.corroboration_only]
+    tl = [
+        f.floor
+        for f in cfg.families.values()
+        if f.kind == "similarity" and f.source == "tlsh" and not f.corroboration_only
+    ]
     hashed = [(it.id, it.html_tlsh) for it in corpus.items.values() if it.html_tlsh]
     if tl and hashed:
         from ftf.generic import tlsh_similarity
+
         for (a, ha), (b, hb) in itertools.combinations(hashed, 2):
             if tlsh_similarity(ha, hb) >= tl[0]:
                 pairs.add((a, b) if a < b else (b, a))
-    print(f"candidate pairs: {n_shared} share a value, +{n_text} text, +{len(pairs) - n_shared - n_text} TLSH",
-          file=sys.stderr)
+    print(
+        f"candidate pairs: {n_shared} share a value, +{n_text} text, +{len(pairs) - n_shared - n_text} TLSH",
+        file=sys.stderr,
+    )
     return pairs
 
 
@@ -141,9 +169,17 @@ def build_levels(corpus: Corpus, pairs: set[tuple[str, str]]) -> dict:
             cut_by_guard=[dict(a=e.a, b=e.b, weight=e.weight) for e in cut],
             n_linked_edges=len(linked),
             linking_families=dict(fam_count.most_common()),
-            linked_edges=[dict(a=e.a, b=e.b, weight=e.weight,
-                               families=sorted({h.family for h in e.hits if h.contribution > 0}),
-                               values=[v for h in e.hits for v in h.values][:4]) for e in linked[:50000]])
+            linked_edges=[
+                dict(
+                    a=e.a,
+                    b=e.b,
+                    weight=e.weight,
+                    families=sorted({h.family for h in e.hits if h.contribution > 0}),
+                    values=[v for h in e.hits for v in h.values][:4],
+                )
+                for e in linked[:50000]
+            ],
+        )
     return out
 
 
@@ -163,11 +199,19 @@ def purity(levels: dict, labels: dict[str, str]) -> dict:
         by_label = collections.Counter(labels[i] for i in lab_ids)
         pos = sum(c * (c - 1) // 2 for c in by_label.values())
         mixed = [g for g in lv["groups"] if len({labels.get(m) for m in g["members"]} - {None}) > 1]
-        res[level] = dict(groups=len(lv["groups"]), grouped_items=len(group_of), singletons=len(lv["singletons"]),
-                          largest=max((len(g["members"]) for g in lv["groups"]), default=0),
-                          pair_precision=round(tp / max(tp + fp, 1), 3), pair_recall=round(tp / max(pos, 1), 3),
-                          tp=tp, fp=fp, positives=pos, groups_mixing_labels=len(mixed),
-                          items_in_mixed_groups=sum(len(g["members"]) for g in mixed))
+        res[level] = dict(
+            groups=len(lv["groups"]),
+            grouped_items=len(group_of),
+            singletons=len(lv["singletons"]),
+            largest=max((len(g["members"]) for g in lv["groups"]), default=0),
+            pair_precision=round(tp / max(tp + fp, 1), 3),
+            pair_recall=round(tp / max(pos, 1), 3),
+            tp=tp,
+            fp=fp,
+            positives=pos,
+            groups_mixing_labels=len(mixed),
+            items_in_mixed_groups=sum(len(g["members"]) for g in mixed),
+        )
     return res
 
 
@@ -190,6 +234,7 @@ def main() -> None:
     t0 = time.time()
     if a.background:
         from eval.background import install
+
         install(a.background)
     exempt = {t for t in a.exempt_cap.split(",") if t}
     if exempt:
@@ -197,12 +242,19 @@ def main() -> None:
         # never "common", and full strength whatever its document frequency
         original, original_rarity = Corpus.is_common, Corpus.rarity
         Corpus.is_common = lambda self, t, v: False if t in exempt else original(self, t, v)
-        Corpus.rarity = lambda self, t, v: (1.0 if self.df[t][v] > 0 else 0.0) if t in exempt \
-            else original_rarity(self, t, v)
+        Corpus.rarity = lambda self, t, v: (
+            (1.0 if self.df[t][v] > 0 else 0.0) if t in exempt else original_rarity(self, t, v)
+        )
     cfg = Config.load(a.config)
-    items, extras = load(a.dirs, a.data, {t for t in a.drop.split(",") if t}, a.select, a.split_mod,
-                         {int(x) for x in a.split_keep.split(",") if x},
-                         dict(w.split("=", 1) for w in a.where))
+    items, extras = load(
+        a.dirs,
+        a.data,
+        {t for t in a.drop.split(",") if t},
+        a.select,
+        a.split_mod,
+        {int(x) for x in a.split_keep.split(",") if x},
+        dict(w.split("=", 1) for w in a.where),
+    )
     enrich_generic(items, a.data)
     merge_visual_hashes(items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12))
     corpus = Corpus(items, cfg)
@@ -216,12 +268,18 @@ def main() -> None:
             mine = sorted(sorted(g["members"]) for g in levels[level]["groups"])
             theirs = sorted(sorted(g) for g in full.groups if len(g) > 1)
             print(f"check {level}: {'identical' if mine == theirs else 'DIFFERENT'} groups", file=sys.stderr)
-    report = dict(n_items=corpus.n, common_limit=corpus.common_limit, candidate_pairs=len(pairs),
-                  background=a.background, dropped=a.drop, levels=levels, purity={})
+    report = dict(
+        n_items=corpus.n,
+        common_limit=corpus.common_limit,
+        candidate_pairs=len(pairs),
+        background=a.background,
+        dropped=a.drop,
+        levels=levels,
+        purity={},
+    )
     for key in a.label_key:
         if key.startswith("f:"):
-            labels = {i: min(it.features.get(key[2:], {None}) - {None}, default=None)
-                      for i, it in corpus.items.items()}
+            labels = {i: min(it.features.get(key[2:], {None}) - {None}, default=None) for i, it in corpus.items.items()}
         else:
             labels = {i: extras.get(i, {}).get(key) for i in corpus.items}
         report["purity"][key] = purity(levels, labels)
@@ -232,8 +290,10 @@ def main() -> None:
             print(f"[{key}] {level}: {r}")
     for level in LEVELS:
         lv = levels[level]
-        print(f"{level}: {len(lv['groups'])} groups, {len(lv['singletons'])} singletons, {lv['n_linked_edges']} links, "
-              f"families {lv['linking_families']}")
+        print(
+            f"{level}: {len(lv['groups'])} groups, {len(lv['singletons'])} singletons, {lv['n_linked_edges']} links, "
+            f"families {lv['linking_families']}"
+        )
 
 
 if __name__ == "__main__":

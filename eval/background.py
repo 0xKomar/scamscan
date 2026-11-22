@@ -15,6 +15,7 @@ Corpus.is_common also return True for values in FILE (so they are listed as
 are shared across host feature types (a host common in page code is also
 common as a HAR or third-party host).
 """
+
 from __future__ import annotations
 
 import collections
@@ -32,8 +33,15 @@ HOST_ALIASES = ("referenced_host", "har_host", "third_party_host", "cloaker_doma
 # Never listed: identifiers. A value of these families seen on many pages means one
 # owner runs many pages (a GA id on 20 phishing pages is one operator), which is
 # exactly the evidence the engine exists to find, not a generic value.
-SKIP_FAMILIES = {"same_landing", "tracker_campaign", "ad_account", "operator_account", "shared_domain",
-                 "ad_creative", "same_offer"}
+SKIP_FAMILIES = {
+    "same_landing",
+    "tracker_campaign",
+    "ad_account",
+    "operator_account",
+    "shared_domain",
+    "ad_creative",
+    "same_offer",
+}
 SKIP_TYPES = {"page_domain", "page_reg_domain", "ad_library_id"}
 # ...except form plugin defaults (Gravity Forms, Shopify, Contact Form 7), which sit in
 # operator_account but are the same on every site using the plugin
@@ -59,6 +67,7 @@ def load_background(path: str) -> dict[str, set[str]]:
 def install(path: str) -> dict[str, set[str]]:
     """Patch ftf.graph.Corpus so background values count as common."""
     from ftf import graph
+
     bg = load_background(path)
     original = graph.Corpus.is_common
 
@@ -71,6 +80,7 @@ def install(path: str) -> dict[str, set[str]]:
 
 def build(dirs: list[str], out: str, min_pages: int, min_share: float, exclude_label: str | None) -> None:
     from ftf.graph import Config
+
     cfg = Config.load(os.path.join(ROOT, "config", "relations.toml"))
     scored = ({t for t, f in cfg.type_to_family.items() if f not in SKIP_FAMILIES} | ALLOW_TYPES) - SKIP_TYPES
     hosts_of, all_reg = collections.defaultdict(set), set()
@@ -100,19 +110,29 @@ def build(dirs: list[str], out: str, min_pages: int, min_share: float, exclude_l
     if any(rd.startswith("blogspot.") for rd in tenants):
         tenants |= {rd for rd in all_reg if rd.startswith("blogspot.")}
     result["page_reg_domain"] = sorted(tenants)
-    result["_meta"] = dict(sources=dirs, pages=n, pages_by_label=dict(by_label), min_pages=min_pages,
-                           min_share=min_share, limit=limit, excluded_label=exclude_label,
-                           values_per_type={t: len(v) for t, v in result.items() if not t.startswith("_")})
+    result["_meta"] = dict(
+        sources=dirs,
+        pages=n,
+        pages_by_label=dict(by_label),
+        min_pages=min_pages,
+        min_share=min_share,
+        limit=limit,
+        excluded_label=exclude_label,
+        values_per_type={t: len(v) for t, v in result.items() if not t.startswith("_")},
+    )
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(result, fh, ensure_ascii=False, indent=1)
-    print(f"{n} background pages, limit {limit}: "
-          f"{sum(len(v) for t, v in result.items() if not t.startswith('_'))} values in {len(result) - 1} types -> {out}")
+    print(
+        f"{n} background pages, limit {limit}: "
+        f"{sum(len(v) for t, v in result.items() if not t.startswith('_'))} values in {len(result) - 1} types -> {out}"
+    )
 
 
 def main() -> None:
     if sys.argv[1] == "build":
         import argparse
+
         p = argparse.ArgumentParser()
         p.add_argument("cmd")
         p.add_argument("dirs", nargs="+")
@@ -125,7 +145,8 @@ def main() -> None:
     elif sys.argv[1] == "run":
         install(sys.argv[2])
         from ftf import run
-        sys.argv = ["ftf.run"] + sys.argv[sys.argv.index("--") + 1:]
+
+        sys.argv = ["ftf.run"] + sys.argv[sys.argv.index("--") + 1 :]
         run.main()
     else:
         sys.exit(__doc__)

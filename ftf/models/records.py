@@ -1,4 +1,5 @@
 """Feature record: the typed traces of one material, as every source writes them and the engine reads them."""
+
 from __future__ import annotations
 
 from enum import StrEnum
@@ -52,8 +53,11 @@ class FeatureRecord(BaseModel):
     @classmethod
     def _clean_features(cls, value: dict[str, list[object]] | None) -> dict[str, list[str]]:
         """Values become strings; feature types with no values are dropped."""
-        return {t: sorted({str(v) for v in vals if v not in (None, "")}) for t, vals in (value or {}).items()
-                if any(v not in (None, "") for v in vals)}
+        return {
+            t: sorted({str(v) for v in vals if v not in (None, "")})
+            for t, vals in (value or {}).items()
+            if any(v not in (None, "") for v in vals)
+        }
 
     @field_validator("title", "text", mode="before")
     @classmethod

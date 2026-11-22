@@ -1,4 +1,5 @@
 """Face and logo identification on synthetic images only (no real faces or brand logos)."""
+
 import os
 
 import numpy as np
@@ -87,8 +88,14 @@ def test_face_model_names_only_a_clear_match():
 
 def test_apply_adds_features_and_explainable_hits():
     rec = Record("x/1", "x")
-    idf.apply(rec, dict(faces=[dict(value="rafal_brzoska", score=0.11, distance=61.0, box=[1, 2, 90, 90])],
-                        logos=[dict(value="inpost", score=33, inlier_share=0.6, box=[0, 0, 50, 20])]), "ad.png")
+    idf.apply(
+        rec,
+        dict(
+            faces=[dict(value="rafal_brzoska", score=0.11, distance=61.0, box=[1, 2, 90, 90])],
+            logos=[dict(value="inpost", score=33, inlier_share=0.6, box=[0, 0, 50, 20])],
+        ),
+        "ad.png",
+    )
     out = rec.to_json()
     assert out["features"]["person_face"] == ["rafal_brzoska"]
     assert out["features"]["brand_logo"] == ["inpost"]

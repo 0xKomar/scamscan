@@ -19,6 +19,7 @@ Each batch is data/gold/label_batches/<L>_<round>_<nnn>.md (what the agent reads
 Labellers see only raw content: titles, text, domains, advertiser names, tracker/ad ids found in the page,
 image/file names and OCR text. Never engine scores, families, verdicts, strata, or the other labeller.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -34,18 +35,37 @@ sys.path.insert(0, HERE)
 
 from pydantic import ValidationError  # noqa: E402
 
-from gold import (BATCH_DIR, RUBRIC, RUBRIC_CHECKLIST, RUBRIC_PATH, Answer, Round, load_entries,  # noqa: E402
-                  save_entries, unit_hash)
+from gold import BATCH_DIR, RUBRIC, RUBRIC_CHECKLIST, RUBRIC_PATH, Answer, Round, load_entries, save_entries, unit_hash  # noqa: E402
 
 TEXT_MAX, OCR_MAX, LIST_MAX = 700, 400, 8
-ID_TYPES = ("aio_campaign_name", "aio_campaign_uuid", "aio_campaign_human_id", "aio_flow_uuid", "aio_owner_uuid",
-            "aio_landing_name", "binom_trk_camp", "binom_camp_id", "binom_user_id", "binom_land_id",
-            "fb_campaign_id", "fb_adset_id", "fb_ad_id", "fb_campaign_name", "fb_pixel", "google_ads_id",
-            "google_campaign_id", "gtm_id", "ga4_id", "offer_name", "cloaker_domain")
+ID_TYPES = (
+    "aio_campaign_name",
+    "aio_campaign_uuid",
+    "aio_campaign_human_id",
+    "aio_flow_uuid",
+    "aio_owner_uuid",
+    "aio_landing_name",
+    "binom_trk_camp",
+    "binom_camp_id",
+    "binom_user_id",
+    "binom_land_id",
+    "fb_campaign_id",
+    "fb_adset_id",
+    "fb_ad_id",
+    "fb_campaign_name",
+    "fb_pixel",
+    "google_ads_id",
+    "google_campaign_id",
+    "gtm_id",
+    "ga4_id",
+    "offer_name",
+    "cloaker_domain",
+)
 HOST_TYPES = ("third_party_host", "cloaker_domain", "redirect_host")
 
 
 # ---------------------------------------------------------------- rendering
+
 
 def _clip(s: str | None, n: int) -> str:
     s = re.sub(r"\s+", " ", s or "").strip()
@@ -80,14 +100,19 @@ def render_material(rec: dict, source: str, tag: str) -> str:
         ad = rec.get("ad") or {}
         lines.append("- Kind: ad from the Meta Ad Library")
         lines.append(f"- Advertiser page: {ad.get('page_name') or '?'} (page id {ad.get('page_id') or '?'})")
-        lines.append(f"- Ran from: {(ad.get('start_date') or '?')[:10]} to {(ad.get('end_date') or '?')[:10]}; "
-                     f"platforms: {', '.join(ad.get('platforms') or []) or '?'}")
+        lines.append(
+            f"- Ran from: {(ad.get('start_date') or '?')[:10]} to {(ad.get('end_date') or '?')[:10]}; "
+            f"platforms: {', '.join(ad.get('platforms') or []) or '?'}"
+        )
         if ad.get("titles"):
             lines.append(f"- Link titles: {' | '.join(_clip(t, 120) for t in _uniq(ad['titles'], 4))}")
         if ad.get("link_descriptions"):
             lines.append(f"- Link descriptions: {' | '.join(_clip(t, 120) for t in _uniq(ad['link_descriptions'], 3))}")
-        doms = _uniq([_host(u) for u in ad.get("landing_urls") or []] + list(ad.get("display_domains") or [])
-                     + list(ad.get("captions") or []))
+        doms = _uniq(
+            [_host(u) for u in ad.get("landing_urls") or []]
+            + list(ad.get("display_domains") or [])
+            + list(ad.get("captions") or [])
+        )
         lines.append(f"- Landing / display domains: {', '.join(doms) or 'none'}")
         if ad.get("cta_text"):
             lines.append(f"- Button: {_clip(str(ad['cta_text']), 60)}")
@@ -96,8 +121,10 @@ def render_material(rec: dict, source: str, tag: str) -> str:
         lines.append(f"- Ad text: {_clip(body or rec.get('text'), TEXT_MAX) or '(none)'}")
         if rec.get("ocr_text"):
             lines.append(f"- Text read from the creative (OCR): {_clip(rec['ocr_text'], OCR_MAX)}")
-        files = _uniq([_basename(u) for u in ad.get("image_urls") or []]
-                      + [_basename(v.get('url', '') if isinstance(v, dict) else str(v)) for v in ad.get("videos") or []])
+        files = _uniq(
+            [_basename(u) for u in ad.get("image_urls") or []]
+            + [_basename(v.get("url", "") if isinstance(v, dict) else str(v)) for v in ad.get("videos") or []]
+        )
         lines.append(f"- Creative files: {', '.join(files) or 'none'}")
     else:
         lines.append("- Kind: saved landing page (web capture)")
@@ -170,16 +197,20 @@ Labels: same_campaign, same_operator_or_tooling, different, unclear.
 """
 
 
-PROMPT_A = ("You are a labeller for a research gold set (fraud-campaign linking). 1. Read the rubric: {rubric} "
-            "2. Read the batch: {batch} 3. Label every pair following the rubric and write the answers as JSON "
-            "(the format the batch header gives) to {answers}. Use only those two files: do not open any other "
-            "project file (no .manifest.json, no other batch or answers file), do not run code on the materials, "
-            "do not search the web. One-line notes. Hand back a one-line confirmation with the count.")
-PROMPT_B = ("You are an independent labeller for a research data set. 1. Read: {batch} (instructions, a checklist "
-            "and the pairs). 2. Answer every pair using that checklist and write the answers as JSON (the format "
-            "its header gives) to {answers}. Use only that one file: no .manifest.json, no other batch or answers "
-            "file, nothing under eval/; do not run code; do not search the web. One-line notes. Hand back a "
-            "one-line confirmation with the count.")
+PROMPT_A = (
+    "You are a labeller for a research gold set (fraud-campaign linking). 1. Read the rubric: {rubric} "
+    "2. Read the batch: {batch} 3. Label every pair following the rubric and write the answers as JSON "
+    "(the format the batch header gives) to {answers}. Use only those two files: do not open any other "
+    "project file (no .manifest.json, no other batch or answers file), do not run code on the materials, "
+    "do not search the web. One-line notes. Hand back a one-line confirmation with the count."
+)
+PROMPT_B = (
+    "You are an independent labeller for a research data set. 1. Read: {batch} (instructions, a checklist "
+    "and the pairs). 2. Answer every pair using that checklist and write the answers as JSON (the format "
+    "its header gives) to {answers}. Use only that one file: no .manifest.json, no other batch or answers "
+    "file, nothing under eval/; do not run code; do not search the web. One-line notes. Hand back a "
+    "one-line confirmation with the count."
+)
 
 
 def agent_prompt(batch_md: str) -> str:
@@ -191,8 +222,13 @@ def agent_prompt(batch_md: str) -> str:
 
 def emit(labeller: str, rnd: str, first: int | None, batch_size: int) -> list[str]:
     entries = load_entries()
-    todo = [e for e in entries if e.round == rnd and (first is None or e.draw_rank < first)
-            and (e.labeller_a if labeller == "A" else e.labeller_b) is None]
+    todo = [
+        e
+        for e in entries
+        if e.round == rnd
+        and (first is None or e.draw_rank < first)
+        and (e.labeller_a if labeller == "A" else e.labeller_b) is None
+    ]
     pending = set()
     for mf in glob.glob(os.path.join(BATCH_DIR, f"{labeller}_{rnd}_*.manifest.json")):
         if not os.path.exists(mf.replace(".manifest.json", ".answers.json")):
@@ -203,12 +239,15 @@ def emit(labeller: str, rnd: str, first: int | None, batch_size: int) -> list[st
     n0 = len(glob.glob(os.path.join(BATCH_DIR, f"{labeller}_{rnd}_*.manifest.json")))
     out = []
     for k in range(0, len(todo), batch_size):
-        chunk = todo[k:k + batch_size]
+        chunk = todo[k : k + batch_size]
         batch = f"{labeller}_{rnd}_{n0 + k // batch_size:03d}"
         base = os.path.join(BATCH_DIR, batch)
         answers = os.path.relpath(base + ".answers.json", os.path.dirname(os.path.dirname(HERE)))
-        head = (HEAD_A.format(batch=batch, answers=answers) if labeller == "A"
-                else HEAD_B.format(batch=batch, answers=answers, checklist=RUBRIC_CHECKLIST))
+        head = (
+            HEAD_A.format(batch=batch, answers=answers)
+            if labeller == "A"
+            else HEAD_B.format(batch=batch, answers=answers, checklist=RUBRIC_CHECKLIST)
+        )
         body, manifest = [head], {}
         for n, e in enumerate(chunk, 1):
             q = f"q{n}"
@@ -252,6 +291,7 @@ def ingest(paths: list[str]) -> None:
 
 def status() -> None:
     import collections
+
     entries = load_entries()
     c = collections.Counter()
     for e in entries:

@@ -3,6 +3,7 @@
 Relies on URL structure only. Query values are never stored except numeric
 ad-platform ids and the parameters listed below; click ids and tokens are dropped.
 """
+
 from __future__ import annotations
 
 import re
@@ -41,8 +42,13 @@ def url_features(rec: Record, page_urls: list[str]) -> None:
         rec.add("page_tld", d.rsplit(".", 1)[-1])
     for s in schemas:
         rec.add("url_param_schema", s)
-    rec.info["page_urls_redacted"] = sorted({urlparse(u)._replace(query="", fragment="").geturl()
-                                             for u in page_urls if u and urlparse(u).scheme in ("http", "https")})
+    rec.info["page_urls_redacted"] = sorted(
+        {
+            urlparse(u)._replace(query="", fragment="").geturl()
+            for u in page_urls
+            if u and urlparse(u).scheme in ("http", "https")
+        }
+    )
 
 
 def query_ids(rec: Record, q: dict) -> None:
