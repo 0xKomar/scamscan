@@ -8,7 +8,7 @@ const LEVELS = [
   ["page", "kopie", "Kopie tej samej strony", "Ta sama reklama lub strona wystawiona ponownie, np. pod inną domeną.", 4],
   ["campaign", "kampania", "Ta sama kampania", "Wspólny identyfikator kampanii albo ta sama oferta, treść i obrazy.", 3],
   ["operator", "operator", "Ten sam operator", "To samo konto za kulisami: piksel, konto reklamowe, właściciel w trackerze.", 2],
-  ["tooling", "narzędzie", "To samo narzędzie", "Ten sam szablon strony. To trop, nie dowód: jednego narzędzia używa wielu oszustów.", 1],
+  ["tooling", "narzędzie", "To samo narzędzie", "Ten sam szablon strony. Z jednego narzędzia mogą korzystać różne grupy.", 1],
 ];
 const STRICT_PL = { 4: "związek bardzo ścisły", 3: "związek ścisły", 2: "związek średni", 1: "związek luźny" };
 const LEVEL_PL = Object.fromEntries(LEVELS.map(([k, pl]) => [k, pl]));
@@ -61,6 +61,13 @@ const famLabel = (f) => S.labels?.families?.[f]?.label || String(f || "").replac
 const isMeta = () => /discover|features/.test(S.runData?.params?.features || "") || Object.keys(S.items).some((k) => k.startsWith("fb_"));
 const noun = (n) => isMeta() ? plural(n, "reklama", "reklamy", "reklam") : plural(n, "materiał", "materiały", "materiałów");
 const nounIn = (n) => `${n.toLocaleString("pl-PL")} ${n === 1 ? (isMeta() ? "reklamie" : "materiale") : (isMeta() ? "reklamach" : "materiałach")}`;
+// a readable name for a material: its domain, else the advertiser before ":" in the title, else the id
+const shortName = (id) => {
+  const it = S.items[id] || {};
+  if (it.domain) return it.domain;
+  const who = (it.title || "").split(":")[0].trim();
+  return who && who.length <= 40 ? who : id;
+};
 const thumb = (u, w = 480) => u ? `${u}${u.includes("?") ? "&" : "?"}w=${w}` : "";
 const itemMedia = (id) => S.items[id]?.media?.[0] || `${API}/runs/${enc(S.run)}/media?item=${enc(id)}&n=0`;
 const img = (src, alt = "", cls = "") => `<img ${cls ? `class="${cls}"` : ""} src="${esc(src)}" alt="${esc(alt)}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'ph'}))">`;
@@ -206,7 +213,6 @@ async function renderHome() {
     <div class="gallery" id="gallery"></div>
     ${c.unlinked.length ? `<details class="solos"><summary>Bez grupy <small>${esc(noun(c.unlinked.length))}, które z niczym się nie łączą</small></summary>
       <div class="sololist">${c.unlinked.map((m) => `<button type="button" data-item="${esc(m.id)}">${img(thumb(itemMedia(m.id), 96))}<span>${esc(m.title || m.id)}</span></button>`).join("")}</div></details>` : ""}
-    <p class="foot">Follow the Fake. Strony docelowe reklam nie są otwierane; porównujemy tylko zebrane ślady.</p>
   </div>`;
   const draw = (q = "") => {
     const ql = q.trim().toLowerCase();
@@ -292,7 +298,8 @@ async function renderCampaign(level, id) {
   const seen = t.first_seen ? (day(t.first_seen) === day(t.last_seen) ? dayY(t.first_seen) : `${day(t.first_seen)} – ${dayY(t.last_seen)}`) : "brak danych";
   const primary = (g.common || []).filter((x) => x.primary !== false).slice(0, 9);
   const corr = (g.common || []).filter((x) => x.primary === false).slice(0, 6);
-  const shots = members.flatMap((m) => (m.media || []).slice(0, 2).map((u) => [m, u])).slice(0, 36);
+  const shots = members.flatMap((m) => (m.media || []).slice(0, 2).map((u) => [m, u])).slice(0, 60);
+  const fig = ([m, u]) => `<figure>${img(thumb(u, 360), `materiał ${m.id}`)}<figcaption>${esc(shortName(m.id))}</figcaption></figure>`;
   const links = [...(g.spanning_links || [])].sort((a, b) => b.weight - a.weight);
   const why = g.sentence.split(". ").slice(1).join(". ");
 
@@ -305,7 +312,7 @@ async function renderCampaign(level, id) {
     </header>
     <div class="stats">
       <div class="stat"><b>${esc(String(g.size))}</b><span>${esc(noun(g.size).replace(/^\S+ /, ""))} w grupie</span></div>
-      <div class="stat"><b title="${esc(domains.join(", "))}">${domains.length || "–"}</b><span>${domains.length === 1 ? esc(domains[0]) : esc(plural(domains.length, "domena", "domeny", "domen").replace(/^\S+ /, ""))}</span></div>
+      <div class="stat"><b title="${esc(domains.join(", "))}">${domains.length || "0"}</b><span>${!domains.length ? "domen (same reklamy, bez strony)" : domains.length === 1 ? esc(domains[0]) : esc(plural(domains.length, "domena", "domeny", "domen").replace(/^\S+ /, ""))}</span></div>
       <div class="stat"><b>${esc(seen)}</b><span>widziane</span></div>
       <div class="stat"><b>${det.weakest_link != null ? nf(det.weakest_link) : "–"}</b><span>najsłabsze połączenie (próg 0,8)</span></div>
     </div>
@@ -315,24 +322,26 @@ async function renderCampaign(level, id) {
       ${primary.length ? `<div class="evgrid">${primary.map((x) => evTile(x)).join("")}${corr.map((x) => evTile(x, true)).join("")}</div>` : ""}
     </section>
     ${shots.length ? `<div class="sechead"><div class="grow"><h2>Kreacje</h2><p>${esc(noun(members.filter((m) => m.media?.length).length))} z obrazem. Kliknij, żeby powiększyć.</p></div></div>
-      <div class="creatives">${shots.map(([m, u]) => `<figure>${img(thumb(u, 360), `materiał ${m.id}`)}<figcaption>${esc(m.domain || m.id)}</figcaption></figure>`).join("")}</div>` : ""}
+      <div class="creatives" id="shots">${shots.slice(0, 12).map(fig).join("")}</div>
+      ${shots.length > 12 ? `<p class="moreline"><button type="button" class="btn line sm" id="moreShots">Pokaż wszystkie kreacje (${shots.length})</button></p>` : ""}` : ""}
     <div class="sechead"><div class="grow"><h2>Jak są połączone</h2><p>Kliknij linię w grafie albo pozycję na liście, żeby rozpisać dowody.</p></div></div>
     <div class="two">
-      <div class="card"><div class="minigraph" id="miniGraph"></div><div id="tip" class="tip" hidden></div></div>
+      <div class="card graphholder"><div class="minigraph" id="miniGraph"></div><div id="tip" class="tip" hidden></div></div>
       <div class="card"><h2>Połączenia</h2><p class="sub">${plural(links.length, "połączenie spaja", "połączenia spajają", "połączeń spaja")} grupę, od najsilniejszego.</p>
         <div class="rows" id="linkRows">${links.slice(0, 10).map(linkRow).join("")}
         ${links.length > 10 ? `<button type="button" id="moreLinks"><span class="t more">Pokaż wszystkie (${links.length})</span></button>` : ""}</div></div>
     </div>
     <div class="two" style="margin-top:20px">
       <div class="card"><h2>${esc(isMeta() ? "Reklamy" : "Materiały")}</h2><p class="sub">Kliknij, żeby zobaczyć, z czym dany materiał się łączy.</p>
-        <div class="rows">${members.slice(0, 40).map((m) => `<button type="button" data-item="${esc(m.id)}"><span class="t">${esc(m.title || m.id)}</span>
+        <div class="rows scroll">${members.map((m) => `<button type="button" data-item="${esc(m.id)}"><span class="t">${esc(m.title || m.id)}</span>
           <span class="d">${esc(m.id)}${m.domain ? `  ${esc(m.domain)}` : ""}</span><span class="w" style="font-weight:400;color:var(--muted);font-size:13px">${esc(day(m.first_seen))}</span></button>`).join("")}</div></div>
-      <div class="card"><h2>Oś czasu</h2><p class="sub">Pasek: kiedy materiał był widziany. Romb: rejestracja domeny.</p>${timeline(members)}</div>
+      <div class="card"><h2>Oś czasu</h2><p class="sub">Pasek: kiedy materiał był widziany. Romb: rejestracja domeny.</p><div class="scroll">${timeline(members)}</div></div>
     </div>
     ${g.nearest_other ? `<section class="card outsider"><h2>Najbliżej spoza grupy</h2><p class="say">${esc(g.nearest_other.sentence)}</p>
       <button type="button" class="btn line sm" data-a="${esc(g.nearest_other.member)}" data-b="${esc(g.nearest_other.item)}">Rozpisz, dlaczego nie dołącza</button></section>` : ""}
-    <p class="foot">Liczby i zdania pochodzą z raportu przebiegu ${esc(S.run)}.</p>
   </div>`;
+  const ms = $("moreShots");
+  if (ms) ms.onclick = () => { $("shots").innerHTML = shots.map(fig).join(""); ms.remove(); bindCommon($("shots")); };
   const more = $("moreLinks");
   if (more) more.onclick = () => { $("linkRows").innerHTML = links.map(linkRow).join(""); bindCommon($("linkRows")); };
   drawMiniGraph(members, det.links || [], card.id ? colorOf(list.groups)[card.id] : PALETTE[0]);
@@ -346,17 +355,17 @@ function evTile(x, corr = false) {
     <div class="n">u ${x.members} z ${x.size} w grupie; ${esc(x.rarity || "")}</div></div>`;
 }
 function linkRow(l) {
-  const ta = S.items[l.a]?.domain || l.a, tb = S.items[l.b]?.domain || l.b;
+  const ta = shortName(l.a), tb = shortName(l.b);
   return `<button type="button" data-a="${esc(l.a)}" data-b="${esc(l.b)}"><span class="t">${esc(ta)} i ${esc(tb)}</span>
     <span class="d">${esc(l.a)}  ${esc(l.b)}</span><span class="w">${nf(l.weight)}</span></button>`;
 }
 function timeline(members) {
-  const ms = members.filter((m) => m.first_seen || m.registered).slice(0, 30);
+  const ms = members.filter((m) => m.first_seen || m.registered).slice(0, 200);
   const ts = ms.flatMap((m) => [m.first_seen, m.last_seen, m.registered]).filter(Boolean).map((v) => Date.parse(v));
   if (!ts.length) return `<p class="hint">Brak dat dla tych materiałów.</p>`;
   const lo = Math.min(...ts), hi = Math.max(...ts), span = (hi - lo) || 1;
   const x = (iso) => (100 * (Date.parse(iso) - lo)) / span;
-  return `<div class="tl">${ms.map((m) => `<div class="tl-row"><span title="${esc(m.id)}">${esc(m.domain || m.id)}</span><div class="tl-track">
+  return `<div class="tl">${ms.map((m) => `<div class="tl-row"><span title="${esc(m.id)}">${esc(m.domain || shortName(m.id))}</span><div class="tl-track">
     ${m.first_seen ? `<div class="tl-seen" style="left:${x(m.first_seen)}%;width:${Math.max(1, x(m.last_seen || m.first_seen) - x(m.first_seen))}%" title="widziane ${dayY(m.first_seen)} – ${dayY(m.last_seen)}"></div>` : ""}
     ${m.registered ? `<div class="tl-reg" style="left:${x(m.registered)}%" title="rejestracja domeny ${dayY(m.registered)}"></div>` : ""}
     </div></div>`).join("")}</div><div class="tl-axis"><span>${dayY(new Date(lo).toISOString())}</span><span>${dayY(new Date(hi).toISOString())}</span></div>`;
@@ -393,7 +402,7 @@ function drawMiniGraph(members, links, color) {
   S.cy = cytoscape({
     container: $("miniGraph"), minZoom: 0.3, maxZoom: 2,
     elements: [
-      ...members.map((m) => ({ data: { id: m.id, label: m.domain || m.id, title: m.title, domain: m.domain, color } })),
+      ...members.map((m) => ({ data: { id: m.id, label: shortName(m.id), title: m.title, domain: m.domain, color } })),
       ...links.filter((l) => ids.has(l.a) && ids.has(l.b) && l.linked !== false).map((l, i) => ({ data: { id: `e${i}`, source: l.a, target: l.b, weight: l.weight,
         w: 1.5 + 6 * Math.sqrt(l.weight / maxW), fams: (l.hits || []).filter((h) => h.contribution > 0).map((h) => h.family) } })),
     ],
@@ -527,8 +536,8 @@ async function openItem(id) {
     const nTypes = Object.keys(feats).length, nVals = Object.values(feats).reduce((a, v) => a + v.length, 0);
     const byLevel = trace?.["4_5_links_and_groups"];
     openSheet(`<p class="kicker">${esc(isMeta() ? "Reklama" : "Materiał")} <span class="mono">${esc(id)}</span></p>
-      <div class="verdict none" style="font-size:30px">${esc(meta.title || id)}</div>
-      <p class="strength"><span class="mono">${esc(meta.domain || "")}</span>${it.group ? `, w grupie <a class="textlink" href="#/k/${esc(S.level)}/${enc(it.group)}">${esc(it.group)}</a>` : ", bez grupy"}</p>
+      <h2 class="itemtitle">${esc(meta.title || id)}</h2>
+      <p class="strength">${[meta.domain ? `<span class="mono">${esc(meta.domain)}</span>` : "", it.group ? `w grupie <a class="textlink" href="#/k/${esc(S.level)}/${enc(it.group)}">${esc(it.group)}</a>` : "bez grupy"].filter(Boolean).join(", ")}</p>
       <div class="shots" style="margin:18px 0">${img(thumb(itemMedia(id), 360), "kreacja")}</div>
       <p class="say">${esc(it.sentence)}</p>
       ${(it.nearest || []).length ? `<p class="h3">Najbliższe materiały <small>kliknij, żeby rozpisać</small></p>${it.nearest.map((n) =>
@@ -561,28 +570,64 @@ function stageRows(s) {
   }
   return rows.slice(0, 8);
 }
+function stageHeadline(s) {
+  const o = s.outputs || {};
+  if (o.reason && s.name !== "extract") return ["", "Pominięte: wczytano gotowe rekordy cech."];
+  switch (s.name) {
+    case "ingest": return [nf(o.items), "materiałów w folderze"];
+    case "extract": return [nf(o.records), o.feature_types ? `rekordów, ${nf(o.feature_types)} typów cech` : "rekordów cech"];
+    case "enrich": return [nf(o.items), "materiałów wzbogaconych"];
+    case "link": return [nf(o.campaign?.linked), `połączeń z ${nf(o.campaign?.pairs_with_evidence)} par z dowodami`];
+    case "group": return [nf(o.campaign?.groups), "kampanii"];
+    case "report": return [nf(o.explained?.campaign?.links ?? o.lines), "wyjaśnionych połączeń"];
+    default: return ["", ""];
+  }
+}
 function renderRunPage() {
   const run = S.runData;
+  const st = Object.fromEntries((run?.stages || []).map((s) => [s.name, s.outputs || {}]));
+  const total = st.extract?.records ?? st.ingest?.items;
+  const funnel = run?.status === "done" ? [
+    [total, isMeta() ? "reklam i stron" : "materiałów"],
+    [st.link?.campaign?.pairs_with_evidence, "par ze wspólnymi śladami"],
+    [st.link?.campaign?.linked, "połączeń ponad progiem"],
+    [st.group?.campaign?.groups, "kampanii"],
+  ].filter(([n]) => n != null) : [];
+  const secs = (run?.stages || []).reduce((a, s) => a + (s.seconds || 0), 0);
+  const src = run ? (/discover|features/.test(run.params?.features || "") ? "Biblioteka reklam Meta" : (run.params?.data || run.params?.features || "").replace(/\/$/, "").split("/").pop()) : "";
   $("app").innerHTML = `<div class="wrap">
-    <div class="pagehead"><h1>Przebieg analizy</h1><p>Sześć kroków od folderu z materiałami do kampanii. Każdy krok zapisuje plik wynikowy, więc każdą liczbę da się sprawdzić.</p></div>
-    <form class="formcard" id="startForm">
-      <label class="field grow"><span>Folder z materiałami</span><input id="dataPath" type="text" placeholder="/ścieżka/do/materiałów" autocomplete="off"></label>
-      <label class="check"><input id="noVideo" type="checkbox"> bez wideo (szybciej)</label>
-      <button type="submit" class="btn">Uruchom analizę</button>
-      <button type="button" class="btn line" id="exampleBtn">Dane przykładowe</button>
-    </form>
-    <div class="formcard" style="margin-top:12px"><label class="field grow"><span>Pokaż wyniki analizy</span><select id="runPick2">${runOptions()}</select></label></div>
-    ${run ? `<p class="runline">Analiza <span class="mono">${esc(run.id)}</span> na <span class="mono">${esc(run.params?.data || run.params?.features || "")}</span>: <b>${esc(STATUS_PL[run.status] || run.status)}</b>.</p>
-    <ol class="steps">${run.stages.map((s) => {
+    <div class="runhead">
+      <div><h1>Przebieg analizy</h1>
+        ${run ? `<p class="runsub">${esc(src)}, ${esc(dayY(run.created_at))}${secs ? `, ${nf(secs, 0)} s` : ""} <span class="state ${esc(run.status)}">${esc(STATUS_PL[run.status] || run.status)}</span></p>` : ""}</div>
+      <label class="field runsel"><span>Analiza</span><select id="runPick2">${runOptions()}</select></label>
+    </div>
+    ${funnel.length ? `<div class="funnel">${funnel.map(([n, l], k) => `<div class="fstep"><b>${esc(nf(n))}</b><span>${esc(l)}</span></div>${k < funnel.length - 1 ? `<i aria-hidden="true"></i>` : ""}`).join("")}</div>` : ""}
+    ${run ? `<ol class="pipe">${run.stages.map((s) => {
       const [name, what] = STAGE[s.name] || [s.name, s.title];
+      const [big, label] = stageHeadline(s);
+      const rows = stageRows(s).filter(([k]) => k !== "powód");
       const arts = (s.artifacts || []).filter((a) => !a.endsWith("/"));
-      const rows = stageRows(s);
-      return `<li class="${esc(s.status)}"><div class="top"><h3>${esc(name)}</h3><span class="time">${s.status === "done" && s.seconds != null ? `${nf(s.seconds, 1)} s` : esc(STATUS_PL[s.status] || s.status)}</span></div>
-        <p class="what">${esc(what)}</p>
-        ${rows.length ? `<dl>${rows.map(([k, v]) => `<dt title="${esc(k)}">${esc(k)}</dt><dd>${esc(nf(v))}</dd>`).join("")}</dl>` : ""}
+      return `<li class="${esc(s.status)}">
+        <div class="pname"><h3>${esc(name)}</h3><p>${esc(what)}</p></div>
+        <div class="pmain">${s.status === "done" || s.status === "skipped" ? `${big ? `<b>${esc(big)}</b>` : ""}<span>${esc(label)}</span>` : `<span class="state ${esc(s.status)}">${esc(STATUS_PL[s.status] || s.status)}</span>`}</div>
+        <div class="pmeta"><span class="time">${s.seconds != null && s.status === "done" ? `${nf(s.seconds, 1)} s` : ""}</span>
+          ${rows.length || arts.length ? `<details><summary>Szczegóły</summary>
+            ${rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(nf(v))}</dd>`).join("")}</dl>` : ""}
+            ${arts.length ? `<div class="arts">${arts.map((a) => `<a href="${API}/runs/${enc(run.id)}/artifacts/${esc(a)}" target="_blank" rel="noopener" title="${esc(a)}">${esc(a.split("/").pop())}</a>`).join("")}</div>` : ""}
+          </details>` : ""}</div>
         ${s.error ? `<p class="err">${esc(s.error)}</p>` : ""}
-        ${arts.length ? `<div class="arts">${arts.map((a) => `<a href="${API}/runs/${enc(run.id)}/artifacts/${esc(a)}" target="_blank" rel="noopener" title="${esc(a)}">${esc(a.split("/").pop())}</a>`).join("")}</div>` : ""}</li>`;
+      </li>`;
     }).join("")}</ol>` : ""}
+    <section class="card newrun">
+      <h2>Nowa analiza</h2>
+      <p class="sub">Folder z materiałami: HTML, HAR, zrzuty ekranu, wideo. Każdy podfolder to jeden materiał.</p>
+      <form id="startForm" class="newrunform">
+        <label class="field grow"><span>Folder</span><input id="dataPath" type="text" placeholder="/ścieżka/do/materiałów" autocomplete="off"></label>
+        <label class="check"><input id="noVideo" type="checkbox"> Pomiń wideo</label>
+        <button type="submit" class="btn">Uruchom</button>
+        <button type="button" class="btn line" id="exampleBtn">Dane przykładowe</button>
+      </form>
+    </section>
   </div>`;
   $("startForm").onsubmit = (e) => {
     e.preventDefault();
@@ -607,7 +652,7 @@ async function startRun(body) {
 // ------------------------------------------------------------ check a new material
 function renderCheck() {
   $("app").innerHTML = `<div class="wrap">
-    <div class="pagehead"><h1>Sprawdź nowy materiał</h1><p>Porównujemy go z kampaniami z bieżącej analizy i mówimy, do której pasuje albo że to coś nowego. Adresy nie są otwierane: liczy się sama domena, ścieżka i parametry.</p></div>
+    <div class="pagehead"><h1>Sprawdź nowy materiał</h1><p>Wklej adres lub nazwę produktu albo dodaj pliki. Pokażemy, do której kampanii pasuje materiał. Adresy nie są otwierane.</p></div>
     <div class="split">
       <form class="card intake" id="assignForm">
         <label class="field"><span>Adres, domena albo nazwa produktu, po jednej w wierszu</span>
@@ -617,8 +662,8 @@ function renderCheck() {
             <label class="btn line sm">Wybierz folder<input id="folder" type="file" webkitdirectory multiple></label></div>
           <ul class="filelist" id="fileList"></ul></div>
         <label class="check"><input id="separate" type="checkbox"> każdy plik to osobny materiał</label>
-        <label class="check"><input id="noVideo2" type="checkbox"> bez wideo (szybciej)</label>
-        <p class="hint">Kilka materiałów naraz pokaże też, czy tworzą między sobą nową kampanię.</p>
+        <label class="check"><input id="noVideo2" type="checkbox"> Pomiń wideo</label>
+        <p class="hint">Przy kilku materiałach sprawdzimy też, czy tworzą nową kampanię.</p>
         <button type="submit" class="btn" id="assignBtn">Sprawdź</button>
       </form>
       <section class="results" id="assignOut" aria-live="polite"><p class="empty">Wynik pojawi się tutaj.</p></section>
