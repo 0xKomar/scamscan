@@ -10,7 +10,8 @@ Two features (more_ideas.md item 5; Infoblox / PhishLumos pivot on certificates)
                    them, so it is an operator id. Every domain on the certificate is a value
                    (its own included), so both materials carry the same value.
   cert_batch       issuer + notBefore in a 10-minute bucket (plus a bucket shifted by 5 minutes,
-                   so two certificates 3 minutes apart across a bucket edge still meet).
+                   so two certificates 3 minutes apart across a bucket edge still meet); a CA
+                   that dates certificates at midnight gives a day value instead.
                    Large CAs issue thousands per minute: corroboration only.
 
 Cache records (data/ct_cache.json, gitignored):
@@ -278,6 +279,9 @@ def features_for(domain: str, rec: dict) -> dict[str, set[str]]:
             san.update(c["domains"])
     first = [c for c in certs if not c.get("cdn") and c.get("not_before")][:1]
     for c in first:
+        if str(c["not_before"]).endswith("T00:00:00"):     # CA dates at midnight, no log time: day only
+            batch.add(f"{c['issuer']} @ {c['not_before'][:10]} (day)")
+            continue
         b0, b5 = _bucket(c["not_before"]), _bucket(c["not_before"], 5)
         if b0:
             batch.add(f"{c['issuer']} @ {b0}")

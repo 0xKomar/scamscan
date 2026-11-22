@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import itertools
 import json
 import re
 from urllib.parse import urlparse
@@ -286,7 +287,7 @@ def domain_shape(domain: str | None) -> str | None:
     label, tld = domain.rsplit(".", 1)
     label = label.split(".")[-1]
     letters = [c for c in label if c.isalpha()]
-    alternation = sum((a in _VOWELS) != (b in _VOWELS) for a, b in zip(letters, letters[1:])) / max(len(letters) - 1, 1)
+    alternation = sum((a in _VOWELS) != (b in _VOWELS) for a, b in itertools.pairwise(letters)) / max(len(letters) - 1, 1)
     style = "syllabic" if alternation >= 0.8 and len(letters) >= 10 else "words"
     band = "long" if len(label) >= 15 else "medium" if len(label) >= 9 else "short"
     marks = ("digit-" if any(c.isdigit() for c in label) else "") + ("hyphen-" if "-" in label else "")

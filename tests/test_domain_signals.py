@@ -1,6 +1,7 @@
 """domain_stem (offline) and crt.sh certificate features with a fake fetcher (no network)."""
 
 import json
+from pathlib import Path
 
 from ftf import generic
 from ftf.enrich import ct
@@ -64,6 +65,7 @@ ANSWERS = {
         _row(1, "s3", LE, ["three.example"], "2026-10-08T17:49:30"),
         _row(1, "s3r", LE, ["three.example"], "2026-12-30T09:00:00"),
     ],  # renewal
+    "day.example": [_row(4, "d1", "C=GB, O=Sectigo Limited, CN=DV E36", ["day.example"], "2026-10-08T00:00:00")],
     "media.example": [
         dict(
             _row(
@@ -121,7 +123,7 @@ def test_lookup_cache_retry_partial(tmp_path):
     assert ct.summarise(out["cut.example"]["rows"])[0]["domains"] == ["cut.example", "sib.example"]
     assert out["down.example"]["status"] == -1
     assert "10.0.0.1" not in out
-    saved = json.load(open(cache))["domains"]
+    saved = json.loads(Path(cache).read_text())["domains"]
     assert set(saved) == {"one.example", "two.example"}  # partial and failed answers are retried later
 
     net2 = FakeNet()
@@ -132,12 +134,14 @@ def test_lookup_cache_retry_partial(tmp_path):
 def test_features_and_exclusions(tmp_path):
     items = [
         _item(i, d)
-        for i, d in enumerate(["one.example", "two.example", "three.example", "host.example", "media.example"])
+        for i, d in enumerate(["one.example", "two.example", "three.example", "host.example", "media.example",
+                                       "day.example"])
     ]
     client = ct.Ct(str(tmp_path / "c.json"), fetch=FakeNet(), min_interval=0, retry_wait=0)
     counts = ct.enrich(items, live=True, client=client)
-    assert counts["items_with_ct"] == 5
-    one, two, three, host, media = (it.features for it in items)
+    assert counts["items_with_ct"] == 6
+    one, two, three, host, media, day = (it.features for it in items)
+    assert day["cert_batch"] == {"Sectigo Limited DV E36 @ 2026-10-08 (day)"}
     assert one["cert_san_shared"] == two["cert_san_shared"] == {"one.example", "two.example"}
     assert "unrelated.example" not in one["cert_san_shared"]  # Cloudflare cert left out
     assert "cert_san_shared" not in three and "cert_san_shared" not in host  # single name / > 20 names

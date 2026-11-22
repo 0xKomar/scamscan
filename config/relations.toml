@@ -366,6 +366,39 @@ identifier = true
 features = ["telegram_bot", "telegram_chat", "crypto_wallet", "cloaker_token", "geoip_key"]
 describe = "Same operator secret (Telegram bot or chat, wallet, cloaker or service token)"
 
+[relations.domain_stem]
+# Same brand stem in the domain name on another TLD or with an affix (-app, -pl, digits).
+# Measured: 0 same-campaign and 2 cross-campaign pairs (same brand, different kit) on the
+# external set, so it means "same brand", not "same campaign": corroboration only.
+tier = "campaign"
+weight = 0.2
+kind = "id"
+features = ["domain_stem"]
+corroboration_only = true
+describe = "Same brand stem in the domain name (other TLD or affix)"
+
+[relations.shared_certificate]
+# One non-CDN TLS certificate for both domains (crt.sh, --ct-live). No cross-domain case in
+# our data yet: corroboration only until measured.
+tier = "operator"
+weight = 0.8
+kind = "id"
+features = ["cert_san_shared"]
+corroboration_only = true
+infrastructure = true
+describe = "One non-CDN TLS certificate issued for both domains"
+
+[relations.cert_batch]
+# First certificates from one issuer within 10 minutes (or the same day). External set: 7
+# same-campaign pairs, 2 cross-campaign (unsure labels). Corroboration only.
+tier = "operator"
+weight = 0.3
+kind = "id"
+features = ["cert_batch"]
+corroboration_only = true
+infrastructure = true
+describe = "First TLS certificates from one issuer within 10 minutes (or the same day)"
+
 [relations.narrative_layer]
 tier = "campaign"
 weight = 0.3

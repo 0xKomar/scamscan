@@ -79,6 +79,15 @@ describe = "Ten sam zewnętrzny adres przyjmujący dane z formularza, tracker Ke
 [families.operator_secret]
 label = "ten sam sekret operatora"
 describe = "Ten sam bot lub czat Telegrama, portfel kryptowalutowy albo token cloakera lub usługi (przechowywane jako skrót)."
+[families.domain_stem]
+label = "ten sam rdzeń nazwy domeny"
+describe = "Ta sama nazwa marki w domenie, na innej końcówce lub z dopiskiem (-app, -pl, cyfry); tylko potwierdza."
+[families.shared_certificate]
+label = "wspólny certyfikat TLS"
+describe = "Jeden certyfikat TLS (nie CDN ani hosting współdzielony) wystawiony na obie domeny; tylko potwierdza."
+[families.cert_batch]
+label = "certyfikaty wystawione razem"
+describe = "Pierwsze certyfikaty od tego samego wystawcy w ciągu 10 minut (lub tego samego dnia); tylko potwierdza."
 [families.llm_judge]
 label = "drugie zdanie modelu językowego"
 describe = "Para z pogranicza, którą model językowy (OpenAI Decisions API) ocenił jako tę samą kampanię na podstawie faktów wyliczonych przez silnik. Opcjonalne, domyślnie wyłączone."
@@ -179,6 +188,9 @@ label = "ten sam schemat przekierowań"
 describe = "Ten sam układ przekierowań między domenami."
 
 [features]
+domain_stem = "rdzeń nazwy domeny"
+cert_san_shared = "domena na wspólnym certyfikacie"
+cert_batch = "wystawca i czas certyfikatu"
 cdn_repo = "repozytorium kitu na CDN"
 cdn_repo_pin = "przypięta wersja repozytorium"
 intl_tel_config = "konfiguracja pola telefonu"
