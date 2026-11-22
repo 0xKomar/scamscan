@@ -125,6 +125,11 @@ class RunRequest(BaseModel):
     rdap: str | None = Field(None, description="saved RDAP results (domain -> registration data)")
     no_video: bool = Field(False, description="skip video decoding (faster)")
     keep_registry: bool = Field(True, description="reuse and update the campaign registry (stable campaign ids)")
+    rdap_offline: bool = Field(True, description="registration dates from the local RDAP cache (no network)")
+    rdap_live: bool = Field(
+        False, description="also look up uncached domains over RDAP (domain names leave the machine)"
+    )
+    judge: bool = Field(False, description="optional Decisions API second opinion for borderline pairs (needs a key)")
 
 
 class DiscoverRequest(BaseModel):
@@ -228,6 +233,9 @@ def start_run(req: RunRequest) -> dict:
             config=pipeline.DEFAULT_CONFIG,
             state=pipeline.DEFAULT_STATE if req.keep_registry else None,
             no_video=req.no_video,
+            rdap_offline=req.rdap_offline and not req.rdap_live,
+            rdap_live=req.rdap_live,
+            judge=req.judge,
             jobs=4,
             database=_database_url(),
         ),
@@ -245,6 +253,7 @@ def list_runs() -> list[dict]:
             if os.path.isfile(p):
                 r = json.loads(Path(p).read_text(encoding="utf-8"))
                 group = next((s for s in r["stages"] if s["name"] == "group"), {})
+                enrich = (next((s for s in r["stages"] if s["name"] == "enrich"), {}).get("outputs")) or {}
                 out.append(
                     dict(
                         id=r["id"],
@@ -252,6 +261,9 @@ def list_runs() -> list[dict]:
                         status=r["status"],
                         source=r["params"].get("data") or r["params"].get("features"),
                         campaigns=(group.get("outputs") or {}).get("campaign"),
+                        # how many items got a domain registration date (RDAP), out of all items
+                        registration_dates=enrich.get("items_with_registration_date"),
+                        items=enrich.get("items"),
                     )
                 )
     return out
@@ -322,6 +334,23 @@ def material_history(material_id: str, level: Level = "campaign") -> dict:
 # ---------------------------------------------------------------- results
 
 
+def _group_shape(gr: dict, edges: list[dict]) -> dict:
+    """representative / weakest_link of a stored group; recomputed from the stored edges for graphs
+    written before these fields existed (same rule as ftf.engine.grouping.group_shape)."""
+    if gr.get("representative") is not None:
+        return {"representative": gr["representative"], "weakest_link": gr.get("weakest_link")}
+    ms = set(gr["members"])
+    inside = [e for e in edges if e.get("linked") and e["a"] in ms and e["b"] in ms]
+    if not inside:
+        return {"representative": gr["members"][0] if gr["members"] else None, "weakest_link": None}
+    strength: dict[str, float] = dict.fromkeys(ms, 0.0)
+    for e in inside:
+        strength[e["a"]] += e["weight"]
+        strength[e["b"]] += e["weight"]
+    rep = max(sorted(ms), key=lambda m: round(strength[m], 3))
+    return {"representative": rep, "weakest_link": round(min(e["weight"] for e in inside), 3)}
+
+
 @app.get("/api/runs/{run_id}/campaigns", tags=["results"], summary="Groups at one link level")
 def campaigns(run_id: str, level: Level = "campaign") -> dict:
     g = _graph(run_id)
@@ -333,6 +362,7 @@ def campaigns(run_id: str, level: Level = "campaign") -> dict:
     def thumb(m):
         return _media_url(run_id, m, 0) if m and _item_media(d, run, m) else None
 
+    shapes = {gr["id"]: _group_shape(gr, lv["edges"]) for gr in lv["groups"]}
     groups = [
         dict(
             id=gr["id"],
@@ -340,9 +370,9 @@ def campaigns(run_id: str, level: Level = "campaign") -> dict:
             confidence=gr["confidence"],
             score=gr["score"],
             families=gr["families"],
-            representative=gr.get("representative"),
-            weakest_link=gr.get("weakest_link"),
-            thumbnail=thumb(gr.get("representative") or gr["members"][0]),
+            representative=shapes[gr["id"]]["representative"],
+            weakest_link=shapes[gr["id"]]["weakest_link"],
+            thumbnail=thumb(shapes[gr["id"]]["representative"] or gr["members"][0]),
             members=[dict(id=m, title=nodes[m]["title"], domain=nodes[m]["domain"]) for m in gr["members"]],
         )
         for gr in lv["groups"]
@@ -564,8 +594,18 @@ _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*://", re.I)
 _HOSTLIKE = re.compile(r"^[\w-]+(\.[\w-]+)+(:\d+)?([/?#].*)?$")
 
 
-def _safe_part(s: str) -> str:
-    return _UNSAFE.sub("_", s).strip(" .")[:80] or "_"
+def _safe_part(s: str, limit: int = 80) -> str:
+    """A safe path part of at most `limit` characters; a long name is shortened before its extension,
+    so "very long title....html" stays an .html file the extractor recognises."""
+    clean = _UNSAFE.sub("_", s).strip(" .") or "_"
+    if len(clean) <= limit:
+        return clean
+    stem, ext = os.path.splitext(clean)
+    ext = ext if 1 < len(ext) <= 12 else ""
+    stem2, ext2 = os.path.splitext(stem)  # "page.html.pobrane": keep both suffixes
+    if ext and ext2.lower() in (".html", ".htm", ".mhtml", ".har", ".js", ".css"):
+        stem, ext = stem2, ext2 + ext
+    return stem[: limit - len(ext)].rstrip(" .") + ext
 
 
 def _upload_rel(filename: str | None, k: int, separate: bool) -> list[str]:
@@ -721,6 +761,8 @@ def _assign_new(run: dict, run_dir: str, up: str, no_video: bool, lines: list[st
             a = assign(uid, published)
             out = assignment_json(a)
             out["group_id"] = ids.get(tuple(a.group)) if a.group else None
+            # a match with a material that has no group yet (e.g. an exact copy of an ungrouped item)
+            out["matched_item"] = a.group[0] if a.group and len(a.group) == 1 and a.decision != "new" else None
             out["explanation"] = explainer.assignment(a, published.groups, ids)
             out_item["levels"][level] = out
             decided[uid] = out
