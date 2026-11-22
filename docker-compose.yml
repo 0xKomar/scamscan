@@ -1,10 +1,14 @@
+x-build: &build
+  context: .
+  args:
+    DEBIAN_MIRROR: ${DEBIAN_MIRROR:-deb.debian.org}
+    PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+    OFFLINE_WHEELS: ${OFFLINE_WHEELS:-0}
+    INSTALL_CHROMIUM: ${INSTALL_CHROMIUM:-1}
+
 services:
   api:
-    build:
-      context: .
-      args:
-        DEBIAN_MIRROR: ${DEBIAN_MIRROR:-deb.debian.org}
-        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+    build: *build
     image: follow-the-fake
     ports:
       - "8000:8000"
@@ -21,14 +25,23 @@ services:
       timeout: 5s
       retries: 3
 
+  # Streamlit demo for the jury: a thin client of the API above (http://localhost:8501)
+  demo:
+    build: *build
+    image: follow-the-fake
+    depends_on:
+      - api
+    command: ["streamlit", "run", "app/streamlit_app.py", "--server.address=0.0.0.0", "--server.port=8501",
+              "--server.headless=true", "--browser.gatherUsageStats=false"]
+    ports:
+      - "8501:8501"
+    environment:
+      FTF_API_URL: http://api:8000
+
   # Ad Library discovery every 6 hours (with jitter); exits if Meta blocks the session.
   # Results land in /app/data/discover; start a run on /app/data/discover/features from the UI.
   scheduler:
-    build:
-      context: .
-      args:
-        DEBIAN_MIRROR: ${DEBIAN_MIRROR:-deb.debian.org}
-        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+    build: *build
     image: follow-the-fake
     depends_on:
       - api

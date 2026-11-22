@@ -19,11 +19,11 @@ Wymagania: Python 3.11+ (testowane na 3.13), macOS lub Linux. Bez kluczy API i b
 ```bash
 # z uv (zalecane)
 uv venv --python 3.13 .venv
-uv pip install --python .venv/bin/python -e ".[dev,demo]"
+uv pip install --python .venv/bin/python -c requirements.lock -e ".[dev,demo]"
 
 # albo zwykłym pip
 python3 -m venv .venv
-.venv/bin/pip install -e ".[dev,demo]"
+.venv/bin/pip install -c requirements.lock -e ".[dev,demo]"
 ```
 
 Dodatki (`extras`) instaluje się tak samo, np. `-e ".[dev,demo,vision,discover]"`:
@@ -38,7 +38,9 @@ Dodatki (`extras`) instaluje się tak samo, np. `-e ".[dev,demo,vision,discover]
 | `datasets` | pyarrow: adaptery zbiorów publicznych (parquet) | brak `ftf/adapters` na parquet |
 | `postgres` | psycopg: wspólna baza Postgres/Supabase | baza SQLite w `data/ftf.db` |
 
-Bez dostępu do PyPI: `uv pip install --offline …` instaluje z lokalnej pamięci podręcznej uv, a obraz Dockera przyjmuje lustro przez `--build-arg PIP_INDEX_URL=…`.
+`requirements.lock` zawiera dokładne, przetestowane wersje wszystkich zależności (instalacja z `-c requirements.lock`). Nie instaluj `opencv-python-headless` obok `opencv-contrib-python-headless`: oba nadpisują moduł `cv2`.
+
+Bez dostępu do PyPI: `uv pip install --offline …` instaluje z lokalnej pamięci podręcznej uv, a obraz Dockera przyjmuje lustro (`PIP_INDEX_URL`) albo lokalny `wheelhouse/` (`OFFLINE_WHEELS=1`, niżej w sekcji Docker).
 
 ### 2. Programy systemowe
 
@@ -101,16 +103,54 @@ Jedno polecenie: baza (materiały już przeanalizowane, np. zbiór przykładowy)
 
 ### Docker
 
+Wymagany Docker z Compose v2 (Docker Desktop albo Docker Engine z BuildKit). Materiały organizatora nie trafiają do obrazu ani do repozytorium: montuje się je w czasie uruchomienia, tylko do odczytu, pod `/materials`.
+
 ```bash
-MATERIALS=/ścieżka/do/materiałów docker compose up --build -d
+# 1) budowa obrazu (jednorazowo; ok. 15 min przy wolnym łączu, obraz ok. 3,9 GB z Chromium, potrzeba ok. 10 GB wolnego miejsca)
+#    usługi demo i scheduler używają tego samego obrazu follow-the-fake
+docker compose build api
+
+# 2) API + interfejs Streamlit na materiałach organizatora (bez MATERIALS: syntetyczne tests/fixtures/materials)
+MATERIALS=/ścieżka/do/materiałów docker compose up -d api demo
 curl -s localhost:8000/api/health
+
+# 3) analiza: folder materiałów w kontenerze to zawsze /materials
+curl -s -X POST localhost:8000/api/runs -H 'content-type: application/json' -d '{"data":"/materials"}'
+#    -> {"id":"<run_id>", ...}; status: curl -s localhost:8000/api/runs/<run_id>
+curl -s localhost:8000/api/runs/<run_id>/campaigns
+curl -s -X POST localhost:8000/api/runs/<run_id>/assign --form-string 'urls=https://przyklad.example/oferta'
+
+# interfejsy:  http://localhost:8000/ (wbudowany), http://localhost:8501 (Streamlit), http://localhost:8000/docs (API)
+docker compose down        # wolumeny runs i data zostają; down -v je usuwa
 ```
 
-- `api`: API i interfejs na porcie 8000. Materiały są montowane tylko do odczytu pod `/materials`, przebiegi w wolumenie `runs`, baza i wyniki wyszukiwania w wolumenie `data` (`/app/data`).
-- `scheduler`: co 6 godzin (`DISCOVER_EVERY`, z losowym przesunięciem) przeszukuje bibliotekę reklam Meta (`python -m ftf.discover.run_once --every 6h`) w headless Chromium z obrazu. Gdy Meta zablokuje sesję, kończy pracę zamiast ponawiać. Znalezione reklamy analizuje się przyciskiem „Analizuj znalezione reklamy” albo przebiegiem na `/app/data/discover/features`.
-- Bez harmonogramu: `docker compose up api`.
-- Obraz zawiera rdzeń, `dev` i `discover` (z Chromium), Tesseract `pol`+`eng` i FFmpeg. Nie zawiera Streamlit, OpenCV (`vision`), `fpcalc` ani `rsvg-convert`: interfejs w kontenerze to wbudowana strona pod `http://localhost:8000/`, a Streamlit uruchamia się na hoście z `FTF_API_URL=http://localhost:8000`.
-- Sieć bez dostępu do domyślnych serwerów: `DEBIAN_MIRROR=ftp.de.debian.org PIP_INDEX_URL=https://<lustro>/simple docker compose build`.
+- `api`: API i wbudowany interfejs na porcie 8000. Materiały tylko do odczytu pod `/materials`, przebiegi w wolumenie `runs`, baza i wyniki wyszukiwania w wolumenie `data` (`/app/data`).
+- `demo`: interfejs Streamlit na porcie 8501, cienki klient API (`FTF_API_URL=http://api:8000`).
+- `scheduler`: co 6 godzin (`DISCOVER_EVERY`, z losowym przesunięciem) przeszukuje bibliotekę reklam Meta (`python -m ftf.discover.run_once --every 6h`) w headless Chromium z obrazu. Gdy Meta zablokuje sesję, kończy pracę zamiast ponawiać. Uruchamia go `docker compose up -d` (wszystkie usługi); znalezione reklamy analizuje się przyciskiem „Analizuj znalezione reklamy” albo przebiegiem na `/app/data/discover/features`.
+- Obraz (`python:3.13-slim`, linux/arm64 lub amd64 zależnie od hosta) zawiera rdzeń oraz dodatki `dev`, `discover` (z Chromium), `vision` (`opencv-contrib-python-headless`) i `demo` (Streamlit), a z programów: Tesseract `pol`+`eng`, FFmpeg, `fpcalc` (Chromaprint) i `rsvg-convert`.
+- Testy w obrazie: `docker run --rm follow-the-fake python -m pytest -q`.
+
+Parametry budowy (zmienne środowiskowe dla `docker compose build`):
+
+| Zmienna | Domyślnie | Do czego |
+|---|---|---|
+| `DEBIAN_MIRROR` | `deb.debian.org` | inne lustro Debiana, np. `ftp.de.debian.org`, gdy domyślne (Fastly) jest nieosiągalne |
+| `PIP_INDEX_URL` | pypi.org | lustro PyPI (np. firmowe) |
+| `OFFLINE_WHEELS` | `0` | `1`: pakiety Pythona tylko z lokalnego `wheelhouse/`, bez sieci |
+| `INSTALL_CHROMIUM` | `1` | `0`: bez pobierania Chromium (cdn.playwright.dev); nie działa wtedy tylko wyszukiwanie w bibliotece Meta |
+
+Wariant bez dostępu do PyPI (offline): koła (`wheels`) dla Linuksa buduje się raz, na maszynie z dostępem do PyPI, w tym samym obrazie bazowym co Dockerfile (koła z macOS/Windows nie działają w kontenerze), i przenosi katalog `wheelhouse/` (poza gitem) razem z repozytorium:
+
+```bash
+./scripts/build_wheelhouse.sh                        # -> wheelhouse/*.whl dla architektury hosta
+PLATFORM=linux/amd64 ./scripts/build_wheelhouse.sh   # koła dla innej architektury
+OFFLINE_WHEELS=1 docker compose build api            # pip install --no-index --find-links /wheelhouse
+OFFLINE_WHEELS=1 INSTALL_CHROMIUM=0 DEBIAN_MIRROR=ftp.de.debian.org docker compose build api
+```
+
+Pakiety systemowe (apt) nadal wymagają lustra Debiana; bez żadnej sieci obraz zbuduje się tylko z warstwą apt już w pamięci podręcznej Dockera.
+
+Stan weryfikacji (22.11.2026, macOS arm64, Docker Desktop 28.5): sprawdzone `docker compose build api` (ścieżka online, PyPI i deb.debian.org), 155 testów w obrazie, obecność `tesseract` (pol, eng), `ffmpeg`, `fpcalc`, `rsvg-convert`, `cv2.face`, `docker compose up -d api demo`, `/api/health`, przebieg na `tests/fixtures/materials` (oczekiwane kampanie A i B, strona niezwiązana osobno), `/campaigns`, przypisanie URL przez `/assign`, `/ui/` i Streamlit (`/_stcore/health`). Wariant offline: `./scripts/build_wheelhouse.sh` (85 kół, 291 MB, linux/arm64), potem `OFFLINE_WHEELS=1 INSTALL_CHROMIUM=0 docker compose build api` instaluje wszystkie pakiety z `wheelhouse/` bez żadnego pobrania (obraz 2,7 GB), a testy przechodzą w kontenerze z `--network none`; warstwa apt pochodziła wtedy z pamięci podręcznej. Niesprawdzone: obraz linux/amd64, usługa `scheduler` (wymaga sesji w bibliotece Meta) i analiza pełnych materiałów organizatora w kontenerze.
 
 ### Demo dla jury (5 minut)
 

@@ -15,3 +15,7 @@ __pycache__/
 .pytest_cache/
 .DS_Store
 *.egg-info/
+
+# offline Python wheels for the Docker image (scripts/build_wheelhouse.sh)
+wheelhouse/*
+!wheelhouse/.gitkeep
