@@ -85,6 +85,8 @@ ignore = [
 "eval/**" = ["S", "BLE", "N"]
 "scripts/**" = ["S", "BLE"]
 "tests/**" = ["S", "BLE", "N", "PERF"]
+# one damaged file must not stop the extraction: every broad except records the error on the material
+"ftf/extract.py" = ["BLE001"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["ftf", "app"]

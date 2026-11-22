@@ -309,7 +309,7 @@ def _extract_item(
         rec.error("assets", item.id, exc)
     try:
         warming += prefetch_images(pool, item, files, ctx)
-    except Exception as exc:  # noqa: BLE001  only a speed-up: the main pass below computes and reports
+    except Exception as exc:  # only a speed-up: the main pass below computes and reports
         log.debug("prefetch_failed item=%s error=%s", item.id, exc)
     for f in warming:
         f.exception()  # wait; a failed analysis is redone (and its error recorded) by the main pass

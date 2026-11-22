@@ -156,8 +156,8 @@ def detect_faces(grey: np.ndarray, min_side: int = FACE_MIN_SIDE, require_eyes: 
             found = False
         else:
             found = True
-        (l, r) = eyes
-        crop = align(grey, (x, y, w, h), (x + l[0], y + l[1]), (x + r[0], y + r[1]))
+        (le, ri) = eyes
+        crop = align(grey, (x, y, w, h), (x + le[0], y + le[1]), (x + ri[0], y + ri[1]))
         out.append(dict(box=(int(x), int(y), int(w), int(h)), crop=crop, eyes=found))
     return out
 
@@ -180,15 +180,19 @@ def find_eyes(face: np.ndarray):
         best = None
         for i, a in enumerate(cents):
             for b in cents[i + 1 :]:
-                l, r = sorted((a, b))
-                dx, dy = r[0] - l[0], abs(r[1] - l[1])
-                if 0.25 * EYE_SCALE <= dx <= 0.6 * EYE_SCALE and dy <= 0.12 * EYE_SCALE and l[0] < EYE_SCALE / 2 < r[0]:
-                    sym = abs((l[0] + r[0]) / 2 - EYE_SCALE / 2)
+                le, ri = sorted((a, b))
+                dx, dy = ri[0] - le[0], abs(ri[1] - le[1])
+                if (
+                    0.25 * EYE_SCALE <= dx <= 0.6 * EYE_SCALE
+                    and dy <= 0.12 * EYE_SCALE
+                    and le[0] < EYE_SCALE / 2 < ri[0]
+                ):
+                    sym = abs((le[0] + ri[0]) / 2 - EYE_SCALE / 2)
                     if best is None or sym < best[0]:
-                        best = (sym, l, r)
+                        best = (sym, le, ri)
         if best:
-            _, l, r = best
-            return (l[0] / s, l[1] / s), (r[0] / s, r[1] / s)
+            _, le, ri = best
+            return (le[0] / s, le[1] / s), (ri[0] / s, ri[1] / s)
     return None
 
 
@@ -264,7 +268,7 @@ def _face_model() -> FaceModel | None:
         for key, path in _files(sub):
             try:
                 crop = reference_face(path)
-            except Exception:
+            except Exception:  # noqa: BLE001 - an unreadable reference photo is skipped
                 crop = None
             if crop is not None:
                 crops.append(crop)
@@ -391,7 +395,7 @@ def _logo_model() -> LogoModel | None:
     for key, path in _files("logos"):
         try:
             logos.append((key, logo_grey(path)))
-        except Exception:
+        except Exception:  # noqa: BLE001, S112 - an unreadable reference logo is skipped
             continue
     return LogoModel(logos) if logos else None
 
