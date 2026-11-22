@@ -99,21 +99,55 @@ async function loadRuns() {
   S.runs = await get("/runs");
   let saved = null;
   try { saved = localStorage.getItem("ftf.run"); } catch (_) { /* private mode */ }
-  const real = S.runs.find((r) => r.status === "done" && !/tests\/fixtures/.test(r.source || ""));
+  // default: the richest finished data set, not the bundled examples
+  const real = latestPerSource().filter((r) => r.status === "done" && !/tests\/fixtures/.test(r.source || ""))
+    .sort((a, b) => (b.campaigns?.groups || 0) - (a.campaigns?.groups || 0))[0];
   const pick = S.runs.find((r) => r.id === saved)?.id || real?.id || S.runs[0]?.id;
   if (pick) await setRun(pick);
 }
-function runLabel(r) {
-  const src = (r.source || "").replace(/\/$/, "").split("/").pop() || "";
-  const what = /discover|features/.test(r.source || "") ? "biblioteka reklam Meta" : /fixtures/.test(r.source || "") ? "dane przykładowe" : src;
-  return `${dayY(r.created_at)} ${new Date(r.created_at).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}, ${what}${r.status !== "done" ? ` (${STATUS_PL[r.status] || r.status})` : ""}`;
+// one name per data set; the picker lists the newest finished run of each set, older runs below
+function runSource(r) {
+  const src = r.source || "";
+  if (/combined/.test(src)) return "Meta i materiały organizatora";
+  if (/discover|features/.test(src)) return "Biblioteka reklam Meta";
+  if (/fixtures/.test(src)) return "Dane przykładowe";
+  if (/udost/.test(src)) return "Materiały organizatora";
+  return src.replace(/\/$/, "").split("/").pop() || "Analiza";
+}
+function runLabel(r, withDate = false) {
+  const n = r.campaigns?.groups;
+  const when = `${dayY(r.created_at)} ${new Date(r.created_at).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}`;
+  const what = n != null ? `, ${plural(n, "kampania", "kampanie", "kampanii")}` : "";
+  const state = r.status === "done" ? "" : r.status === "running" ? " (w toku)" : ` (${STATUS_PL[r.status] || r.status})`;
+  return withDate ? `${when}: ${runSource(r)}${what}${state}` : `${runSource(r)}${what}${state}`;
+}
+// runs that never finished and are older than an hour were interrupted (e.g. the server restarted)
+const stale = (r) => r.status === "running" && Date.now() - Date.parse(r.created_at) > 36e5;
+function latestPerSource() {
+  const seen = new Set(), out = [];
+  for (const r of S.runs) {
+    if (r.status !== "done" && !(r.status === "running" && !stale(r))) continue;
+    const k = runSource(r) + (r.status === "running" ? r.id : "");
+    if (!seen.has(k)) { seen.add(k); out.push(r); }
+  }
+  // biggest data sets first, the bundled examples last
+  const ex = (r) => /fixtures/.test(r.source || "");
+  return out.sort((a, b) => ex(a) - ex(b) || (b.campaigns?.groups || 0) - (a.campaigns?.groups || 0));
+}
+function syncRunPicker() {
+  const sel = $("runPick");
+  if (sel) { sel.innerHTML = runOptions(); sel.value = S.run || ""; }
 }
 function runOptions() {
-  return S.runs.map((r) => `<option value="${esc(r.id)}" ${r.id === S.run ? "selected" : ""}>${esc(runLabel(r))}</option>`).join("");
+  const main = latestPerSource(), ids = new Set(main.map((r) => r.id));
+  const older = S.runs.filter((r) => !ids.has(r.id) && r.status === "done");
+  const opt = (r, d) => `<option value="${esc(r.id)}" ${r.id === S.run ? "selected" : ""}>${esc(runLabel(r, d))}</option>`;
+  return main.map((r) => opt(r, false)).join("") + (older.length ? `<optgroup label="Starsze analizy">${older.map((r) => opt(r, true)).join("")}</optgroup>` : "");
 }
 async function setRun(id) {
   clearInterval(S.poll);
   S.run = id; S.camps = {}; S.items = {};
+  syncRunPicker();
   try { localStorage.setItem("ftf.run", id); } catch (_) { /* private mode */ }
   S.runData = await get(`/runs/${enc(id)}`);
   if (S.runData.status === "done") {
@@ -182,7 +216,7 @@ async function renderHome() {
   const c = await campaigns();
   const total = Object.keys(S.items).length || c.groups.reduce((a, g) => a + g.size, 0) + c.unlinked.length;
   const inGroups = c.groups.reduce((a, g) => a + g.size, 0);
-  const src = isMeta() ? "Biblioteka reklam Meta" : (S.runData.params?.data || "").replace(/\/$/, "").split("/").pop();
+  const src = runSource({ source: S.runData.params?.features || S.runData.params?.data || "" });
   const groupWord = { campaign: ["kampania", "kampanie", "kampanii"], page: ["duplikat", "duplikaty", "duplikatów"],
     operator: ["operator", "operatorów", "operatorów"], tooling: ["narzędzie", "narzędzia", "narzędzi"] }[S.level];
   const head = S.level === "operator" ? plural(c.groups.length, "operator", "operatorów", "operatorów").replace(/operatorów$/, c.groups.length % 10 >= 2 && c.groups.length % 10 <= 4 && !(c.groups.length % 100 >= 12 && c.groups.length % 100 <= 14) ? "operatorzy" : "operatorów")
@@ -193,7 +227,6 @@ async function renderHome() {
         <p class="src">${esc(src)}, analiza z ${esc(dayY(S.runData.created_at))}</p>
         <h1>${esc(head)}<span>w ${esc(nounIn(total))}</span></h1>
         <p class="lede">${esc(inGroups.toLocaleString("pl-PL"))} z nich należy do grup. Kliknij grupę, żeby zobaczyć dlaczego.</p>
-        <div class="controls"><select id="runPick" aria-label="Analiza">${runOptions()}</select></div>
       </div>
       <div class="constellation" aria-hidden="true">${constellation(c)}</div>
     </section>
@@ -227,7 +260,6 @@ async function renderHome() {
     renderHome().then(() => window.scrollTo(0, y)).catch(fail("Kampanie")); });
   document.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => { S.filter = b.dataset.filter;
     document.querySelectorAll("[data-filter]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); draw($("q").value); });
-  $("runPick").onchange = async (e) => { await setRun(e.target.value); route(); };
   bindCommon($("app"));
 }
 
@@ -614,13 +646,12 @@ function renderRunPage(animate = false) {
     [st.group?.campaign?.groups, "kampanii", "group"],
   ].filter(([n]) => n != null) : [];
   const secs = (run?.stages || []).reduce((a, s) => a + (s.seconds || 0), 0);
-  const src = run ? (/discover|features/.test(run.params?.features || "") ? "Biblioteka reklam Meta" : (run.params?.data || run.params?.features || "").replace(/\/$/, "").split("/").pop()) : "";
+  const src = run ? runSource({ source: run.params?.features || run.params?.data || "" }) : "";
   $("app").innerHTML = `<div class="wrap">
     <div class="runhead">
       <div><h1>Przebieg analizy</h1>
         ${run ? `<p class="runsub">${esc(src)}, ${esc(dayY(run.created_at))}${secs ? `, ${nf(secs, 0)} s` : ""} <span class="state ${esc(run.status)}">${esc(STATUS_PL[run.status] || run.status)}</span>
           ${run.status === "done" ? `<button type="button" class="btn line sm" id="replay">Odtwórz przebieg</button>` : ""}</p>` : ""}</div>
-      <label class="field runsel"><span>Analiza</span><select id="runPick2">${runOptions()}</select></label>
     </div>
     ${funnel.length ? `<div class="funnel">${funnel.map(([n, l, after], k) => `<div class="fstep" data-after="${after}"><b data-n="${Number(n) || 0}">${esc(nf(n))}</b><span>${esc(l)}</span></div>${k < funnel.length - 1 ? `<i aria-hidden="true"></i>` : ""}`).join("")}</div>` : ""}
     ${run ? `<ol class="pipe">${run.stages.map((s) => {
@@ -660,7 +691,6 @@ function renderRunPage(animate = false) {
     startRun({ data, no_video: $("noVideo").checked });
   };
   $("exampleBtn").onclick = () => startRun({ data: S.health.examples, no_video: $("noVideo").checked, keep_registry: false });
-  $("runPick2").onchange = async (e) => { await setRun(e.target.value); renderRunPage(true); };
   if ($("replay")) $("replay").onclick = () => playRun();
   if (animate && run?.status === "done") playRun();
 }
@@ -819,6 +849,8 @@ function renderLibrary() {
 }
 
 // ------------------------------------------------------------ start
+$("runPick").onchange = async (e) => { await setRun(e.target.value); route(); };
+
 (async () => {
   try {
     [S.health, S.labels] = await Promise.all([get("/health"), get("/labels").catch(() => null)]);
