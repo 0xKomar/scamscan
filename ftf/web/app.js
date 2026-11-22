@@ -3,12 +3,14 @@
 "use strict";
 
 const API = "/api";
+// from the strictest link to the loosest: [key, short name, filter title, one-line meaning, strictness 4..1]
 const LEVELS = [
-  ["campaign", "kampania", "Ta sama kampania: wspólne identyfikatory kampanii lub landingu, te same pliki, ta sama treść."],
-  ["page", "duplikaty", "Ta sama strona albo reklama wystawiona ponownie, np. pod inną domeną."],
-  ["operator", "operator", "To samo konto operatora: piksel, konto reklamowe, właściciel w trackerze."],
-  ["tooling", "narzędzia", "Ten sam kit lub platforma. Słabszy związek: tego samego narzędzia używa wielu oszustów."],
+  ["page", "kopie", "Kopie tej samej strony", "Ta sama reklama lub strona wystawiona ponownie, np. pod inną domeną.", 4],
+  ["campaign", "kampania", "Ta sama kampania", "Wspólny identyfikator kampanii albo ta sama oferta, treść i obrazy.", 3],
+  ["operator", "operator", "Ten sam operator", "To samo konto za kulisami: piksel, konto reklamowe, właściciel w trackerze.", 2],
+  ["tooling", "narzędzie", "To samo narzędzie", "Ten sam szablon strony. To trop, nie dowód: jednego narzędzia używa wielu oszustów.", 1],
 ];
+const STRICT_PL = { 4: "związek bardzo ścisły", 3: "związek ścisły", 2: "związek średni", 1: "związek luźny" };
 const LEVEL_PL = Object.fromEntries(LEVELS.map(([k, pl]) => [k, pl]));
 const STATUS_PL = { pending: "czeka", running: "w toku", done: "gotowe", skipped: "pominięte", failed: "błąd" };
 const CONF_PL = { high: "pewność wysoka", medium: "pewność średnia", low: "pewność niska" };
@@ -163,6 +165,10 @@ function noRun() {
 }
 
 // ------------------------------------------------------------ home: hero + campaign gallery
+function levelCount(level) {
+  const g = (S.runData?.stages || []).find((s) => s.name === "group")?.outputs?.[level];
+  return g?.groups;
+}
 async function renderHome() {
   if (noRun()) return;
   $("app").innerHTML = loading("Wczytuję kampanie…");
@@ -180,17 +186,23 @@ async function renderHome() {
         <p class="src">${esc(src)}, analiza z ${esc(dayY(S.runData.created_at))}</p>
         <h1>${esc(head)}<span>w ${esc(nounIn(total))}</span></h1>
         <p class="lede">Z tego w grupach: ${esc(inGroups.toLocaleString("pl-PL"))}. Każde połączenie ma wyjaśnienie: jakie ślady są wspólne i ile ważą.</p>
-        <div class="controls">
-          <div class="pills" role="group" aria-label="Poziom powiązania">${LEVELS.map(([k, pl]) => `<button type="button" data-level="${k}" aria-pressed="${k === S.level}">${pl}</button>`).join("")}</div>
-          <select id="runPick" aria-label="Analiza">${runOptions()}</select>
-        </div>
-        <p class="levelnote">${esc(LEVELS.find(([k]) => k === S.level)[2])}</p>
+        <div class="controls"><select id="runPick" aria-label="Analiza">${runOptions()}</select></div>
       </div>
       <div class="constellation" aria-hidden="true">${constellation(c)}</div>
     </section>
-    <div class="sechead"><div class="grow"><h2>${S.level === "campaign" ? "Kampanie" : `Grupy: ${esc(LEVEL_PL[S.level])}`}</h2>
-      <p>Od największej. Kliknij, żeby zobaczyć kreacje i dowody.</p></div>
-      <input type="search" id="q" placeholder="Szukaj: domena, tytuł, numer grupy" aria-label="Szukaj kampanii"></div>
+    <div class="sechead"><div class="grow"><h2>Co łączyć w grupy?</h2>
+      <p>Te same reklamy da się pogrupować na cztery sposoby: od kopii jednej strony po wspólne narzędzie.</p></div></div>
+    <div class="lvtiles" role="radiogroup" aria-label="Sposób grupowania">${LEVELS.map(([k, , title, desc, st]) => `
+      <button type="button" role="radio" class="lvtile" data-level="${k}" aria-checked="${k === S.level}">
+        <span class="lvtop"><b>${esc(title)}</b><span class="lvn">${esc(String(levelCount(k) ?? ""))}</span></span>
+        <span class="lvdesc">${esc(desc)}</span>
+        <span class="lvstrict" title="${esc(STRICT_PL[st])}">${[1, 2, 3, 4].map((i) => `<i class="${i <= st ? "on" : ""}"></i>`).join("")}<em>${esc(STRICT_PL[st])}</em></span>
+      </button>`).join("")}</div>
+    <div class="filterbar">
+      <div class="pills" role="group" aria-label="Pewność">${[["", "każda pewność"], ["high", "tylko wysoka"], ["big", "co najmniej 5 " + (isMeta() ? "reklam" : "materiałów")]].map(([k, pl]) =>
+        `<button type="button" data-filter="${k}" aria-pressed="${(S.filter || "") === k}">${esc(pl)}</button>`).join("")}</div>
+      <input type="search" id="q" placeholder="Szukaj: domena, tytuł, numer grupy" aria-label="Szukaj grupy">
+      <span class="count" id="count"></span></div>
     <div class="gallery" id="gallery"></div>
     ${c.unlinked.length ? `<details class="solos"><summary>Bez grupy <small>${esc(noun(c.unlinked.length))}, które z niczym się nie łączą</small></summary>
       <div class="sololist">${c.unlinked.map((m) => `<button type="button" data-item="${esc(m.id)}">${img(thumb(itemMedia(m.id), 96))}<span>${esc(m.title || m.id)}</span></button>`).join("")}</div></details>` : ""}
@@ -198,12 +210,17 @@ async function renderHome() {
   </div>`;
   const draw = (q = "") => {
     const ql = q.trim().toLowerCase();
-    const list = c.groups.filter((g) => !ql || g.id.toLowerCase().includes(ql) || g.members.some((m) => `${m.title} ${m.domain} ${m.id}`.toLowerCase().includes(ql)));
-    $("gallery").innerHTML = list.map(campaignCard).join("") || `<p class="hint">Nic nie pasuje do „${esc(q)}”.</p>`;
+    const list = c.groups.filter((g) => (!S.filter || (S.filter === "high" ? g.confidence === "high" : g.size >= 5)) &&
+      (!ql || g.id.toLowerCase().includes(ql) || g.members.some((m) => `${m.title} ${m.domain} ${m.id}`.toLowerCase().includes(ql))));
+    $("gallery").innerHTML = list.map(campaignCard).join("") || `<p class="hint">Nic nie pasuje do tych filtrów.</p>`;
+    $("count").textContent = list.length === c.groups.length ? plural(c.groups.length, "grupa", "grupy", "grup") : `${list.length} z ${c.groups.length}`;
   };
   draw();
   $("q").oninput = (e) => draw(e.target.value);
-  document.querySelectorAll(".hero [data-level]").forEach((b) => b.onclick = () => { S.level = b.dataset.level; renderHome().catch(fail("Kampanie")); });
+  document.querySelectorAll(".lvtile").forEach((b) => b.onclick = () => { S.level = b.dataset.level; const y = window.scrollY;
+    renderHome().then(() => window.scrollTo(0, y)).catch(fail("Kampanie")); });
+  document.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => { S.filter = b.dataset.filter;
+    document.querySelectorAll("[data-filter]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); draw($("q").value); });
   $("runPick").onchange = async (e) => { await setRun(e.target.value); route(); };
   bindCommon($("app"));
 }
@@ -212,11 +229,14 @@ function campaignCard(g) {
   const rep = g.members.find((m) => m.id === g.representative) || g.members[0];
   const domains = [...new Set(g.members.map((m) => m.domain).filter(Boolean))];
   const others = g.members.filter((m) => m.id !== rep.id).slice(0, 3);
-  const pic = g.thumbnail ? `<img src="${esc(thumb(g.thumbnail))}" alt="" loading="lazy">` : `<div class="noimg">${esc(domains[0] || rep.id)}</div>`;
+  // no image on disk: show the ad's own words instead, as a text creative
+  const words = (rep.title || "").split(/:\s(.+)/s);
+  const pic = g.thumbnail ? `<img src="${esc(thumb(g.thumbnail))}" alt="" loading="lazy">`
+    : `<div class="textad"><span class="who">${esc(words[1] ? words[0] : domains[0] || "")}</span><span class="what">${esc(words[1] || words[0] || rep.id)}</span></div>`;
   return `<a class="ccard" href="#/k/${esc(S.level)}/${enc(g.id)}">
     <div class="pic">${pic}<span class="badge">${esc(g.id)}</span><span class="size">${g.size}</span>
       ${g.thumbnail && others.length ? `<span class="stack">${others.map((m) => img(thumb(itemMedia(m.id), 96))).join("")}</span>` : ""}</div>
-    <h3>${esc(rep.title || rep.id)}</h3>
+    ${g.thumbnail ? `<h3>${esc(rep.title || rep.id)}</h3>` : `<div style="height:14px"></div>`}
     <div class="meta"><span class="conf ${esc(g.confidence)}">${esc(CONF_PL[g.confidence] || g.confidence)}</span>
       <span class="dom" title="${esc(domains.join(", "))}">${esc(domains.length > 1 ? `${domains[0]} i ${domains.length - 1} inne` : domains[0] || "bez domeny")}</span></div>
   </a>`;
