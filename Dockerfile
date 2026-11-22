@@ -19,7 +19,6 @@ COPY config ./config
 COPY scripts ./scripts
 COPY tests ./tests
 COPY app ./app
-COPY reference ./reference
 
 # Python dependencies: core + dev (tests) + discover (Playwright) + vision (opencv-contrib-python-headless)
 # + demo (Streamlit).
@@ -43,6 +42,10 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN if [ "$INSTALL_CHROMIUM" = "1" ]; then \
       python -m playwright install --with-deps chromium && rm -rf /var/lib/apt/lists/*; \
     fi
+
+# face and logo reference base (Wikimedia Commons, licences in reference/ATTRIBUTION.md); after pip so
+# a change to the base does not reinstall the packages
+COPY reference ./reference
 
 # import-linter contracts (tests/architecture checks them)
 COPY .importlinter ./
