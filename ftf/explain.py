@@ -104,6 +104,66 @@ VALUE_GROUPS = {
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
 
 
+# Warning signals shown next to a material, without a verdict: what it sells, how it pressures,
+# whom it impersonates. Text-based values and the visual matches (face, logo) share one list.
+SIGNAL_TYPES = {
+    "scam_category": ("scam_category",),
+    "persuasion_technique": ("persuasion_technique",),
+    "brand_impersonated": ("brand_impersonated", "brand_logo"),
+    "person_ref": ("person_ref", "person_face"),
+}
+SIGNAL_KEYWORDS = 8
+
+
+def signals(
+    title: str, text: str, features: dict | None = None, registered: str | None = None, labels: dict | None = None
+) -> dict:
+    """Warning signals of one material with Polish labels.
+
+    `features` are the material's features (after enrichment when available); the narrative values
+    are also derived from the title and text here, so a feature record that was never enriched
+    gives the same answer. Keywords keep their frequency order.
+    """
+    from ftf.narrative import narrative_features
+
+    features = features or {}
+    derived = narrative_features(title or "", text or "")
+    values = (labels if labels is not None else _labels()).get("values", {})
+    out: dict = {}
+    for key, types in SIGNAL_TYPES.items():
+        found = set(derived.get(key, set()))
+        for t in types:
+            found |= set(features.get(t) or ())
+        group = VALUE_GROUPS[key]
+        out[key] = [{"value": v, "label": values.get(group, {}).get(v) or v.replace("_", " ")} for v in sorted(found)]
+    kw = _readable_keywords(f"{title or ''}\n{text or ''}")
+    if not kw:
+        kw = sorted(features.get("keyword") or ())[:SIGNAL_KEYWORDS]
+    out["keyword"] = kw
+    out["registered"] = registered
+    return out
+
+
+def _readable_keywords(text: str) -> list[str]:
+    """ftf.narrative.keywords shown as words: each stem as its most frequent lower-case form in the text."""
+    from ftf.narrative import fold, keywords, stem
+
+    forms: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+    for w in re.findall(r"\w{5,}", text.lower()):
+        if w.isalpha():
+            forms[stem(fold(w))][w] += 1
+    return [forms[s].most_common(1)[0][0] if forms.get(s) else s for s in keywords(fold(text), SIGNAL_KEYWORDS)]
+
+
+_LABELS_CACHE: dict = {}
+
+
+def _labels() -> dict:
+    if not _LABELS_CACHE:
+        _LABELS_CACHE.update(load_labels())
+    return _LABELS_CACHE
+
+
 def load_labels(path: str = LABELS_PATH) -> dict:
     with open(path, "rb") as fh:
         return tomllib.load(fh)

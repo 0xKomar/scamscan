@@ -37,7 +37,7 @@ Przykładowe odpowiedzi każdego endpointu leżą w `frontend/fixtures/`. Powsta
 | `GET /api/runs/{id}/graph?level=&linked_only=` | węzły i krawędzie do wizualizacji | `graph.json` |
 | `GET /api/runs/{id}/links?a=&b=&level=` | rozpisanie jednej krawędzi | `link.json` |
 | `GET /api/runs/{id}/items` | wszystkie materiały | `items.json` |
-| `GET /api/runs/{id}/items/{item_id}` | ślad materiału: `1_input`, `2_features`, `3_enrichment`, `4_5_links_and_groups` | `item_trace.json` |
+| `GET /api/runs/{id}/items/{item_id}` | ślad materiału: `1_input`, `2_features`, `3_enrichment`, `4_5_links_and_groups`, `signals` | `item_trace.json` |
 | `GET /api/runs/{id}/explain/link?a=&b=&level=` | wyjaśnienie po polsku, dlaczego dwa materiały są (albo nie są) połączone | `explain_link.json`, `explain_link_unlinked.json` |
 | `GET /api/runs/{id}/explain/group/{group_id}?level=` | co łączy członków grupy, co ją trzyma, co odróżnia od najbliższego materiału z zewnątrz | `explain_group.json` |
 | `GET /api/runs/{id}/explain/item/{item_id}?level=` | dlaczego materiał jest w grupie albo dlaczego został sam; bez `level` wszystkie poziomy | `explain_item.json`, `explain_item_alone.json` |
@@ -46,6 +46,10 @@ Przykładowe odpowiedzi każdego endpointu leżą w `frontend/fixtures/`. Powsta
 | `GET /api/materials/{id}/history?level=` | do jakiej kampanii materiał należał w kolejnych przebiegach (najnowszy pierwszy) | – |
 | `POST /api/discover` | wyszukiwanie w bibliotece reklam Meta w tle (`keywords`, `country`, `days`, `max_total`) | – |
 | `GET /api/discover/{job_id}` | status i koniec logu wyszukiwania | – |
+
+**Sygnały ostrzegawcze** (`signals`, w śladzie materiału i w każdym elemencie `items` odpowiedzi `POST /assign`): co materiał oferuje, jak naciska i pod kogo się podszywa, bez werdyktu.
+`{"scam_category":[{"value","label"}], "persuasion_technique":[…], "brand_impersonated":[…], "person_ref":[…], "keyword":[do 8 słów], "registered":"<iso>"|null}`.
+Etykiety z `config/labels_pl.toml [values]`; `brand_impersonated` i `person_ref` obejmują też dopasowania logo i twarzy z obrazów; `registered` to data rejestracji domeny (RDAP), gdy jest znana.
 
 `level` przyjmuje `page`, `campaign`, `operator` albo `tooling`. Identyfikatory materiałów mogą zawierać `/` (np. `61/strona_1`), co ścieżka `items/{item_id}` obsługuje.
 

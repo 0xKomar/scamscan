@@ -46,3 +46,25 @@ def test_labels_endpoint_returns_polish_names() -> None:
     body = TestClient(api.app).get("/api/labels").json()
     assert {"levels", "families", "features"} <= set(body)
     assert body["families"]["shared_domain"]["label"]
+
+
+def test_signals_have_polish_labels_and_readable_keywords() -> None:
+    from ftf.explain import signals
+
+    sig = signals(
+        "Inwestuj z Piotrem Kuczyńskim",
+        "Tylko dziś! Zarabiaj na akcjach, gwarantowany zysk. Inwestycja w akcje dla każdego, akcje rosną.",
+        {"brand_logo": {"pko"}},
+        None,
+    )
+    assert set(sig) == {
+        "scam_category",
+        "persuasion_technique",
+        "brand_impersonated",
+        "person_ref",
+        "keyword",
+        "registered",
+    }
+    assert {"value": "piotr_kuczynski", "label": "Piotr Kuczyński"} in sig["person_ref"]
+    assert any(b["value"] == "pko" and b["label"] for b in sig["brand_impersonated"])
+    assert "akcje" in sig["keyword"] and len(sig["keyword"]) <= 8

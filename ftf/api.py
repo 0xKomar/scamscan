@@ -17,6 +17,7 @@ Environment:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -533,7 +534,19 @@ def item(run_id: str, item_id: str) -> dict:
         },
         "3_enrichment": enrich,
         "4_5_links_and_groups": per_level,
+        "signals": _item_signals(record, enrich.get("registered")),
     }
+
+
+def _item_signals(record: dict, registered: str | None) -> dict:
+    """Warning signals of a stored material (ftf.explain.signals), from its feature record."""
+    from ftf.engine.items import item_from_record
+    from ftf.explain import signals
+
+    if not record:
+        return signals("", "", None, registered)
+    it = item_from_record(record)
+    return signals(it.title, it.text, it.features, registered)
 
 
 # ---------------------------------------------------------------- explanations (Polish)
@@ -695,10 +708,14 @@ async def assign_upload(
     urls: Annotated[list[str] | None, Form()] = None,
     separate: bool = False,
     no_video: bool = False,
+    fetch: bool = False,
 ) -> dict:
     """`files`: one material by default; a folder prefix in the file name (`matA/page.html`, as a folder upload
     sends it) makes one material per folder; `separate=true` makes every loose file its own material.
-    `urls`: each line is one more material built from the string alone (the URL is never opened)."""
+    `urls`: each line is one more material built from the string alone (the URL is never opened).
+    `fetch=true` (explicit opt-in): each pasted URL is opened once in headless Chromium (`ftf/capture.py`:
+    public hosts only, no downloads) and saved as HTML + HAR + screenshot, which the normal extractor reads;
+    when the capture fails the line falls back to the string-only record."""
     d = _run_dir(run_id)
     run = _json(os.path.join(d, "run.json"))
     if run["status"] != "done":
@@ -724,9 +741,46 @@ async def assign_upload(
     from ftf.extractor import safety
 
     archives = safety.expand_archives(os.path.join(up, "input"))  # safe ZIP unpacking (size, count, path guards)
+    captures = []
+    if fetch:
+        lines, captures = await asyncio.to_thread(_fetch_urls, lines, os.path.join(up, "input"))
     out = _assign_new(run, d, up, no_video, lines)
     out["archives"] = archives
+    out["captures"] = captures
     return out
+
+
+MAX_FETCH = 10
+
+
+def _fetch_urls(lines: list[str], input_dir: str) -> tuple[list[str], list[dict]]:
+    """Open up to MAX_FETCH pasted URLs (ftf/capture.py) into `input_dir/fetched_urlNN/`. Returns the lines
+    still to be handled as strings (names, failed captures, over the limit) and one report per attempt."""
+    from ftf.capture import capture
+
+    left, report = [], []
+    for k, line in enumerate(lines):
+        if not (_SCHEME.match(line) or _HOSTLIKE.match(line)) or len(report) >= MAX_FETCH:
+            left.append(line)
+            continue
+        dest = os.path.join(input_dir, f"fetched_url{k:02d}")
+        try:
+            info = capture(line, dest)
+            report.append(
+                {
+                    "url": line,
+                    "ok": True,
+                    "material": f"fetched_url{k:02d}",
+                    **{x: info.get(x) for x in ("final", "status", "title", "redirects", "saved", "seconds", "errors")},
+                }
+            )
+        except Exception as e:  # noqa: BLE001 - CaptureError, Playwright or browser start failure: fall back
+            shutil.rmtree(dest, ignore_errors=True)
+            report.append(
+                {"url": line, "ok": False, "error": str(e).splitlines()[0][:300] if str(e) else type(e).__name__}
+            )
+            left.append(line)
+    return left, report
 
 
 def _assign_new(run: dict, run_dir: str, up: str, no_video: bool, lines: list[str] | None = None) -> dict:
@@ -742,7 +796,8 @@ def _assign_new(run: dict, run_dir: str, up: str, no_video: bool, lines: list[st
     if any(os.scandir(os.path.join(up, "input"))):
         for r in extract.run(extract.Context(os.path.join(up, "input"), os.path.join(up, "features"), not no_video), 2):
             uid = f"upload__{tag}__{_safe_part(r['id'].replace('/', '__'))}"
-            records.append((dict(r, id=uid, parent=uid), r["id"], "files"))
+            kind = "url_fetched" if r["id"].startswith("fetched_url") else "files"
+            records.append((dict(r, id=uid, parent=uid), r["id"], kind))
     for k, line in enumerate(lines or []):
         uid = f"upload__{tag}__url{k:02d}"
         records.append(
@@ -772,8 +827,16 @@ def _assign_new(run: dict, run_dir: str, up: str, no_video: bool, lines: list[st
     # adding the new items to the corpus must not reshuffle the existing campaigns.
     explainer = Explainer(corpus, None)
     stored = _json(os.path.join(run_dir, "05_group", "graph.json"))["levels"]
+    from ftf.explain import signals
+
     items_out = []
     for rec, source_id, kind in records:
+        it = corpus.items.get(rec["id"])
+        sig = (
+            signals(it.title, it.text, it.features, it.registered.isoformat() if it.registered else None)
+            if it
+            else signals(rec.get("title", ""), rec.get("text", ""), rec.get("features"))
+        )
         items_out.append(
             {
                 "item": rec["id"],
@@ -784,6 +847,7 @@ def _assign_new(run: dict, run_dir: str, up: str, no_video: bool, lines: list[st
                 "errors": rec.get("errors", []),
                 "risk_flags": rec.get("risk_flags", []),
                 "intake": rec.get("intake"),
+                "signals": sig,
                 "media": [
                     _media_url(run["id"], rec["id"], n) for n in range(len(_item_media(run_dir, run, rec["id"])))
                 ],
