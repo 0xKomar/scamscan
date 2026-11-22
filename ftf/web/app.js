@@ -542,6 +542,7 @@ async function openItem(id) {
       <h2 class="itemtitle">${esc(meta.title || id)}</h2>
       <p class="strength">${[meta.domain ? `<span class="mono">${esc(meta.domain)}</span>` : "", it.group ? `w grupie <a class="textlink" href="#/k/${esc(S.level)}/${enc(it.group)}">${esc(it.group)}</a>` : "bez grupy"].filter(Boolean).join(", ")}</p>
       <div class="shots" style="margin:18px 0">${img(thumb(itemMedia(id), 360), "kreacja")}</div>
+      ${signalsBlock(trace?.signals)}
       <p class="say">${esc(it.sentence)}</p>
       ${(it.nearest || []).length ? `<p class="h3">Najbliższe materiały <small>kliknij, żeby rozpisać</small></p>${it.nearest.map((n) =>
         `<button type="button" class="rowbtn" data-a="${esc(id)}" data-b="${esc(n.item)}"><span><span class="mono">${esc(S.items[n.item]?.domain || n.item)}</span>${n.group ? ` (${esc(n.group)})` : ""}: ${esc((LINK_STATUS[n.status] || [n.status])[0])}</span><span class="w">${n.raw_weight != null ? nf(n.raw_weight) : ""}</span></button>`).join("")}` : ""}
@@ -552,6 +553,22 @@ async function openItem(id) {
       </dl></details>`);
     $("sheetBody").querySelectorAll(".shots img").forEach((im) => im.onclick = () => lightbox(itemMedia(id)));
   } catch (err) { openSheet(`<p class="say">${esc(err.message)}</p>`); }
+}
+// warning signs found in the material; shown as facts, not as a verdict
+function signalsBlock(sig) {
+  if (!sig) return "";
+  const rows = [
+    ["Kategoria", sig.scam_category],
+    ["Podszywa się pod", sig.brand_impersonated],
+    ["Wizerunek osoby", sig.person_ref],
+    ["Techniki nacisku", sig.persuasion_technique],
+  ].filter(([, v]) => v?.length);
+  const reg = sig.registered ? Math.round((Date.now() - Date.parse(sig.registered)) / 864e5) : null;
+  if (!rows.length && reg == null) return "";
+  return `<div class="signals"><p class="h3" style="margin-top:0">Sygnały ostrzegawcze</p>
+    ${rows.map(([k, v]) => `<div class="sigrow"><span>${esc(k)}</span><div>${v.map((x) => `<b>${esc(x.label || x.value)}</b>`).join("")}</div></div>`).join("")}
+    ${reg != null ? `<div class="sigrow"><span>Domena</span><div><b class="${reg < 60 ? "hot" : ""}">zarejestrowana ${esc(dayY(sig.registered))}${reg < 60 ? `, ${reg} dni temu` : ""}</b></div></div>` : ""}
+  </div>`;
 }
 function lightbox(src) { $("lightbox").querySelector("img").src = src; $("lightbox").hidden = false; }
 $("lightbox").onclick = () => { $("lightbox").hidden = true; };
@@ -724,6 +741,7 @@ function renderAssign(r) {
       <p class="dec ${esc(x.decision)}">${dec}</p>
       <div class="lv">${LEVELS.map(([k, pl]) => { const y = it.levels[k]; return y ? `<span class="${esc(y.decision)}">${esc(pl)}: ${esc(DECISION_SHORT[y.decision] || y.decision)}${y.group_id ? ` ${esc(y.group_id)}` : ""}</span>` : ""; }).join("")}</div>
       ${it.media?.length ? `<div class="shots">${it.media.slice(0, 4).map((u) => img(thumb(u, 240))).join("")}</div>` : ""}
+      ${signalsBlock(it.signals)}
       <p class="say" style="margin-top:10px">${esc(e.sentence || "")}</p>
       ${e.best_link ? `<details><summary>Rozpisz najlepsze połączenie</summary><div>${renderLink(e.best_link, true)}</div></details>` : ""}</div>`;
   }).join("");
