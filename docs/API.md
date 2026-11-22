@@ -73,6 +73,8 @@ Opis każdej rodziny (`family`) daje `GET /api/relations`. Wartości z `common_i
 
 Wyjaśnienia liczy `ftf/explain.py` na etapie `report` i zapisuje w `06_report/explanations.json` (graf w `05_group/graph.json` ma niezmieniony kształt). Każde zdanie wynika z zapisanych dowodów; jedynym dodatkowym rachunkiem jest kontrfaktyczny: waga krawędzi liczona ponownie bez jednej rodziny dowodów. Etykiety rodzin i typów cech są w `config/labels_pl.toml`. Para, której nie ma w pliku (np. dwa niepołączone materiały), jest wyjaśniana na żądanie.
 
+**Format pliku a odpowiedzi API.** W pliku z góry liczone są wyjaśnienia par, które trzymają grupy (najsilniejsze drzewo rozpinające każdej grupy: n−1 par), par odciętych przez ochronę przed łańcuchowaniem oraz najsilniejszych połączeń każdego materiału. Każda para jest zapisana raz, w `levels[poziom].links` pod kluczem `"a|b"`. W grupach (`groups[id].spanning_links`) i materiałach (`items[id].links`) plik trzyma tylko listy takich kluczy. Endpointy `/explain/group` i `/explain/item` zamieniają klucze na pełne wyjaśnienia (`ftf.explain.resolve_links`), więc odpowiedzi API mają pełne obiekty, jak w `frontend/fixtures/explain_group.json`. Kto czyta `explanations.json` bezpośrednio, rozwiązuje klucze sam: `links[klucz]`. Każdą inną parę wylicza na żądanie `/explain/link` (ta sama funkcja, ten sam wynik).
+
 ### Połączenie (`explain/link`)
 
 ```json
