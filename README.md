@@ -1,4 +1,4 @@
-# Follow the Fake
+# ScamScan
 
 Narzędzie łączy pojedyncze podejrzane reklamy i strony docelowe w kampanie oszustw na podstawie wspólnych śladów: treści, warstwy wizualnej, kodu strony i publicznych metadanych infrastruktury. Każde połączenie ma rozpisane przesłanki. Projekt powstał na HackNation 2026, zadanie NASK „Kolekcjoner fejków”.
 

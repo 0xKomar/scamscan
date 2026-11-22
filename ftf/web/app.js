@@ -1,4 +1,4 @@
-// Follow the Fake: built-in UI. A thin client of the HTTP API (ftf/api.py): every number and sentence comes from it.
+// ScamScan: built-in UI. A thin client of the HTTP API (ftf/api.py): every number and sentence comes from it.
 // Materials go only to this API; landing pages are never opened.
 "use strict";
 

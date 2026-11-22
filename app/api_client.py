@@ -1,4 +1,4 @@
-"""Thin HTTP client for the Follow the Fake API (ftf/api.py).
+"""Thin HTTP client for the ScamScan API (ftf/api.py).
 
 The demo app holds no scoring logic: every number and sentence it shows comes from these calls.
 Materials are sent only to our own API (FTF_API_URL); nothing here opens a landing page.

@@ -35,7 +35,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DEFAULT_CACHE = os.path.join(HERE, "data", "rdap_cache.json")
 BOOTSTRAP_URL = "https://data.iana.org/rdap/dns.json"
 BOOTSTRAP_MAX_AGE = 7 * 86400
-USER_AGENT = "follow-the-fake/0.1 (rdap lookup)"
+USER_AGENT = "ScamScan/0.1 (rdap lookup)"
 
 # fetch(url, timeout) -> (status, body bytes); replaced by a fake in tests
 Fetch = Callable[[str, float], "tuple[int, bytes]"]

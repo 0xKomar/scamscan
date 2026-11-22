@@ -1,4 +1,4 @@
-# Metodyka: Follow the Fake
+# Metodyka: ScamScan
 
 Dokument dla jury NASK (zadanie „Kolekcjoner fejków”). Opisuje, skąd biorą się cechy, jak liczymy podobieństwo i jak grupujemy materiały. Opisuje też, co zmierzyliśmy i czego się dowiedzieliśmy o kampaniach. Tam, gdzie podajemy liczbę, podajemy też zbiór, na którym ją zmierzono. Wyniki pomiarów są oddzielone od naszej interpretacji: interpretacja jest oznaczona jako **ocena**.
 

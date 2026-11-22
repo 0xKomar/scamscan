@@ -51,7 +51,7 @@ MAX_UPLOAD_BYTES = 200 * 1024 * 1024
 Level = Literal["page", "campaign", "operator", "tooling"]
 
 app = FastAPI(
-    title="Follow the Fake API",
+    title="ScamScan API",
     version="0.1.0",
     description="Links scam ads and landing pages into campaigns. Every result is traceable to a pipeline "
     "stage and to the evidence that produced it.",

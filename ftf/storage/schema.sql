@@ -1,4 +1,4 @@
--- Follow the Fake database schema for Postgres (Supabase).
+-- ScamScan database schema for Postgres (Supabase).
 -- Generated from ftf/storage/sql.py; SQLite creates the same tables automatically.
 -- Apply manually after review (CLAUDE.md, Database): psql "$FTF_DATABASE_URL" -f ftf/storage/schema.sql
 

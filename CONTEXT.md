@@ -1,4 +1,4 @@
-# Follow the Fake
+# ScamScan
 
 Links suspicious ads, landing pages and reported posts into fraud campaigns from the traces they share, and explains every link. Polish terms are given in brackets because the UI, reports and jury use them.
 

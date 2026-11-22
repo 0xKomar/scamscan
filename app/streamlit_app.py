@@ -1,4 +1,4 @@
-"""Follow the Fake: demo GUI for the jury.
+"""ScamScan: demo GUI for the jury.
 
   streamlit run app/streamlit_app.py          (API: FTF_API_URL, default http://localhost:8000)
 
@@ -876,9 +876,9 @@ PAGES = {
 
 
 def main() -> None:
-    st.set_page_config(page_title="Follow the Fake", page_icon="🕵️", layout="wide")
+    st.set_page_config(page_title="ScamScan", page_icon="🕵️", layout="wide")
     with st.sidebar:
-        st.title("Follow the Fake")
+        st.title("ScamScan")
         st.caption("Łączy reklamy i strony oszustw w kampanie i wyjaśnia każde połączenie.")
         section = st.radio("Sekcja", SECTIONS, key="section")
         st.divider()

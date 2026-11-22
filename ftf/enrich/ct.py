@@ -48,7 +48,7 @@ from ftf.enrich.rdap import http_fetch as _rdap_fetch
 
 DEFAULT_CACHE = os.path.join(os.path.dirname(_RDAP_CACHE), "ct_cache.json")
 CRTSH_URL = "https://crt.sh/?q={q}&output=json"
-USER_AGENT = "follow-the-fake/0.1 (ct lookup)"
+USER_AGENT = "ScamScan/0.1 (ct lookup)"
 
 MAX_ROWS = 600  # earliest 100 + latest 500 rows; big media domains have thousands
 ROW_FIELDS = (

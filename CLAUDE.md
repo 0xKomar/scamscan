@@ -1,4 +1,4 @@
-# Follow the Fake: notes for working in this repo
+# ScamScan: notes for working in this repo
 
 Vocabulary: `CONTEXT.md`. Pipeline: `docs/DATA_FLOW.md`. Method: `docs/METHODOLOGY.md`. Scoring: `config/relations.toml`.
 

@@ -59,7 +59,7 @@ from ftf.extractor import identify
 
 API = "https://commons.wikimedia.org/w/api.php"
 WIKIDATA = "https://www.wikidata.org/w/api.php"
-UA = {"User-Agent": "FollowTheFake-reference/0.2 (hackathon research; low volume)"}
+UA = {"User-Agent": "ScamScan-reference/0.2 (hackathon research; low volume)"}
 PER_PERSON = 12  # photos kept per person (aim 6-12)
 PER_BACKGROUND = 4  # photos per background person
 MAX_TRIES = 70  # downloads tried per person before giving up
