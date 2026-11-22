@@ -187,6 +187,7 @@ def apply_chaining_guard(ids: list[str], edges: list[Edge], min_weight: float) -
             return cut
         worst = min(weak, key=lambda e: e.weight)
         worst.cut = True
+        worst.cut_reason = "bridge"
         cut.append(worst)
 
 
@@ -295,6 +296,7 @@ def split_communities(ids: list[str], edges: list[Edge], resolution: float) -> l
         for e in inside:
             if part_of[e.a] != part_of[e.b]:
                 e.cut = True
+                e.cut_reason = "community"
                 cut.append(e)
     return cut
 

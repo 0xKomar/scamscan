@@ -118,7 +118,8 @@ class Edge:
     conflict: float
     families: list[str]
     hits: list[Hit]
-    cut: bool = False  # removed by the chaining guard
+    cut: bool = False  # removed when grouping (see cut_reason)
+    cut_reason: str = ""  # "bridge": the chaining guard; "community": the Louvain split
 
     @property
     def linked(self) -> bool:

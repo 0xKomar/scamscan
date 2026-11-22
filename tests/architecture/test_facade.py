@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import pathlib
+import subprocess
 
 import ftf.graph
 
@@ -13,9 +14,11 @@ SKIP = (".venv", "data", "bot", "runs", "out")
 
 def test_every_import_from_ftf_graph_resolves() -> None:
     missing = []
-    for path in ROOT.rglob("*.py"):
-        rel = path.relative_to(ROOT)
-        if rel.parts[0] in SKIP:
+    tracked = subprocess.run(["git", "ls-files", "*.py"], cwd=ROOT, capture_output=True, text=True, check=True)
+    for rel_name in tracked.stdout.split():
+        rel = pathlib.PurePosixPath(rel_name)
+        path = ROOT / rel
+        if rel.parts[0] in SKIP or not path.exists():
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
