@@ -29,6 +29,45 @@ def components(ids: list[str], edges: list[Edge]) -> list[list[str]]:
     return sorted((sorted(g) for g in groups.values()), key=lambda g: (-len(g), g))
 
 
+def edges_inside_groups(groups: dict[str, list[str]], edges: list[Edge]) -> dict[str, list[Edge]]:
+    """Linked edges whose both ends sit in the same group, indexed by group id (one pass over the edges).
+
+    score_group and group_shape filter `edges` to the group themselves; handing them this
+    group's own edges gives the same result without scanning every edge once per group.
+    """
+    group_of = {m: gid for gid, ms in groups.items() for m in ms}
+    inside: dict[str, list[Edge]] = {gid: [] for gid in groups}
+    for e in edges:
+        ga = group_of.get(e.a)
+        if e.linked and ga is not None and ga == group_of.get(e.b):
+            inside[ga].append(e)
+    return inside
+
+
+def spanning_edges(members: list[str], edges: list[Edge]) -> list[Edge]:
+    """The strongest edges that keep a group connected (maximum spanning forest, Kruskal).
+
+    A campaign of n materials often has close to n*(n-1)/2 linked pairs; n-1 of them already
+    show why the group holds together.
+    """
+    parent = {m: m for m in members}
+
+    def find(x: str) -> str:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    out = []
+    for e in sorted(edges, key=lambda e: -e.weight):  # stable: equal weights keep the edge order
+        if e.a in parent and e.b in parent:
+            ra, rb = find(e.a), find(e.b)
+            if ra != rb:
+                parent[ra] = rb
+                out.append(e)
+    return out
+
+
 def score_group(members: list[str], edges: list[Edge]) -> tuple[float, list[str]]:
     """Ledgerhound-style group confidence: linked edge weight per member.
 

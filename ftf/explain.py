@@ -33,7 +33,18 @@ import os
 import re
 import tomllib
 
-from ftf.graph import LEVEL_RANK, LEVELS, Corpus, Edge, Hit, Item, edge_at, needs_backing
+from ftf.graph import (
+    LEVEL_RANK,
+    LEVELS,
+    Corpus,
+    Edge,
+    Hit,
+    Item,
+    edge_at,
+    edges_inside_groups,
+    needs_backing,
+    spanning_edges,
+)
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LABELS_PATH = os.path.join(HERE, "config", "labels_pl.toml")
@@ -143,6 +154,7 @@ class LevelView:
         for e in edges:
             self.by_item[e.a].append(e)
             self.by_item[e.b].append(e)
+        self.inside = edges_inside_groups(named, edges)  # linked edges within each group, edge order kept
         self.ids = all_ids
 
     def edge(self, a: str, b: str) -> Edge | None:
@@ -156,6 +168,8 @@ class Explainer:
         self.labels = labels or load_labels()
         self.data_root = data_root
         self._names: dict[str, str] | None = None
+        # link explanations of known edges, reused by groups, items and the links section
+        self._link_memo: dict[tuple[str, str, str, int], dict] = {}
 
     # ------------------------------------------------------------ labels and values
 
@@ -318,6 +332,14 @@ class Explainer:
     # ------------------------------------------------------------ link
 
     def link(self, a_id: str, b_id: str, level: str, edge: Edge | None = None, cut: bool | None = None) -> dict:
+        if edge is not None:
+            key = (a_id, b_id, level, id(edge))
+            if key not in self._link_memo:
+                self._link_memo[key] = self._link(a_id, b_id, level, edge, cut)
+            return self._link_memo[key]
+        return self._link(a_id, b_id, level, edge, cut)
+
+    def _link(self, a_id: str, b_id: str, level: str, edge: Edge | None = None, cut: bool | None = None) -> dict:
         c, cfg = self.corpus, self.cfg
         a, b = c.items[a_id], c.items[b_id]
         if edge is None:
@@ -605,21 +627,7 @@ class Explainer:
             common.append(val)
         common.sort(key=lambda x: (not x["primary"], -x["members"], x["items"], -self.cfg.families[x["family"]].weight))
         # maximum spanning tree of the linked edges inside the group
-        inside = sorted((e for e in view.edges if e.linked and e.a in ms and e.b in ms), key=lambda e: -e.weight)
-        parent = {m: m for m in members}
-
-        def find(x):
-            while parent[x] != x:
-                parent[x] = parent[parent[x]]
-                x = parent[x]
-            return x
-
-        tree = []
-        for e in inside:
-            ra, rb = find(e.a), find(e.b)
-            if ra != rb:
-                parent[ra] = rb
-                tree.append(e)
+        tree = spanning_edges(members, view.inside.get(gid, []))
         spanning = [self.link(e.a, e.b, level, e) for e in tree]
         decided = collections.Counter(p["family"] for s in spanning for p in s["decisive"])
         redundant = sum(1 for s in spanning if not s["decisive"])
@@ -803,17 +811,45 @@ class Explainer:
 def build_explanations(
     corpus: Corpus, views: dict[str, LevelView], groups_out: dict[str, list[dict]], data_root: str | None = None
 ) -> dict:
-    """Precompute explanations for every group, every item and every link that exists (incl. guard cuts)."""
+    """Precompute explanations for every group, every item and the links that matter.
+
+    Links: the edges that hold each group together (maximum spanning forest: n-1 per group of n,
+    the strongest first) and every link the chaining guard cut. A large campaign has close to
+    n*(n-1)/2 linked pairs; the others are explained on request (API /explain/link computes them
+    with the same Explainer.link, so the answer is the same).
+    """
     ex = Explainer(corpus, data_root)
     out = {"n_items": corpus.n, "common_limit": corpus.common_limit, "levels": {}}
     for level, view in views.items():
-        links = {}
-        for e in view.edges:
-            if e.weight > 0:
-                links[f"{e.a}|{e.b}"] = ex.link(e.a, e.b, level, e)
+        chosen = [e for gid, ms in view.named.items() for e in spanning_edges(ms, view.inside[gid])]
+        chosen += [e for e in view.edges if e.cut and e.weight > 0]
+        links = {f"{e.a}|{e.b}": ex.link(e.a, e.b, level, e) for e in chosen}
         groups = {
             g["id"]: ex.group(g["id"], g["members"], view, g["score"], g["confidence"]) for g in groups_out[level]
         }
         items = {i: ex.item(i, view) for i in view.ids}
+        # groups and items refer to their links by key ("a|b"); each link is stored once (resolve_links)
+        for g in groups.values():
+            g["spanning_links"] = _refs(g["spanning_links"], links)
+        for it in items.values():
+            it["links"] = _refs(it["links"], links)
         out["levels"][level] = dict(links=links, groups=groups, items=items)
+    return out
+
+
+def _refs(objs: list[dict], links: dict[str, dict]) -> list[str]:
+    keys = []
+    for o in objs:
+        k = f"{o['a']}|{o['b']}"
+        links.setdefault(k, o)
+        keys.append(k)
+    return keys
+
+
+def resolve_links(entry: dict, links: dict[str, dict]) -> dict:
+    """A stored group or item explanation with its link keys replaced by the link explanations."""
+    out = dict(entry)
+    for field_name in ("spanning_links", "links"):
+        if field_name in out and out[field_name] and isinstance(out[field_name][0], str):
+            out[field_name] = [links[k] for k in out[field_name]]
     return out

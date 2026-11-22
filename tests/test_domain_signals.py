@@ -134,8 +134,9 @@ def test_lookup_cache_retry_partial(tmp_path):
 def test_features_and_exclusions(tmp_path):
     items = [
         _item(i, d)
-        for i, d in enumerate(["one.example", "two.example", "three.example", "host.example", "media.example",
-                                       "day.example"])
+        for i, d in enumerate(
+            ["one.example", "two.example", "three.example", "host.example", "media.example", "day.example"]
+        )
     ]
     client = ct.Ct(str(tmp_path / "c.json"), fetch=FakeNet(), min_interval=0, retry_wait=0)
     counts = ct.enrich(items, live=True, client=client)

@@ -16,6 +16,7 @@ from ftf.graph import (
     Corpus,
     build_graph,
     confidence_label,
+    edges_inside_groups,
     group_shape,
     match_registry,
     score_group,
@@ -103,8 +104,9 @@ def build_outputs(corpus: Corpus, state: dict, data_root: str | None = None) -> 
         )
         new_state[level] = named
         groups_out = []
+        inside = edges_inside_groups(named, g.edges)
         for cid, members in named.items():
-            score, fams = score_group(members, g.edges)
+            score, fams = score_group(members, inside[cid])
             groups_out.append(
                 dict(
                     id=cid,
@@ -112,7 +114,7 @@ def build_outputs(corpus: Corpus, state: dict, data_root: str | None = None) -> 
                     score=score,
                     confidence=confidence_label(score),
                     families=fams,
-                    **group_shape(members, g.edges, corpus),
+                    **group_shape(members, inside[cid], corpus),
                 )
             )
         groups_out.sort(key=lambda x: (-len(x["members"]), -x["score"]))
@@ -187,7 +189,7 @@ def analyst_note(corpus: Corpus, export: dict, stats: dict, max_links: int = 60,
     if linked:
         lines += ["## Co rozstrzyga o połączeniach (poziom kampanii)", ""]
         for lab, k in decided.most_common(8):
-            lines.append(f"- {lab}: rozstrzyga {k} z {len(linked)} połączeń")
+            lines.append(f"- {lab}: rozstrzyga {k} z {len(linked)} wyjaśnionych połączeń (trzymających grupy i najsilniejszych dla materiałów)")
         if redundant:
             lines.append(
                 f"- {redundant} z {len(linked)} połączeń ma nadmiarowe dowody (żaden pojedynczy nie jest konieczny)"

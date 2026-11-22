@@ -90,7 +90,7 @@ def cmd_build(args) -> None:
         os.makedirs(os.path.dirname(os.path.abspath(args.state)), exist_ok=True)
         with open(args.state, "w", encoding="utf-8") as fh:
             json.dump(new_state, fh, indent=1)
-    print("\n".join(l for l in lines if l.startswith(("## Level", "- **", "- not linked"))))
+    print("\n".join(ln for ln in lines if ln.startswith(("## Level", "- **", "- not linked"))))
     print(f"\nwrote {args.out}/graph.json and report.md")
 
 

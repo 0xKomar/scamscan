@@ -18,6 +18,7 @@ _PLACEHOLDER = re.compile(r"^\s*(0+|-+|null|none|undefined|nan|n/a|\{\{?[^}]*\}\
 class Corpus:
     def __init__(self, items: list[Item], cfg: Config):
         self.cfg = cfg
+        self._common_memo: dict[tuple[str, str], bool] = {}  # frequencies are fixed once the corpus is built
         self.items = {it.id: it for it in items}
         self.n = len(items)
         # Placeholder ids (binom_user_id="0", "{clickid}", "null") are not identities: one such value
@@ -98,6 +99,14 @@ class Corpus:
         return self.cfg.families.get(self.cfg.type_to_family.get(t, ""))
 
     def is_common(self, t: str, v: str) -> bool:
+        key = (t, v)
+        hit = self._common_memo.get(key)
+        if hit is None:
+            hit = self._is_common(t, v)
+            self._common_memo[key] = hit
+        return hit
+
+    def _is_common(self, t: str, v: str) -> bool:
         fam = self._family(t)
         if fam is not None and (fam.exempt_from_common or fam.identifier):
             return False

@@ -65,13 +65,26 @@ def test_graph_json_keeps_its_shape(run):
     assert set(graph) == {"nodes", "levels"}
 
 
-def test_every_linked_edge_and_group_and_item_is_explained(run, ex):
+def test_explained_links_hold_every_group_together_and_all_groups_and_items_are_explained(run, ex):
+    """Precomputed link explanations form a spanning forest of each group (the rest on request)."""
     graph = json.loads(Path(run.path("05_group", "graph.json")).read_text(encoding="utf-8"))
     for level, lv in graph["levels"].items():
         e = ex["levels"][level]
-        for edge in lv["edges"]:
-            if edge["linked"]:
-                assert f"{edge['a']}|{edge['b']}" in e["links"]
+        linked = {(edge["a"], edge["b"]) for edge in lv["edges"] if edge["linked"]}
+        explained = {tuple(k.split("|")) for k in e["links"]}
+        assert explained <= linked | {(c["a"], c["b"]) for c in lv["cut_by_guard"]}
+        for g in lv["groups"]:
+            parent = {m: m for m in g["members"]}
+
+            def find(x, parent=parent):
+                while parent[x] != x:
+                    x = parent[x]
+                return x
+
+            for a, b in explained:
+                if a in parent and b in parent:
+                    parent[find(a)] = find(b)
+            assert len({find(m) for m in g["members"]}) == 1, f"group {g['id']} not spanned"
         assert set(e["groups"]) == {g["id"] for g in lv["groups"]}
         assert set(e["items"]) == {n["id"] for n in graph["nodes"]}
 

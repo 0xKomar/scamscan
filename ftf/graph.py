@@ -53,8 +53,10 @@ from ftf.engine.grouping import (  # noqa: F401  re-exported
     candidate_pairs,
     components,
     confidence_label,
+    edges_inside_groups,
     group_shape,
     score_group,
+    spanning_edges,
 )
 from ftf.engine.items import (  # noqa: F401  re-exported
     HOST_TYPES,

@@ -37,6 +37,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from ftf import pipeline
+from ftf.explain import resolve_links
 from ftf.graph import LEVELS, Config
 
 HERE = pipeline.HERE
@@ -74,11 +75,24 @@ def _run_dir(run_id: str) -> str:
     return d
 
 
+_JSON_CACHE: dict[str, tuple[float, int, object]] = {}
+_JSON_CACHE_MAX = 8
+
+
 def _json(path: str):
+    """Parsed JSON artifact, cached while the file is unchanged (graph.json and explanations.json are large)."""
     if not os.path.exists(path):
         raise HTTPException(404, f"not produced yet: {os.path.basename(path)}")
+    st = os.stat(path)
+    hit = _JSON_CACHE.get(path)
+    if hit and hit[0] == st.st_mtime and hit[1] == st.st_size:
+        return hit[2]
     with open(path, encoding="utf-8") as fh:
-        return json.load(fh)
+        data = json.load(fh)
+    if len(_JSON_CACHE) >= _JSON_CACHE_MAX:
+        _JSON_CACHE.pop(next(iter(_JSON_CACHE)))
+    _JSON_CACHE[path] = (st.st_mtime, st.st_size, data)
+    return data
 
 
 def _graph(run_id: str) -> dict:
@@ -519,10 +533,11 @@ def explain_link(run_id: str, a: str, b: str, level: Level = "campaign") -> dict
     summary="What the members of a group share, what holds it together, what keeps the nearest outsider out",
 )
 def explain_group(run_id: str, group_id: str, level: Level = "campaign") -> dict:
-    gr = _explanations(run_id)["levels"][level]["groups"].get(group_id)
+    lv = _explanations(run_id)["levels"][level]
+    gr = lv["groups"].get(group_id)
     if gr is None:
         raise HTTPException(404, f"group not found at level {level}: {group_id}")
-    return gr
+    return resolve_links(gr, lv["links"])
 
 
 @app.get(
@@ -535,8 +550,11 @@ def explain_item(run_id: str, item_id: str, level: Level | None = None) -> dict:
     if item_id not in lv["campaign"]["items"]:
         raise HTTPException(404, f"item not found: {item_id}")
     if level:
-        return lv[level]["items"][item_id]
-    return {"id": item_id, "levels": {name: lv[name]["items"][item_id] for name in LEVELS}}
+        return resolve_links(lv[level]["items"][item_id], lv[level]["links"])
+    return {
+        "id": item_id,
+        "levels": {name: resolve_links(lv[name]["items"][item_id], lv[name]["links"]) for name in LEVELS},
+    }
 
 
 # ---------------------------------------------------------------- new material

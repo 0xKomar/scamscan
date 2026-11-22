@@ -279,7 +279,7 @@ def features_for(domain: str, rec: dict) -> dict[str, set[str]]:
             san.update(c["domains"])
     first = [c for c in certs if not c.get("cdn") and c.get("not_before")][:1]
     for c in first:
-        if str(c["not_before"]).endswith("T00:00:00"):     # CA dates at midnight, no log time: day only
+        if str(c["not_before"]).endswith("T00:00:00"):  # CA dates at midnight, no log time: day only
             batch.add(f"{c['issuer']} @ {c['not_before'][:10]} (day)")
             continue
         b0, b5 = _bucket(c["not_before"]), _bucket(c["not_before"], 5)
