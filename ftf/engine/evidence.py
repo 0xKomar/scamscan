@@ -166,21 +166,6 @@ def edge_at(a: Item, b: Item, level: str, corpus: Corpus, hits: list[Hit] | None
     unbacked = needs_backing(a, b, level, cfg, hits)
     if vetoed or unbacked or weight < cfg.thresholds[level]:
         weight = 0.0
-        # borderline pair the optional judge said yes to (never overrides a veto)
-        p = corpus.judged.get((a.id, b.id) if a.id < b.id else (b.id, a.id)) if corpus.judged else None
-        if (
-            p is not None
-            and not vetoed
-            and level in cfg.judge.get("levels", ["campaign"])
-            and p >= cfg.judge.get("threshold", 0.5)
-        ):
-            lift = round(cfg.thresholds[level] - max(primary + corr + bonus - conflict, 0.0), 3)
-            hits = [
-                *list(hits),
-                Hit("llm_judge", level, False, round(p, 3), lift, [f"p={p:.2f}"], [], "Decisions API: same campaign"),
-            ]
-            fams = [*fams, "llm_judge"]
-            weight = cfg.thresholds[level]
     return Edge(
         a.id,
         b.id,

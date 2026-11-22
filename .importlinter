@@ -24,7 +24,6 @@ forbidden_modules =
     ftf.adapters
     ftf.enrich
     ftf.pipeline
-    ftf.judge
     ftf.run
     ftf.api
 
@@ -46,7 +45,6 @@ forbidden_modules =
     ftf.intake
     ftf.adapters
     ftf.enrich
-    ftf.judge
     sqlalchemy
     fastapi
     httpx
@@ -74,7 +72,6 @@ forbidden_modules =
     ftf.storage
     ftf.api
     ftf.pipeline
-    ftf.judge
     httpx
     playwright
 

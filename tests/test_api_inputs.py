@@ -23,7 +23,7 @@ def test_short_names_are_only_sanitised() -> None:
 
 def test_runs_use_the_rdap_cache_by_default_and_nothing_remote() -> None:
     req = RunRequest()
-    assert req.rdap_offline and not req.rdap_live and not req.judge
+    assert req.rdap_offline and not req.rdap_live
 
 
 def test_group_shape_is_recomputed_for_graphs_without_it() -> None:

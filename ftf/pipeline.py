@@ -305,10 +305,6 @@ def execute(run: Run) -> Run:
         stage_ingest(run, p.data, p.features)
         features = stage_extract(run, p.data, p.features, p.no_video, p.jobs)
         corpus = stage_enrich(run, features, p.data, p.rdap, p.config, p.rdap_live, p.rdap_offline)
-        if getattr(p, "judge", False):
-            from ftf.judge import judge
-
-            _write_json(run.path("03_enrich", "judge.json"), judge(corpus, include_private=p.judge_all))
         export = stage_link_group_report(run, corpus, p.state, p.data)
         run.status = Status.done
         if p.database:
@@ -393,8 +389,6 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--state", default=DEFAULT_STATE, help="campaign registry kept across runs")
     ap.add_argument("--runs", default=DEFAULT_RUNS)
     ap.add_argument("--no-video", action="store_true")
-    ap.add_argument("--judge", action="store_true", help="Decisions API second opinion for borderline pairs")
-    ap.add_argument("--judge-all", action="store_true")
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument(
         "--database",
@@ -418,8 +412,6 @@ def main(argv: list[str] | None = None) -> None:
             state=a.state,
             no_video=a.no_video,
             jobs=a.jobs,
-            judge=a.judge,
-            judge_all=a.judge_all,
             database=_database_url(a.database),
         ),
     )

@@ -77,7 +77,6 @@ class Corpus:
         self.common_limit = min(
             max(min_items, math.ceil(share * self.n_sources)), cfg.scoring.get("over_correlation_max_items", 10**9)
         )
-        self.judged: dict[tuple[str, str], float] = {}  # filled by ftf.judge when enabled
         self.sim = Similarities(
             items, int(cfg.scoring.get("text_containment_min_words", 0)), bool(cfg.scoring.get("text_stemming", False))
         )

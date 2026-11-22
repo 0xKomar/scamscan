@@ -53,8 +53,6 @@ class Config:
     # level -> {any_of: families of which one must contribute, when_both: feature types both items
     # must carry for the rule to apply}; a strong key counts only when something independent backs it
     requires: dict = field(default_factory=dict)
-    # optional second opinion for borderline pairs (ftf/judge.py): zone, threshold, levels
-    judge: dict = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: str) -> Config:
@@ -106,5 +104,4 @@ class Config:
             raw.get("guard", {}),
             os.path.abspath(path),
             requires,
-            raw.get("judge", {}),
         )

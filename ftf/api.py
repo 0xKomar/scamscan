@@ -129,7 +129,6 @@ class RunRequest(BaseModel):
     rdap_live: bool = Field(
         False, description="also look up uncached domains over RDAP (domain names leave the machine)"
     )
-    judge: bool = Field(False, description="optional Decisions API second opinion for borderline pairs (needs a key)")
 
 
 class DiscoverRequest(BaseModel):
@@ -235,7 +234,6 @@ def start_run(req: RunRequest) -> dict:
             no_video=req.no_video,
             rdap_offline=req.rdap_offline and not req.rdap_live,
             rdap_live=req.rdap_live,
-            judge=req.judge,
             jobs=4,
             database=_database_url(),
         ),
