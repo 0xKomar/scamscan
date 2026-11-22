@@ -30,7 +30,7 @@ jobs:
       - name: Import contracts (.importlinter)
         run: uv run --no-sync lint-imports
       - name: Types (core engine and models)
-        run: uv run --no-sync ty check ftf/graph.py ftf/models
+        run: uv run --no-sync ty check ftf/engine ftf/graph.py ftf/models
       - name: Tests
         run: uv run --no-sync pytest -q
 

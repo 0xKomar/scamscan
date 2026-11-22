@@ -11,6 +11,7 @@ type = forbidden
 source_modules = ftf.models
 forbidden_modules =
     ftf.graph
+    ftf.engine
     ftf.explain
     ftf.results
     ftf.generic
@@ -32,6 +33,7 @@ name = The engine (scoring, grouping, explanations) does no I/O to storage, sour
 type = forbidden
 source_modules =
     ftf.graph
+    ftf.engine
     ftf.explain
     ftf.results
     ftf.generic
@@ -56,6 +58,7 @@ type = forbidden
 source_modules = ftf.storage
 forbidden_modules =
     ftf.graph
+    ftf.engine
     ftf.explain
     ftf.results
     ftf.api
@@ -94,3 +97,15 @@ source_modules =
     ftf.run
 forbidden_modules =
     ftf.api
+
+[importlinter:contract:engine-layers]
+name = Engine modules form one direction: config, items, similarity, corpus, evidence, grouping, assignment
+type = layers
+layers =
+    ftf.engine.assignment
+    ftf.engine.grouping
+    ftf.engine.evidence
+    ftf.engine.corpus
+    ftf.engine.similarity
+    ftf.engine.items
+    ftf.engine.config

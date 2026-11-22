@@ -21,6 +21,7 @@ OFFLINE = [
     FTF / "extract.py",
     *sorted((FTF / "extractor").glob("*.py")),
     FTF / "graph.py",
+    *sorted((FTF / "engine").glob("*.py")),
     FTF / "explain.py",
     FTF / "results.py",
     FTF / "generic.py",
