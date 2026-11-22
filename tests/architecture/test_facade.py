@@ -14,8 +14,12 @@ SKIP = (".venv", "data", "bot", "runs", "out")
 
 def test_every_import_from_ftf_graph_resolves() -> None:
     missing = []
-    tracked = subprocess.run(["git", "ls-files", "*.py"], cwd=ROOT, capture_output=True, text=True, check=True)
-    for rel_name in tracked.stdout.split():
+    try:
+        tracked = subprocess.run(["git", "ls-files", "*.py"], cwd=ROOT, capture_output=True, text=True, check=True)
+        names = tracked.stdout.split()
+    except (OSError, subprocess.CalledProcessError):  # no git or not a checkout (e.g. the Docker image)
+        names = [p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*.py")]
+    for rel_name in names:
         rel = pathlib.PurePosixPath(rel_name)
         path = ROOT / rel
         if rel.parts[0] in SKIP or not path.exists():
