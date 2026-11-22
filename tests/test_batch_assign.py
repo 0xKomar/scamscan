@@ -142,3 +142,15 @@ def test_media_thumbnail_is_a_smaller_jpeg(client_run):
     r = c.get(media[0] + "&w=120")
     assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
     assert r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_media_never_serves_html_or_svg_renamed_as_an_image(client_run):
+    c, run = client_run
+    files = [
+        ("files", ("bad/page.html", _page("unrelated_page"), "text/html")),
+        ("files", ("bad/fake.png", b"<html><script>alert(1)</script></html>", "image/png")),
+        ("files", ("bad/logo.png", b'<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>', "image/png")),
+    ]
+    body = c.post(f"/api/runs/{run.id}/assign", files=files).json()
+    assert body["items"][0]["media"] == []
+    assert "risk_flags" in body["items"][0] and "archives" in body

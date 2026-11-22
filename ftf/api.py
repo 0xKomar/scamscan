@@ -721,7 +721,12 @@ async def assign_upload(
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         with open(dest, "wb") as fh:
             fh.write(body)
-    return _assign_new(run, d, up, no_video, lines)
+    from ftf.extractor import safety
+
+    archives = safety.expand_archives(os.path.join(up, "input"))  # safe ZIP unpacking (size, count, path guards)
+    out = _assign_new(run, d, up, no_video, lines)
+    out["archives"] = archives
+    return out
 
 
 def _assign_new(run: dict, run_dir: str, up: str, no_video: bool, lines: list[str] | None = None) -> dict:
@@ -777,6 +782,8 @@ def _assign_new(run: dict, run_dir: str, up: str, no_video: bool, lines: list[st
                 "title": rec.get("title", ""),
                 "feature_types": sorted(rec.get("features", {})),
                 "errors": rec.get("errors", []),
+                "risk_flags": rec.get("risk_flags", []),
+                "intake": rec.get("intake"),
                 "media": [
                     _media_url(run["id"], rec["id"], n) for n in range(len(_item_media(run_dir, run, rec["id"])))
                 ],
@@ -901,10 +908,21 @@ def _item_media(run_dir: str, run: dict, item_id: str) -> list[str]:
                 real.startswith(base + os.sep)
                 and os.path.isfile(real)
                 and (real.startswith(own + os.sep) or _allowed(real))
+                and _is_raster_image(real)
             ):
                 out.append(real)
                 break
     return out
+
+
+def _is_raster_image(path: str) -> bool:
+    """Served inline only if the bytes are a raster image (not by extension): never HTML or SVG
+    renamed to .png, which could carry script."""
+    from ftf.extractor import safety
+
+    with open(path, "rb") as fh:
+        kind, subtype = safety.sniff(fh.read(4096), os.path.basename(path), path)
+    return kind == "image" and subtype in ("png", "jpeg", "gif", "webp")
 
 
 @app.get(
