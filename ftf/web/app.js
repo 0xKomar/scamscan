@@ -5,10 +5,10 @@
 const API = "/api";
 // from the strictest link to the loosest: [key, short name, filter title, one-line meaning, strictness 4..1]
 const LEVELS = [
-  ["page", "kopie", "Kopie tej samej strony", "Ta sama reklama lub strona wystawiona ponownie, np. pod inną domeną.", 4],
-  ["campaign", "kampania", "Ta sama kampania", "Wspólny identyfikator kampanii albo ta sama oferta, treść i obrazy.", 3],
-  ["operator", "operator", "Ten sam operator", "To samo konto za kulisami: piksel, konto reklamowe, właściciel w trackerze.", 2],
-  ["tooling", "narzędzie", "To samo narzędzie", "Ten sam szablon strony. Z jednego narzędzia mogą korzystać różne grupy.", 1],
+  ["page", "kopie", "Kopie tej samej strony", "Ta sama reklama lub strona, np. pod inną domeną.", 4],
+  ["campaign", "kampania", "Ta sama kampania", "Ten sam identyfikator kampanii, oferta lub treść.", 3],
+  ["operator", "operator", "Ten sam operator", "To samo konto: piksel lub konto reklamowe.", 2],
+  ["tooling", "narzędzie", "To samo narzędzie", "Ten sam szablon strony.", 1],
 ];
 const STRICT_PL = { 4: "związek bardzo ścisły", 3: "związek ścisły", 2: "związek średni", 1: "związek luźny" };
 const LEVEL_PL = Object.fromEntries(LEVELS.map(([k, pl]) => [k, pl]));
@@ -192,13 +192,13 @@ async function renderHome() {
       <div>
         <p class="src">${esc(src)}, analiza z ${esc(dayY(S.runData.created_at))}</p>
         <h1>${esc(head)}<span>w ${esc(nounIn(total))}</span></h1>
-        <p class="lede">Z tego w grupach: ${esc(inGroups.toLocaleString("pl-PL"))}. Każde połączenie ma wyjaśnienie: jakie ślady są wspólne i ile ważą.</p>
+        <p class="lede">${esc(inGroups.toLocaleString("pl-PL"))} z nich należy do grup. Kliknij grupę, żeby zobaczyć dlaczego.</p>
         <div class="controls"><select id="runPick" aria-label="Analiza">${runOptions()}</select></div>
       </div>
       <div class="constellation" aria-hidden="true">${constellation(c)}</div>
     </section>
-    <div class="sechead"><div class="grow"><h2>Co łączyć w grupy?</h2>
-      <p>Te same reklamy da się pogrupować na cztery sposoby: od kopii jednej strony po wspólne narzędzie.</p></div></div>
+    <div class="sechead"><div class="grow"><h2>Jak grupować</h2>
+      <p>Od najściślejszego związku do najluźniejszego.</p></div></div>
     <div class="lvtiles" role="radiogroup" aria-label="Sposób grupowania">${LEVELS.map(([k, , title, desc, st]) => `
       <button type="button" role="radio" class="lvtile" data-level="${k}" aria-checked="${k === S.level}">
         <span class="lvtop"><b>${esc(title)}</b><span class="lvn">${esc(String(levelCount(k) ?? ""))}</span></span>
@@ -301,7 +301,8 @@ async function renderCampaign(level, id) {
   const shots = members.flatMap((m) => (m.media || []).slice(0, 2).map((u) => [m, u])).slice(0, 60);
   const fig = ([m, u]) => `<figure>${img(thumb(u, 360), `materiał ${m.id}`)}<figcaption>${esc(shortName(m.id))}</figcaption></figure>`;
   const links = [...(g.spanning_links || [])].sort((a, b) => b.weight - a.weight);
-  const why = g.sentence.split(". ").slice(1).join(". ");
+  const parts = g.sentence.split(". ").slice(1);
+  const why = parts[0] || g.sentence, whyMore = parts.slice(1).join(". ");
 
   $("app").innerHTML = `<div class="wrap">
     <a class="back" href="#/">← Wszystkie ${S.level === "campaign" ? "kampanie" : "grupy"}</a>
@@ -318,13 +319,14 @@ async function renderCampaign(level, id) {
     </div>
     <section class="why">
       <h2>Dlaczego to jedna ${S.level === "campaign" ? "kampania" : "grupa"}</h2>
-      <p class="say">${esc(why || g.sentence)}</p>
+      <p class="say">${esc(why)}${why.endsWith(".") ? "" : "."}</p>
+      ${whyMore ? `<details class="more"><summary>Pełne wyjaśnienie</summary><p class="say">${esc(whyMore)}</p></details>` : ""}
       ${primary.length ? `<div class="evgrid">${primary.map((x) => evTile(x)).join("")}${corr.map((x) => evTile(x, true)).join("")}</div>` : ""}
     </section>
     ${shots.length ? `<div class="sechead"><div class="grow"><h2>Kreacje</h2><p>${esc(noun(members.filter((m) => m.media?.length).length))} z obrazem. Kliknij, żeby powiększyć.</p></div></div>
       <div class="creatives" id="shots">${shots.slice(0, 12).map(fig).join("")}</div>
       ${shots.length > 12 ? `<p class="moreline"><button type="button" class="btn line sm" id="moreShots">Pokaż wszystkie kreacje (${shots.length})</button></p>` : ""}` : ""}
-    <div class="sechead"><div class="grow"><h2>Jak są połączone</h2><p>Kliknij linię w grafie albo pozycję na liście, żeby rozpisać dowody.</p></div></div>
+    <div class="sechead"><div class="grow"><h2>Jak są połączone</h2><p>Kliknij linię albo pozycję, żeby zobaczyć dowody.</p></div></div>
     <div class="two">
       <div class="card graphholder"><div class="minigraph" id="miniGraph"></div><div id="tip" class="tip" hidden></div></div>
       <div class="card"><h2>Połączenia</h2><p class="sub">${plural(links.length, "połączenie spaja", "połączenia spajają", "połączeń spaja")} grupę, od najsilniejszego.</p>
@@ -332,13 +334,13 @@ async function renderCampaign(level, id) {
         ${links.length > 10 ? `<button type="button" id="moreLinks"><span class="t more">Pokaż wszystkie (${links.length})</span></button>` : ""}</div></div>
     </div>
     <div class="two" style="margin-top:20px">
-      <div class="card"><h2>${esc(isMeta() ? "Reklamy" : "Materiały")}</h2><p class="sub">Kliknij, żeby zobaczyć, z czym dany materiał się łączy.</p>
+      <div class="card"><h2>${esc(isMeta() ? "Reklamy" : "Materiały")}</h2>
         <div class="rows scroll">${members.map((m) => `<button type="button" data-item="${esc(m.id)}"><span class="t">${esc(m.title || m.id)}</span>
           <span class="d">${esc(m.id)}${m.domain ? `  ${esc(m.domain)}` : ""}</span><span class="w" style="font-weight:400;color:var(--muted);font-size:13px">${esc(day(m.first_seen))}</span></button>`).join("")}</div></div>
-      <div class="card"><h2>Oś czasu</h2><p class="sub">Pasek: kiedy materiał był widziany. Romb: rejestracja domeny.</p><div class="scroll">${timeline(members)}</div></div>
+      <div class="card"><h2>Oś czasu</h2><p class="sub">Pasek: kiedy widziana. Romb: rejestracja domeny.</p><div class="scroll">${timeline(members)}</div></div>
     </div>
     ${g.nearest_other ? `<section class="card outsider"><h2>Najbliżej spoza grupy</h2><p class="say">${esc(g.nearest_other.sentence)}</p>
-      <button type="button" class="btn line sm" data-a="${esc(g.nearest_other.member)}" data-b="${esc(g.nearest_other.item)}">Rozpisz, dlaczego nie dołącza</button></section>` : ""}
+      <button type="button" class="btn line sm" data-a="${esc(g.nearest_other.member)}" data-b="${esc(g.nearest_other.item)}">Dlaczego nie w grupie?</button></section>` : ""}
   </div>`;
   const ms = $("moreShots");
   if (ms) ms.onclick = () => { $("shots").innerHTML = shots.map(fig).join(""); ms.remove(); bindCommon($("shots")); };
@@ -502,9 +504,10 @@ function renderLink(l, inline = false) {
   return `${inline ? "" : `<p class="kicker">Para materiałów, poziom „${esc(LEVEL_PL[l.level] || l.level)}”</p>`}
     <div class="verdict ${cls}">${esc(word)}</div>${l.linked ? `<p class="strength">siła: ${esc(l.strength)}</p>` : ""}
     ${inline ? "" : `<div class="pair">${matBox(l.a)}<span class="join ${l.linked ? "" : "cut"}"></span>${matBox(l.b)}</div>`}
-    <p class="say" ${inline ? `style="margin-top:12px"` : ""}>${esc(l.sentence)}</p>
+    ${(l.supporting || []).length ? `<p class="h3">${l.linked ? "Łączy je" : "Wspólne"}</p><div class="because">${l.supporting.slice(0, 5).map((p) => `<span>${esc(p.label || famLabel(p.family))}</span>`).join("")}</div>` : ""}
     ${l.missing ? `<p class="missing">${esc(l.missing)}</p>` : ""}
-    <p class="h3">Jak sumuje się waga <small>${nf(l.weight)} przy progu ${nf(l.threshold)}</small></p>
+    <details class="more"><summary>Pełne wyjaśnienie</summary><p class="say">${esc(l.sentence)}</p></details>
+    <p class="h3">Waga <small>${nf(l.weight)}, próg ${nf(l.threshold)}</small></p>
     ${ledger(l.waterfall, l.threshold, l.weight)}
     ${l.decisive?.length ? `<p class="h3">Rozstrzygające <small>bez nich nie ma połączenia</small></p>${evList(l.decisive)}` : ""}
     ${l.supporting?.length ? `<p class="h3">Wspólne ślady</p>${evList(l.supporting)}` : ""}
@@ -652,23 +655,30 @@ async function startRun(body) {
 // ------------------------------------------------------------ check a new material
 function renderCheck() {
   $("app").innerHTML = `<div class="wrap">
-    <div class="pagehead"><h1>Sprawdź nowy materiał</h1><p>Wklej adres lub nazwę produktu albo dodaj pliki. Pokażemy, do której kampanii pasuje materiał. Adresy nie są otwierane.</p></div>
+    <div class="pagehead"><h1>Sprawdź nowy materiał</h1><p>Wklej adres albo dodaj pliki. Pokażemy, do której kampanii pasuje.</p></div>
     <div class="split">
       <form class="card intake" id="assignForm">
-        <label class="field"><span>Adres, domena albo nazwa produktu, po jednej w wierszu</span>
+        <label class="field"><span>Adres, domena lub nazwa produktu</span>
           <textarea id="urls" rows="4" placeholder="https://podejrzana-strona.example/oferta?utm_source=fb&#10;inna-domena.example&#10;Uromexil Forte"></textarea></label>
-        <div class="drop" id="drop"><b>Pliki</b>: HTML, HAR, zrzuty ekranu, wideo. Przeciągnij tutaj albo wybierz.
+        <div class="drop" id="drop"><b>Pliki</b>: HTML, HAR, zrzut ekranu. Przeciągnij tutaj.
           <div class="row"><label class="btn line sm">Wybierz pliki<input id="files" type="file" multiple></label>
             <label class="btn line sm">Wybierz folder<input id="folder" type="file" webkitdirectory multiple></label></div>
           <ul class="filelist" id="fileList"></ul></div>
-        <label class="check"><input id="separate" type="checkbox"> każdy plik to osobny materiał</label>
+        <label class="check"><input id="separate" type="checkbox"> Każdy plik osobno</label>
         <label class="check"><input id="noVideo2" type="checkbox"> Pomiń wideo</label>
-        <p class="hint">Przy kilku materiałach sprawdzimy też, czy tworzą nową kampanię.</p>
         <button type="submit" class="btn" id="assignBtn">Sprawdź</button>
       </form>
-      <section class="results" id="assignOut" aria-live="polite"><p class="empty">Wynik pojawi się tutaj.</p></section>
+      <section class="results" id="assignOut" aria-live="polite"><div class="tryit"><p class="outhead">Wypróbuj</p><div class="examples" id="examples"></div></div></section>
     </div></div>`;
   S.dropped = [];
+  // examples from the current run: a domain we know, and a page we don't
+  campaigns("campaign").then((c) => {
+    const known = c.groups.flatMap((g) => g.members).find((m) => m.domain)?.domain;
+    const ex = [[known, "Znana domena", `https://${known}/oferta?utm_source=fb`], [true, "Zwykła strona", "https://www.onet.pl/"]].filter(([k]) => k);
+    if (!$("examples")) return;
+    $("examples").innerHTML = ex.map(([, label, v]) => `<button type="button" class="example" data-v="${esc(v)}"><b>${esc(label)}</b><span class="mono">${esc(v)}</span></button>`).join("");
+    $("examples").querySelectorAll("[data-v]").forEach((b) => b.onclick = () => { $("urls").value = b.dataset.v; $("assignForm").requestSubmit(); });
+  }).catch(() => {});
   const picked = () => [...$("files").files, ...$("folder").files, ...S.dropped];
   const show = () => { const f = picked(); $("fileList").innerHTML = f.slice(0, 40).map((x) => `<li>${esc(x.webkitRelativePath || x.name)}</li>`).join("") + (f.length > 40 ? `<li>i ${f.length - 40} więcej</li>` : ""); };
   $("files").onchange = show; $("folder").onchange = show;
@@ -704,26 +714,28 @@ function renderAssign(r) {
       ${g.links.slice(0, 3).map((l) => `<details><summary>${esc(l.sentence)}</summary><div>${renderLink(l, true)}</div></details>`).join("")}</div>`).join("");
   const items = r.items.map((it) => {
     const x = it.levels[S.level] || {}, e = x.explanation || {};
-    const via = it.input === "url" ? "adres, nie otwierany" : it.input === "name" ? "nazwa produktu" : "plik";
-    const dec = x.decision === "attach" && x.group_id ? `Pasuje do <a class="textlink" href="#/k/${esc(S.level)}/${enc(x.group_id)}">${esc(x.group_id)}</a>`
+    const via = it.input === "url" ? "adres" : it.input === "name" ? "nazwa produktu" : "plik";
+    const gname = (S.camps[S.level]?.groups || []).find((g) => g.id === x.group_id);
+    const gtitle = gname ? (gname.members.find((m) => m.id === gname.representative) || gname.members[0])?.title : "";
+    const dec = x.decision === "attach" && x.group_id ? `Pasuje do <a class="textlink" href="#/k/${esc(S.level)}/${enc(x.group_id)}">${esc(x.group_id)}</a>${gtitle ? `<span class="gname">${esc(gtitle)}</span>` : ""}`
       : x.decision === "attach" && x.matched_item ? `Pasuje do <button type="button" class="textlink" data-item="${esc(x.matched_item)}">${esc(S.items[x.matched_item]?.domain || x.matched_item)}</button>`
       : esc(DECISION[x.decision] || x.decision || "");
-    return `<div class="res"><p><span class="src">${esc(it.extracted_from)}</span><span class="via">${esc(via)}, ${plural(it.feature_types.length, "typ cech", "typy cech", "typów cech")}</span></p>
+    return `<div class="res"><p><span class="src">${esc(it.extracted_from)}</span><span class="via">${esc(via)}</span></p>
       <p class="dec ${esc(x.decision)}">${dec}</p>
       <div class="lv">${LEVELS.map(([k, pl]) => { const y = it.levels[k]; return y ? `<span class="${esc(y.decision)}">${esc(pl)}: ${esc(DECISION_SHORT[y.decision] || y.decision)}${y.group_id ? ` ${esc(y.group_id)}` : ""}</span>` : ""; }).join("")}</div>
       ${it.media?.length ? `<div class="shots">${it.media.slice(0, 4).map((u) => img(thumb(u, 240))).join("")}</div>` : ""}
       <p class="say" style="margin-top:10px">${esc(e.sentence || "")}</p>
       ${e.best_link ? `<details><summary>Rozpisz najlepsze połączenie</summary><div>${renderLink(e.best_link, true)}</div></details>` : ""}</div>`;
   }).join("");
-  $("assignOut").innerHTML = (props ? `<p class="outhead">Nowe materiały między sobą <small>poziom: ${esc(LEVEL_PL[S.level])}</small></p>${props}` : "") +
-    `<p class="outhead">Każdy materiał wobec znanych kampanii <small>poziom: ${esc(LEVEL_PL[S.level])}</small></p>${items}`;
+  $("assignOut").innerHTML = (props ? `<p class="outhead">Razem tworzą grupę</p>${props}` : "") +
+    `<p class="outhead">Wynik</p>${items}`;
   bindCommon($("assignOut"));
 }
 
 // ------------------------------------------------------------ Meta Ad Library
 function renderLibrary() {
   $("app").innerHTML = `<div class="wrap">
-    <div class="pagehead"><h1>Biblioteka reklam Meta</h1><p>Szukamy aktywnych reklam w Polsce po słowach kluczowych, pobieramy kreacje i dopisujemy je do zbioru. Strony docelowe reklam nie są otwierane.</p></div>
+    <div class="pagehead"><h1>Biblioteka reklam Meta</h1><p>Znajdź reklamy po słowach kluczowych i przeanalizuj je jednym kliknięciem.</p></div>
     <form class="formcard" id="discoverForm">
       <label class="field grow"><span>Słowa kluczowe, po przecinku</span><input id="keywords" type="text" value="inwestycja, zarabiaj, kasyno"></label>
       <label class="field narrow"><span>Dni wstecz</span><input id="days" type="number" value="14" min="1" max="90"></label>
