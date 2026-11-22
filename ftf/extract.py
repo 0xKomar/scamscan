@@ -432,6 +432,10 @@ def main(argv: list[str] | None = None) -> None:
     data_abs, out_abs = os.path.realpath(args.data), os.path.realpath(args.out)
     if out_abs == data_abs or out_abs.startswith(data_abs + os.sep):
         sys.exit("--out must not be inside --data (the data root is read only)")
+    from ftf.extractor import missing_tools
+
+    for tool, what in missing_tools().items():
+        print(f"WARNING: {tool} not found on PATH, skipped: {what}", file=sys.stderr)
     t0 = time.time()
     records = run(Context(args.data, args.out, not args.no_video), args.jobs)
     print(f"{len(records)} items in {time.time() - t0:.1f}s -> {args.out}")
