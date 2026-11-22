@@ -45,6 +45,7 @@ import re
 import sys
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 from scipy.cluster.hierarchy import fcluster, linkage
@@ -59,8 +60,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from eval.ablation_all import Variant  # noqa: E402
-from eval.ablation_all import assign as engine_assign
-from eval.ablation_all import graph as engine_graph
+from eval.ablation_all import assign as engine_assign  # noqa: E402
+from eval.ablation_all import graph as engine_graph  # noqa: E402
 from ftf.graph import (  # noqa: E402
     VISUAL_TYPES,
     Config,
@@ -137,8 +138,11 @@ def load_ext(sc, data_root):
     items = load_items(f"{sc}/merged_feats")
     enrich_with_rdap(items, f"{sc}/infra/rdap_summary.json")
     enrich_generic(items, None)
-    exp = json.load(open(f"{sc}/external/expected_grouping.json", encoding="utf-8"))["items"]
-    lab = lambda lv: {it.id: (None if it.id not in exp or exp[it.id].get("unsure") else exp[it.id][lv]) for it in items}
+    exp = json.loads(Path(f"{sc}/external/expected_grouping.json").read_text(encoding="utf-8"))["items"]
+
+    def lab(lv):
+        return {it.id: (None if it.id not in exp or exp[it.id].get("unsure") else exp[it.id][lv]) for it in items}
+
     src = (
         "hand-written expected grouping (scratch external/expected_grouping.json), fixed before the first "
         "scoring; 29 'unsure' materials excluded. The engine's weights were later tuned on this set."
@@ -158,7 +162,7 @@ def load_sample(sc, data_root):
     items = load_items(os.path.join(ROOT, "out/features"))
     enrich_with_rdap(items, f"{sc}/infra/rdap_summary.json")
     enrich_generic(items, data_root)
-    tr = json.load(open(os.path.join(ROOT, "eval/truth.json"), encoding="utf-8"))
+    tr = json.loads(Path(os.path.join(ROOT, "eval/truth.json")).read_text(encoding="utf-8"))
     return BenchSet(
         "sample",
         items,
@@ -182,8 +186,8 @@ def load_sample(sc, data_root):
 
 
 def load_synth(sc, data_root):
-    tr = json.load(open(os.path.join(ROOT, "eval/truth.json"), encoding="utf-8"))
-    man = json.load(open(f"{sc}/synth/manifest.json", encoding="utf-8"))["items"]
+    tr = json.loads(Path(os.path.join(ROOT, "eval/truth.json")).read_text(encoding="utf-8"))
+    man = json.loads(Path(f"{sc}/synth/manifest.json").read_text(encoding="utf-8"))["items"]
     orig = load_items(os.path.join(ROOT, "out/features"))
     syn = {it.id: it for it in load_items(f"{sc}/synth/records")}
     items = orig + [syn[m["id"]] for m in man]
@@ -263,7 +267,7 @@ def load_purino(sc, data_root):
         items,
         [Truth("page", "campaign", page, "advertiser page id, scam ads only (hf:Purino/scam-ads-detection-dataset)")],
         "off-domain",
-        negatives={i for i, l in lab.items() if l != "scam"},
+        negatives={i for i, lb in lab.items() if lb != "scam"},
         note="1,010 scam ads (labelled) + 2,695 synthetic non-scam ads (in the corpus, not scored)",
     )
 
@@ -309,13 +313,13 @@ def load_pp(sc, data_root):
             )
         ],
         "off-domain",
-        negatives={i for i, l in lab.items() if l is None},
+        negatives={i for i, lb in lab.items() if lb is None},
         note="1,762 pages (hashed half of the eval split); benign vs phishing only",
     )
 
 
 def load_folder(path, name):
-    lj = json.load(open(os.path.join(path, "labels.json"), encoding="utf-8"))
+    lj = json.loads(Path(os.path.join(path, "labels.json")).read_text(encoding="utf-8"))
     per = lj.get("items", lj)
     per = {k: v for k, v in per.items() if isinstance(v, dict)}
     items = load_items(os.path.join(path, "features"))
@@ -383,7 +387,10 @@ def cap_items(bs: BenchSet, max_items: int):
     if len(bs.items) <= max_items:
         return
     lab = bs.truths[0].labels if bs.truths else {}
-    key = lambda it: h32(str(lab.get(it.id)) if lab.get(it.id) is not None else it.id)
+
+    def key(it):
+        return h32(str(lab.get(it.id)) if lab.get(it.id) is not None else it.id)
+
     keep = sorted(bs.items, key=key)[:max_items]
     log(f"  {bs.name}: capped {len(bs.items)} -> {len(keep)} items (whole label groups)")
     bs.note += f"; capped to {len(keep)} of {len(bs.items)} items"
@@ -776,7 +783,7 @@ class DrewMoore(Method):
     def combined(self, M, qi, ri, w):
         num = np.zeros((len(qi), len(ri)), np.float32)
         den = np.zeros((len(qi), len(ri)), np.float32)
-        for wk, m in zip(w, self.MODS):
+        for wk, m in zip(w, self.MODS, strict=True):
             if wk <= 0:
                 continue
             s, avail = M.get(m)
@@ -931,8 +938,8 @@ def f1_of(labels_by_fold, folds, tr):
     """pooled pairwise F1 (and per fold)."""
     pred = {}
     per = []
-    for k, (ids, lab) in enumerate(zip(folds, labels_by_fold)):
-        p = {i: (k, int(l)) for i, l in zip(ids, lab)}
+    for k, (ids, lab) in enumerate(zip(folds, labels_by_fold, strict=True)):
+        p = {i: (k, int(lb)) for i, lb in zip(ids, lab, strict=True)}
         pred.update(p)
         m = metrics(p, tr.labels, set(), ids)
         per.append(m.get("pF") or 0.0)
@@ -941,7 +948,11 @@ def f1_of(labels_by_fold, folds, tr):
 
 
 def pooled(labels_by_fold, folds):
-    return {i: (k, int(l)) for k, (ids, lab) in enumerate(zip(folds, labels_by_fold)) for i, l in zip(ids, lab)}
+    return {
+        i: (k, int(lb))
+        for k, (ids, lab) in enumerate(zip(folds, labels_by_fold, strict=True))
+        for i, lb in zip(ids, lab, strict=True)
+    }
 
 
 def fmt_params(p):
@@ -949,7 +960,7 @@ def fmt_params(p):
         return ""
     if "w" in p:
         names = ("txt", "vis", "dom", "tlsh", "domain", "page", "title")
-        w = ",".join(f"{n}{x:.2f}" for n, x in zip(names, p["w"]) if x >= 0.05)
+        w = ",".join(f"{n}{x:.2f}" for n, x in zip(names, p["w"], strict=True) if x >= 0.05)
         return f"tau {p['tau']} · {w}"
     if any(isinstance(v, dict) for v in p.values()):
         return "; ".join(f"{k}: {fmt_params(v)}" for k, v in p.items() if v)
@@ -1058,7 +1069,7 @@ def run_whole(bs: BenchSet, tr: Truth, M: Mods, methods: dict, engine: Engine, r
         elif name in methods and "_p" in r:
             p = r["_pk"][0] if "_pk" in r else r["_p"]
             lab = methods[name].cluster_grid(M, allidx, [p])[0]
-            pred = {i: int(l) for i, l in zip(ids, lab)}
+            pred = {i: int(lb) for i, lb in zip(ids, lab, strict=True)}
         else:
             continue
         m = metrics(pred, tr.labels, bs.negatives, ids, tr.negatives_only)
@@ -1237,7 +1248,7 @@ def write_report(path, sets, results, methods, args, elapsed):
     L = [
         "# Benchmark: campaign clustering, our engine vs baselines",
         "",
-        f"Generated by `eval/benchmark.py` on {dt.datetime.now():%Y-%m-%d %H:%M} ({elapsed:.0f} s). Re-run: "
+        f"Generated by `eval/benchmark.py` on {dt.datetime.now().astimezone():%Y-%m-%d %H:%M} ({elapsed:.0f} s). Re-run: "
         f"`.venv/bin/python -I eval/benchmark.py --out eval/benchmark_report.md` (new `data/eval/<source>/` folders are "
         f"picked up automatically). The discussion at the end comes from `eval/benchmark_discussion.md` and was written "
         f"for the run it names; re-check it after a re-run.",
@@ -1267,7 +1278,7 @@ def write_report(path, sets, results, methods, args, elapsed):
         "| dataset | domain | materials | truth column → level | label source | circular for | in headline |",
         "|---|---|---|---|---|---|---|",
     ]
-    for k, r in results.items():
+    for r in results.values():
         bs, tr = sets[r["set"]], r["truth"]
         circ = "; ".join(f"{m} ({why})" for m, why in tr.circular.items()) or "none detected"
         L.append(
@@ -1290,7 +1301,7 @@ def write_report(path, sets, results, methods, args, elapsed):
     if head:
         names = []
         for k in head:
-            for n, r in results[k]["res"].items():
+            for n in results[k]["res"]:
                 if not n.endswith("*") and n not in names:
                     names.append(n)
         hdr = [
@@ -1338,7 +1349,7 @@ def write_report(path, sets, results, methods, args, elapsed):
                 + (" Negatives-only: recall, F1 and ARI are not meaningful." if tr.negatives_only else ""),
                 "",
             ]
-            L += truth_table(r["res"]) + [""]
+            L += [*truth_table(r["res"]), ""]
             if r.get("whole"):
                 L += [
                     "Whole set, no split (reference; tuned baselines reuse the half-0 setting, so they are partly "
@@ -1355,11 +1366,12 @@ def write_report(path, sets, results, methods, args, elapsed):
                         )
                 L.append("")
             if r.get("unseen"):
-                L += (
-                    ["Unseen-campaign test (held-out groups must come back as new):", ""]
-                    + unseen_table(r["unseen"])
-                    + [""]
-                )
+                L += [
+                    "Unseen-campaign test (held-out groups must come back as new):",
+                    "",
+                    *unseen_table(r["unseen"]),
+                    "",
+                ]
             if r.get("examples"):
                 L += [
                     "Pairs of materials a baseline groups correctly that ours_default leaves apart (count, false pairs it adds that "
@@ -1374,7 +1386,7 @@ def write_report(path, sets, results, methods, args, elapsed):
                 L.append("")
     disc = os.path.join(ROOT, "eval", "benchmark_discussion.md")
     if os.path.exists(disc):
-        L += [open(disc, encoding="utf-8").read().rstrip(), ""]
+        L += [Path(disc).read_text(encoding="utf-8").rstrip(), ""]
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(L) + "\n")
 

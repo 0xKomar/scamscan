@@ -35,7 +35,7 @@ vision = ["opencv-contrib-python-headless>=4.8"]
 datasets = ["pyarrow>=15"]
 # shared database (Supabase/Postgres) instead of the default SQLite file
 postgres = ["psycopg[binary]>=3.1"]
-dev = ["pytest>=8", "httpx>=0.27"]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.17", "import-linter>=2.1", "ty>=0.0.1a20", "pre-commit>=4"]
 # demo GUI for the jury (streamlit run app/streamlit_app.py): a thin client of the HTTP API
 demo = ["streamlit==1.54.0", "httpx>=0.27"]
 
@@ -50,7 +50,7 @@ testpaths = ["tests"]
 [tool.ruff]
 target-version = "py311"
 line-length = 120
-extend-exclude = ["data", "runs", "out", "state", "ftf/web"]
+extend-exclude = ["data", "runs", "out", "state", "ftf/web", "bot"]  # bot/ is a separate project with its own tests
 
 [tool.ruff.lint]
 select = [

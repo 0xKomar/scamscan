@@ -31,12 +31,12 @@ class Api:
         url = self.base + path
         try:
             r = self.s.request(method, url, timeout=timeout or self.timeout, **kw)
-        except httpx.ConnectError:
-            raise ApiError(f"Brak połączenia z API ({self.base}). Czy backend działa?")
-        except httpx.TimeoutException:
-            raise ApiError("API nie odpowiedziało na czas. Spróbuj ponownie.")
+        except httpx.ConnectError as err:
+            raise ApiError(f"Brak połączenia z API ({self.base}). Czy backend działa?") from err
+        except httpx.TimeoutException as err:
+            raise ApiError("API nie odpowiedziało na czas. Spróbuj ponownie.") from err
         except httpx.HTTPError as exc:
-            raise ApiError(f"Błąd połączenia z API: {exc}")
+            raise ApiError(f"Błąd połączenia z API: {exc}") from exc
         if r.status_code >= 400:
             try:
                 detail = r.json().get("detail")
@@ -55,8 +55,8 @@ class Api:
             return r.content
         try:
             return r.json()
-        except ValueError:
-            raise ApiError("API zwróciło odpowiedź, której nie da się odczytać.")
+        except ValueError as err:
+            raise ApiError("API zwróciło odpowiedź, której nie da się odczytać.") from err
 
     def get(self, path: str, **params):
         return self._call("GET", path, params={k: v for k, v in params.items() if v is not None})

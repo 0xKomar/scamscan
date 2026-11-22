@@ -333,9 +333,9 @@ class Explainer:
         positive = [h for h in hits if h.contribution > 0]
         decisive_h = []
         if exists:
-            for h in positive:
-                if edge_at(a, b, level, c, [x for x in hits if x is not h]).weight == 0:
-                    decisive_h.append(h)
+            decisive_h.extend(
+                h for h in positive if edge_at(a, b, level, c, [x for x in hits if x is not h]).weight == 0
+            )
         dec_names = {h.family for h in decisive_h}
         decisive = [self.part(h, a, b, level, "decisive") for h in decisive_h]
         supporting = [
@@ -352,10 +352,12 @@ class Explainer:
         ignored = []
         for h in hits:
             fam = cfg.families[h.family]
-            for t in fam.features:
-                for v in a.features.get(t, set()) & b.features.get(t, set()):
-                    if c.is_common(t, v):
-                        ignored.append(dict(self.value(t, v), family=h.family, label=self.fam_label(h.family)))
+            ignored.extend(
+                dict(self.value(t, v), family=h.family, label=self.fam_label(h.family))
+                for t in fam.features
+                for v in a.features.get(t, set()) & b.features.get(t, set())
+                if c.is_common(t, v)
+            )
         ignored.sort(key=lambda x: -x["items"])
         raw = raw_weight(edge)
         # waterfall: primary contributions, corroboration (with cap), diversity bonus, conflict

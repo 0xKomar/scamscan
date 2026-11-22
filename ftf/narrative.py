@@ -26,8 +26,7 @@ import unicodedata
 
 CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "narrative_pl.toml")
 
-_STOP = set(
-    [
+_STOP = {
         "a",
         "aby",
         "ale",
@@ -126,10 +125,8 @@ _STOP = set(
         "za",
         "ze",
         "zeby",
-        "oraz",
         "the",
         "and",
-        "to",
         "of",
         "in",
         "for",
@@ -149,15 +146,13 @@ _STOP = set(
         "wiecej",
         "zobacz",
         "kliknij",
-        "tutaj",
         "strona",
         "www",
         "http",
         "https",
         "com",
         "pl",
-    ]
-)
+    }
 
 
 def fold(text: str) -> str:

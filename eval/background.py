@@ -146,7 +146,7 @@ def main() -> None:
         install(sys.argv[2])
         from ftf import run
 
-        sys.argv = ["ftf.run"] + sys.argv[sys.argv.index("--") + 1 :]
+        sys.argv = ["ftf.run", *sys.argv[sys.argv.index("--") + 1:]]
         run.main()
     else:
         sys.exit(__doc__)

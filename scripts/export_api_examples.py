@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import tempfile
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -65,14 +66,14 @@ def main() -> None:
             with open(os.path.join(OUT, name), "w", encoding="utf-8") as fh:
                 json.dump(body, fh, ensure_ascii=False, indent=1)
         page = os.path.join(ROOT, "tests", "fixtures", "materials", "campaign_b_v1", "page.html")
-        res = c.post(f"/api/runs/{rid}/assign", files=[("files", ("page.html", open(page, "rb"), "text/html"))])
+        res = c.post(f"/api/runs/{rid}/assign", files=[("files", ("page.html", Path(page).read_bytes(), "text/html"))])
         with open(os.path.join(OUT, "assign.json"), "w", encoding="utf-8") as fh:
             json.dump(res.json(), fh, ensure_ascii=False, indent=1)
     # strip machine-specific paths
     for name in os.listdir(OUT):
         p = os.path.join(OUT, name)
-        text = open(p, encoding="utf-8").read().replace(ROOT, "<project>").replace(tempfile.gettempdir(), "<tmp>")
-        open(p, "w", encoding="utf-8").write(text)
+        text = Path(p).read_text(encoding="utf-8").replace(ROOT, "<project>").replace(tempfile.gettempdir(), "<tmp>")
+        Path(p).write_text(text, encoding="utf-8")
     print(f"wrote {len(os.listdir(OUT))} files to {OUT}")
 
 

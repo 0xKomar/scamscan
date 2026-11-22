@@ -54,7 +54,7 @@ def fam(cfg: Config, name: str, **kw) -> None:
 
 def move_feature(cfg: Config, feature: str, src: str, dst: str) -> None:
     fam(cfg, src, features=tuple(f for f in cfg.families[src].features if f != feature))
-    fam(cfg, dst, features=cfg.families[dst].features + (feature,))
+    fam(cfg, dst, features=(*cfg.families[dst].features, feature))
     cfg.type_to_family[feature] = dst
 
 
@@ -260,7 +260,7 @@ def run_single(originals, synth, manifest, cfg, rdap, truth):
     rows = []
     for m in manifest:
         item = synth[m["id"]]
-        corpus = build_corpus(originals + [item], cfg, rdap)
+        corpus = build_corpus([*originals, item], cfg, rdap)
         cache = {}
         row = dict(id=m["id"], op=m["op"], expected=m["expected"], origin=m["origin"])
         for level in LEVELS:
@@ -288,8 +288,6 @@ def run_single(originals, synth, manifest, cfg, rdap, truth):
 def run_batch(originals, synth, manifest, cfg, rdap, truth, subsets):
     orig = {it.id for it in originals}
     out = {}
-    cache_all = {}
-    corpus_all = None
     for name, ids in subsets.items():
         items = originals + [synth[i] for i in ids]
         corpus = build_corpus(items, cfg, rdap)
@@ -380,15 +378,15 @@ def comparison_md(res):
         b = res[v]["batch"].get(subset)
         return "-" if not b else str(len(b[lv][key]))
 
-    for subset in ("ALL except decoys", "ALL"):
-        lines.append(
-            f"| batch merges, {subset} (campaign by-id / campaign manual / tooling) | | "
-            + " | ".join(
-                f"{merges(v, subset, 'campaign')} / {merges(v, subset, 'campaign', 'merges_manual')} / {merges(v, subset, 'tooling')}"
-                for v in names
-            )
-            + " |"
+    lines.extend(
+        f"| batch merges, {subset} (campaign by-id / campaign manual / tooling) | | "
+        + " | ".join(
+            f"{merges(v, subset, 'campaign')} / {merges(v, subset, 'campaign', 'merges_manual')} / {merges(v, subset, 'tooling')}"
+            for v in names
         )
+        + " |"
+        for subset in ("ALL except decoys", "ALL")
+    )
     lines.append(
         "| batch: decoy subsets causing a merge (campaign / tooling) | | "
         + " | ".join(
@@ -460,7 +458,7 @@ def main(argv=None):
             if not a.no_batch:
                 subsets = collections.OrderedDict()
                 for m in manifest:
-                    key = m["op"] if not m["op"].startswith("decoy:") else m["op"]
+                    key = m["op"]
                     subsets.setdefault(key, []).append(m["id"])
                 subsets["ALL except decoys"] = [m["id"] for m in manifest if not m["op"].startswith("decoy:")]
                 subsets["ALL"] = [m["id"] for m in manifest]
@@ -499,7 +497,10 @@ def main(argv=None):
                 "|---|---|---|---|---|",
             ]
             for name, res in batch.items():
-                fmt = lambda lv: "; ".join("+".join(g) for g in res[lv]["merges"]) or "none"
+
+                def fmt(lv, res=res):
+                    return "; ".join("+".join(g) for g in res[lv]["merges"]) or "none"
+
                 fm = "; ".join("+".join(g) for g in res["campaign"]["merges_manual"]) or "none"
                 md.append(
                     f"| {name} | {fmt('campaign')} | {fm} | {fmt('tooling')} | "
@@ -508,8 +509,8 @@ def main(argv=None):
             md.append("")
         print(f"{variant}: done in {time.time() - t0:.0f}s " + json.dumps(sc), flush=True)
     if len(all_results) > 1:
-        md = comparison_md(all_results) + [""] + md
-    print("\n".join(md if len(all_results) > 1 else md), flush=True)
+        md = [*comparison_md(all_results), "", *md]
+    print("\n".join(md), flush=True)
     if a.md:
         with open(a.md, "w", encoding="utf-8") as fh:
             fh.write("\n".join(md) + "\n")

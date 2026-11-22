@@ -34,6 +34,7 @@ import random
 import re
 import sys
 import time
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -142,7 +143,7 @@ def follow(a) -> int:
     Pages are picked from the kept (not dropped) keywords by count of ads with a non-'likes' red flag.
     """
     root = os.path.abspath(a.root)
-    lab = json.load(open(os.path.join(root, "labels.json"), encoding="utf-8"))["items"]
+    lab = json.loads(Path(os.path.join(root, "labels.json")).read_text(encoding="utf-8"))["items"]
     score = collections.Counter()
     cat_of = {}
     for v in lab.values():
@@ -151,7 +152,7 @@ def follow(a) -> int:
             cat_of.setdefault(v["page"], v["category"])
     lo, hi = meta_ads.default_window(a.days)
     todo = []
-    for page, n in score.most_common(a.follow_pages):
+    for page, _n in score.most_common(a.follow_pages):
         pid = page[2:]
         todo.append(
             (f"page:{pid}", meta_ads.Query(f"page:{pid}", "PL", "all", lo, hi, page_id=pid), cat_of[page], a.follow_cap)
@@ -167,11 +168,12 @@ def run_queries(a, todo) -> int:
     os.makedirs(feats, exist_ok=True)
     ads_path = os.path.join(root, "ads.jsonl")
     done_path = os.path.join(root, "done_queries.json")
-    done = json.load(open(done_path)) if os.path.exists(done_path) else {}
+    done = json.loads(Path(done_path).read_text()) if os.path.exists(done_path) else {}
     seen = set()
     if os.path.exists(ads_path):
-        for line in open(ads_path, encoding="utf-8"):
-            seen.add(json.loads(line)["ad_archive_id"])
+        with open(ads_path, encoding="utf-8") as fh:
+            for line in fh:
+                seen.add(json.loads(line)["ad_archive_id"])
     todo = [t for t in todo if t[0] not in done]
     log(f"{len(todo)} queries to go, {len(seen)} ads already")
     for n, (key, q, cat, cap) in enumerate(todo):
@@ -179,13 +181,13 @@ def run_queries(a, todo) -> int:
             res = meta_ads.search(
                 [q], cap, cap, a.pause, raw_dir=os.path.join(run_dir, "raw", f"k{len(done):03d}"), log=log
             )
-        except meta_ads.Blocked as exc:
+        except meta_ads.BlockedError as exc:
             log(f"STOPPED (blocked): {exc}")
             return 2
         except Exception as exc:  # timeouts etc.: note and move on
             log(f"error on {key!r}: {type(exc).__name__}: {exc}")
             done[key] = dict(error=str(exc)[:200])
-            json.dump(done, open(done_path, "w"), ensure_ascii=False, indent=1)
+            Path(done_path).write_text(json.dumps(done, ensure_ascii=False, indent=1))
             continue
         r = res[0]
         new = []
@@ -204,76 +206,72 @@ def run_queries(a, todo) -> int:
             for ad in new:
                 strip_label(os.path.join(feats, f"fb_{ad['ad_archive_id']}.json"))
         done[key] = dict(kept=len(r.ads), new=len(new), reported=r.total_reported, pages=r.pages, warnings=r.warnings)
-        json.dump(done, open(done_path, "w"), ensure_ascii=False, indent=1)
+        Path(done_path).write_text(json.dumps(done, ensure_ascii=False, indent=1))
         log(f"[{n + 1}/{len(todo)}] {key!r}: {len(r.ads)} ads, {len(new)} new, total {len(seen)}")
         time.sleep(8 + random.uniform(0, 6))
     return 0
 
 
-PL_WORDS = set(
-    [
-        "i",
-        "w",
-        "na",
-        "się",
-        "z",
-        "do",
-        "nie",
-        "jest",
-        "to",
-        "dla",
-        "jak",
-        "że",
-        "od",
-        "po",
-        "za",
-        "już",
-        "tylko",
-        "oraz",
-        "są",
-        "być",
-        "może",
-        "przez",
-        "twoje",
-        "twój",
-        "ty",
-        "pan",
-        "pani",
-        "ich",
-        "który",
-        "która",
-        "które",
-        "czy",
-        "też",
-        "bardzo",
-        "teraz",
-        "dziś",
-        "zł",
-    ]
-)
-EN_WORDS = set(
-    [
-        "the",
-        "and",
-        "to",
-        "of",
-        "for",
-        "you",
-        "your",
-        "is",
-        "are",
-        "with",
-        "this",
-        "that",
-        "on",
-        "in",
-        "our",
-        "we",
-        "now",
-        "get",
-        "free",
-    ]
-)
+PL_WORDS = {
+    "i",
+    "w",
+    "na",
+    "się",
+    "z",
+    "do",
+    "nie",
+    "jest",
+    "to",
+    "dla",
+    "jak",
+    "że",
+    "od",
+    "po",
+    "za",
+    "już",
+    "tylko",
+    "oraz",
+    "są",
+    "być",
+    "może",
+    "przez",
+    "twoje",
+    "twój",
+    "ty",
+    "pan",
+    "pani",
+    "ich",
+    "który",
+    "która",
+    "które",
+    "czy",
+    "też",
+    "bardzo",
+    "teraz",
+    "dziś",
+    "zł",
+}
+EN_WORDS = {
+    "the",
+    "and",
+    "to",
+    "of",
+    "for",
+    "you",
+    "your",
+    "is",
+    "are",
+    "with",
+    "this",
+    "that",
+    "on",
+    "in",
+    "our",
+    "we",
+    "now",
+    "get",
+    "free",
+}
 
 
 def lang_pl(text: str) -> bool:
@@ -292,7 +290,7 @@ def write_nopage(root: str) -> None:
     for f in os.listdir(dst):
         os.remove(os.path.join(dst, f))
     for f in os.listdir(src):
-        rec = json.load(open(os.path.join(src, f), encoding="utf-8"))
+        rec = json.loads(Path(os.path.join(src, f)).read_text(encoding="utf-8"))
         for k in ("ad_library_page_id", "ad_library_page_name"):
             rec["features"].pop(k, None)
         for k in ("page_id", "page_name", "page_profile_uri"):
@@ -311,35 +309,36 @@ def labels(a) -> None:
         for f in os.listdir(dropped_dir):
             os.replace(os.path.join(dropped_dir, f), os.path.join(feats, f))
     items, info = {}, {}
-    for line in open(os.path.join(root, "ads.jsonl"), encoding="utf-8"):
-        ad = json.loads(line)
-        rid = f"fb_{ad['ad_archive_id']}"
-        path = os.path.join(feats, rid + ".json")
-        if ad.get("query") in drop:
-            if os.path.exists(path):
-                os.makedirs(dropped_dir, exist_ok=True)
-                os.replace(path, os.path.join(dropped_dir, rid + ".json"))
-            continue
-        if not os.path.exists(path):
-            continue
-        rec = json.load(open(path, encoding="utf-8"))
-        flags = rec.get("triage") or []
-        strong = [f for f in flags if not f.startswith("page has")]
-        text = " ".join(ad["body"] + ad["titles"] + ad["link_descriptions"]) + " " + (rec.get("ocr_text") or "")
-        cat = "control-hard" if ad.get("query") in hard else ad.get("category")
-        items[rid] = dict(
-            collation=f"c:{ad['collation_id']}" if ad.get("collation_id") else None,
-            collation_count_reported=ad.get("versions"),
-            page=f"p:{ad['page_id']}" if ad.get("page_id") else None,
-            query=ad.get("query"),
-            category=cat,
-            domain="control" if cat.startswith("control") else "on-topic",
-            red_flags=flags,
-            lang_pl=lang_pl(text),
-        )
-        info[rid] = dict(
-            flag=bool(flags), strong=bool(strong), pl=items[rid]["lang_pl"], media=bool(rec.get("visual_hashes"))
-        )
+    with open(os.path.join(root, "ads.jsonl"), encoding="utf-8") as fh:
+        for line in fh:
+            ad = json.loads(line)
+            rid = f"fb_{ad['ad_archive_id']}"
+            path = os.path.join(feats, rid + ".json")
+            if ad.get("query") in drop:
+                if os.path.exists(path):
+                    os.makedirs(dropped_dir, exist_ok=True)
+                    os.replace(path, os.path.join(dropped_dir, rid + ".json"))
+                continue
+            if not os.path.exists(path):
+                continue
+            rec = json.loads(Path(path).read_text(encoding="utf-8"))
+            flags = rec.get("triage") or []
+            strong = [f for f in flags if not f.startswith("page has")]
+            text = " ".join(ad["body"] + ad["titles"] + ad["link_descriptions"]) + " " + (rec.get("ocr_text") or "")
+            cat = "control-hard" if ad.get("query") in hard else ad.get("category")
+            items[rid] = dict(
+                collation=f"c:{ad['collation_id']}" if ad.get("collation_id") else None,
+                collation_count_reported=ad.get("versions"),
+                page=f"p:{ad['page_id']}" if ad.get("page_id") else None,
+                query=ad.get("query"),
+                category=cat,
+                domain="control" if cat.startswith("control") else "on-topic",
+                red_flags=flags,
+                lang_pl=lang_pl(text),
+            )
+            info[rid] = dict(
+                flag=bool(flags), strong=bool(strong), pl=items[rid]["lang_pl"], media=bool(rec.get("visual_hashes"))
+            )
     out = dict(
         dataset="meta_ad_library_pl",
         domain="on-topic (Polish Meta ads from scam-lure keywords; category 'control' = neutral keywords)",
@@ -391,7 +390,10 @@ def labels(a) -> None:
             pages_of[v["collation"]].add(v["page"])
     print("\n| category | keyword | ads | any flag | strong flag | Polish | with image |")
     print("|---|---|---|---|---|---|---|")
-    pct = lambda xs: f"{100 * sum(xs) / max(1, len(xs)):.0f}%"
+
+    def pct(xs):
+        return f"{100 * sum(xs) / max(1, len(xs)):.0f}%"
+
     for (cat, kw), rids in sorted(by_kw.items()):
         print(
             f"| {cat} | {kw} | {len(rids)} | {pct([info[r]['flag'] for r in rids])} | "

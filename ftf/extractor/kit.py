@@ -45,6 +45,7 @@ tracker hosts or IP sinks.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import ipaddress
 import re
@@ -307,10 +308,8 @@ def build_artefacts(rec: Record, code: str) -> None:
         if url.startswith("data:"):
             b64 = re.match(r"data:[^,]*;base64,([A-Za-z0-9+/=]{20,})", code[m.start(1) : m.start(1) + (2 << 20)])
             if b64:
-                try:
+                with contextlib.suppress(ValueError):
                     build_users(rec, base64.b64decode(b64.group(1)[: 2 << 20] + "==").decode("utf-8", "replace"))
-                except ValueError:
-                    pass
             continue
         name = url.split("?")[0].rsplit("/", 1)[-1]
         if not name or _MAP_LIB.search(name):

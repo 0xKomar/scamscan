@@ -173,7 +173,7 @@ def har_features(rec: Record, har: Har, page_urls: list[str]) -> None:
         if bunny:
             rec.add("bunny_zone", bunny.group(1))
     redirect_features(rec, har, first_party)
-    for host, hs in har.hosts.items():
+    for hs in har.hosts.values():
         for p in hs.paths:
             m = re.search(r"/pagead/(?:1p-)?conversion/(\d{9,12})", p)
             if m:

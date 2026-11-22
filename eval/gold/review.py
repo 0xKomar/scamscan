@@ -19,6 +19,7 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -79,7 +80,7 @@ def build(rnd: str | None, first: int | None, out: str) -> int:
 
 
 def apply(path: str, by: str = "human") -> None:
-    decisions = json.load(open(path, encoding="utf-8"))
+    decisions = json.loads(Path(path).read_text(encoding="utf-8"))
     entries = load_entries()
     byid = {e.pair_id: e for e in entries}
     done, unknown, skipped = 0, [], 0

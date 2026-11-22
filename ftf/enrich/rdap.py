@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import datetime as dt
+import http.client
 import ipaddress
 import json
 import os
@@ -47,7 +48,7 @@ def http_fetch(url: str, timeout: float) -> tuple[int, bytes]:
             return r.status, r.read()
     except urllib.error.HTTPError as e:
         return e.code, b""
-    except Exception:
+    except (OSError, ValueError, http.client.HTTPException):  # network failure is reported as status -1
         return -1, b""
 
 

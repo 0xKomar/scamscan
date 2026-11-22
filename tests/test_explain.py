@@ -2,6 +2,7 @@
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -60,12 +61,12 @@ def test_every_family_and_feature_type_has_a_polish_label():
 
 
 def test_graph_json_keeps_its_shape(run):
-    graph = json.load(open(run.path("05_group", "graph.json"), encoding="utf-8"))
+    graph = json.loads(Path(run.path("05_group", "graph.json")).read_text(encoding="utf-8"))
     assert set(graph) == {"nodes", "levels"}
 
 
 def test_every_linked_edge_and_group_and_item_is_explained(run, ex):
-    graph = json.load(open(run.path("05_group", "graph.json"), encoding="utf-8"))
+    graph = json.loads(Path(run.path("05_group", "graph.json")).read_text(encoding="utf-8"))
     for level, lv in graph["levels"].items():
         e = ex["levels"][level]
         for edge in lv["edges"]:
@@ -152,7 +153,7 @@ def test_explain_endpoints(run, client):
 def test_assign_response_carries_explanation(run, client):
     page = os.path.join(FIXTURES, "campaign_b_v1", "page.html")
     res = client.post(
-        f"/api/runs/{run.id}/assign", files=[("files", ("page.html", open(page, "rb"), "text/html"))]
+        f"/api/runs/{run.id}/assign", files=[("files", ("page.html", Path(page).read_bytes(), "text/html"))]
     ).json()
     x = res["levels"]["campaign"]["explanation"]
     assert x["decision"] == "attach" and x["group_id"] == res["levels"]["campaign"]["group_id"]
@@ -160,7 +161,7 @@ def test_assign_response_carries_explanation(run, client):
 
 
 def test_report_is_polish_analyst_note(run):
-    text = open(run.path("06_report", "report.md"), encoding="utf-8").read()
+    text = Path(run.path("06_report", "report.md")).read_text(encoding="utf-8")
     assert text.startswith("# Notatka analityczna")
     assert "Materiały bez kampanii" in text and "unrelated_page" in text
 

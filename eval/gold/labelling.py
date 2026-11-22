@@ -28,6 +28,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 from urllib.parse import urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -232,7 +233,7 @@ def emit(labeller: str, rnd: str, first: int | None, batch_size: int) -> list[st
     pending = set()
     for mf in glob.glob(os.path.join(BATCH_DIR, f"{labeller}_{rnd}_*.manifest.json")):
         if not os.path.exists(mf.replace(".manifest.json", ".answers.json")):
-            pending |= set(json.load(open(mf, encoding="utf-8")).values())
+            pending |= set(json.loads(Path(mf).read_text(encoding="utf-8")).values())
     todo = [e for e in todo if e.pair_id not in pending]
     todo.sort(key=lambda e: unit_hash(e.pair_id, f"order-{labeller}:"))
     os.makedirs(BATCH_DIR, exist_ok=True)
@@ -267,8 +268,8 @@ def ingest(paths: list[str]) -> None:
     for path in paths:
         batch = os.path.basename(path).replace(".answers.json", "")
         labeller = batch.split("_")[0]
-        manifest = json.load(open(os.path.join(os.path.dirname(path), batch + ".manifest.json"), encoding="utf-8"))
-        answers = json.load(open(path, encoding="utf-8"))
+        manifest = json.loads(Path(os.path.join(os.path.dirname(path), batch + ".manifest.json")).read_text(encoding="utf-8"))
+        answers = json.loads(Path(path).read_text(encoding="utf-8"))
         ok, bad = 0, []
         for q, pid in manifest.items():
             raw = answers.get(q)

@@ -10,9 +10,9 @@ import pytest
 from PIL import Image, ImageDraw
 
 from ftf import extract
-from ftf.discover.to_records import creative_shingles
 from ftf.extractor import assets, images, media, ocr
 from ftf.extractor.common import Record
+from ftf.extractor.ocr import creative_shingles
 from ftf.extractor.page import parse_html
 
 LOGO_SVG = b"""<svg xmlns="http://www.w3.org/2000/svg" width="300" height="80" viewBox="0 0 300 80">

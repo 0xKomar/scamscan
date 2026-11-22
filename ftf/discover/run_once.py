@@ -31,6 +31,7 @@ import random
 import re
 import sys
 import time
+from pathlib import Path
 
 from ftf.discover import meta_ads, to_records
 
@@ -101,13 +102,19 @@ def build(features: str, out: str, state: str) -> str:
 def group_evidence(members: list[str], recs: dict[str, dict]) -> dict:
     """What the members of one group visibly share (from the records, for the human summary)."""
     rs = [recs[m] for m in members if m in recs]
-    count = lambda key: collections.Counter(v for r in rs for v in set((r.get("features") or {}).get(key, [])))
+
+    def count(key):
+        return collections.Counter(v for r in rs for v in set((r.get("features") or {}).get(key, [])))
+
     pages = {(r.get("ad") or {}).get("page_id"): (r.get("ad") or {}).get("page_name") for r in rs if r.get("ad")}
     vis = collections.Counter()
     for r in rs:
-        vis.update({v for v in r.get("_visual_ids", [])})
+        vis.update(set(r.get("_visual_ids", [])))
     texts = collections.Counter((r.get("text") or "")[:200] for r in rs if len(r.get("text") or "") > 40)
-    shared = lambda c: {k: n for k, n in c.most_common(4) if n > 1}
+
+    def shared(c):
+        return {k: n for k, n in c.most_common(4) if n > 1}
+
     return dict(
         n=len(rs),
         pages=len(pages),
@@ -129,7 +136,7 @@ def run_once(args) -> int:
     features, out, state = (os.path.join(root, "features"), os.path.join(root, "out"), os.path.join(root, "state.json"))
     os.makedirs(run_dir, exist_ok=True)
     keywords = args.keyword or (
-        open(args.keywords_file, encoding="utf-8").read().split("\n") if args.keywords_file else KEYWORDS_PL
+        Path(args.keywords_file).read_text(encoding="utf-8").split("\n") if args.keywords_file else KEYWORDS_PL
     )
     keywords = [k.strip() for k in keywords if k.strip() and not k.startswith("#")]
     lo, hi = meta_ads.default_window(args.days)
@@ -148,7 +155,7 @@ def run_once(args) -> int:
             queries, args.max_per_query, args.max_total, args.pause, raw_dir=os.path.join(run_dir, "raw")
         )
         blocked = None
-    except meta_ads.Blocked as exc:
+    except meta_ads.BlockedError as exc:
         print(f"[run_once] STOPPED: {exc}. Not retrying; check by hand before the next run.")
         results, blocked = [], str(exc)
     for r in results:
@@ -174,14 +181,13 @@ def run_once(args) -> int:
     #    belong to a known campaign show up as attached to it)
     build_dir = features
     if args.base_features:
-        build_dir = combined_features(root, [features] + args.base_features)
+        build_dir = combined_features(root, [features, *args.base_features])
         for d in args.base_features:
             known_before |= {f[:-5] for f in os.listdir(d) if f.endswith(".json")}
     console = build(build_dir, out, state)
     with open(os.path.join(run_dir, "build.log"), "w", encoding="utf-8") as fh:
         fh.write(console)
     graph = load_json(os.path.join(out, "graph.json"), {})
-    new_state = load_json(state, {})
 
     # 4. what attached where
     recs = {}
@@ -246,15 +252,15 @@ def run_once(args) -> int:
             sample_text=ev["sample_text"],
         )
         if new_here and (old or prev):
-            attached.append([f"- {desc}: +{len(new_here)} new ads joined {len(old)} known"] + detail)
+            attached.append([f"- {desc}: +{len(new_here)} new ads joined {len(old)} known", *detail])
             structured["attached"].append(entry)
         elif new_here:
-            formed.append([f"- {desc}"] + detail)
+            formed.append([f"- {desc}", *detail])
             structured["formed"].append(entry)
     lines += [f"## New ads attached to existing {level}s ({len(attached)})", ""]
-    lines += [l for blk in attached for l in blk] + [""]
+    lines += [ln for blk in attached for ln in blk] + [""]
     lines += [f"## New {level}s formed ({len(formed)})", ""]
-    lines += [l for blk in formed for l in blk] + [""]
+    lines += [ln for blk in formed for ln in blk] + [""]
 
     # follow-ups for the next run: advertiser pages of suspicious groups (red flags, or several pages)
     def suspicion(g):

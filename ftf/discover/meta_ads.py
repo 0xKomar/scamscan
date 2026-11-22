@@ -31,7 +31,7 @@ What was tried and failed (2026-11-21)
 How it breaks
 -------------
 - Login wall or checkpoint redirect, ``xfb_ad_library_is_captcha_required:true``,
-  HTTP 429, or GraphQL ``errors`` (rate limit): ``Blocked`` is raised and the run
+  HTTP 429, or GraphQL ``errors`` (rate limit): ``BlockedError`` is raised and the run
   stops; the caller must not retry quickly.
 - Renamed JSON keys (``search_results_connection``, ``collated_results``,
   ``snapshot``): no ads are parsed; ``search`` reports 0 results with a warning
@@ -50,6 +50,7 @@ saved raw under the run directory for audit.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
 import os
@@ -67,8 +68,11 @@ GENERIC_UA = (
 SCRIPT_JSON = re.compile(r'<script type="application/json"[^>]*>(.*?)</script>', re.S)
 
 
-class Blocked(RuntimeError):
+class BlockedError(RuntimeError):
     """Login wall, captcha, rate limit or challenge that did not clear: stop the run."""
+
+
+Blocked = BlockedError  # backwards-compatible name
 
 
 @dataclass
@@ -133,10 +137,8 @@ def json_docs(text: str) -> list:
     for line in text.splitlines():
         line = line.strip()
         if line.startswith("{"):
-            try:
+            with contextlib.suppress(json.JSONDecodeError):
                 docs.append(json.loads(line))
-            except json.JSONDecodeError:
-                pass
     return docs
 
 
@@ -193,26 +195,29 @@ def normalise_ad(node: dict) -> dict:
         links.append(unwrap_link(obj.get("link_url")))
         captions.append(obj.get("caption"))
         ctas.append(_clean(obj.get("cta_text")))
-        for im in obj.get("images") or []:
-            images.append(im.get("original_image_url") or im.get("resized_image_url"))
+        images.extend(im.get("original_image_url") or im.get("resized_image_url") for im in obj.get("images") or [])
         if obj.get("original_image_url") or obj.get("resized_image_url"):
             images.append(obj.get("original_image_url") or obj.get("resized_image_url"))
-        for v in (obj.get("videos") or []) + ([obj] if obj.get("video_sd_url") or obj.get("video_hd_url") else []):
-            videos.append(
-                dict(sd=v.get("video_sd_url"), hd=v.get("video_hd_url"), preview=v.get("video_preview_image_url"))
-            )
+        videos.extend(
+            dict(sd=v.get("video_sd_url"), hd=v.get("video_hd_url"), preview=v.get("video_preview_image_url"))
+            for v in (obj.get("videos") or []) + ([obj] if obj.get("video_sd_url") or obj.get("video_hd_url") else [])
+        )
 
     take(s)
     for c in cards:
         take(c)
-    for t in s.get("extra_texts") or []:
-        texts.append(_clean(t.get("text") if isinstance(t, dict) else t))
-    for im in s.get("extra_images") or []:
-        images.append(im.get("original_image_url") or im.get("resized_image_url"))
-    uniq = lambda xs: list(dict.fromkeys(x for x in xs if x))
+    texts.extend(_clean(t.get("text") if isinstance(t, dict) else t) for t in s.get("extra_texts") or [])
+    images.extend(im.get("original_image_url") or im.get("resized_image_url") for im in s.get("extra_images") or [])
+
+    def uniq(xs):
+        return list(dict.fromkeys(x for x in xs if x))
+
     domains = uniq(display_domain(c) for c in captions)
     regional = (node.get("regional_regulation_data") or {}).get("finserv") or {}
-    epoch = lambda t: dt.datetime.fromtimestamp(t, dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if t else None
+
+    def epoch(t):
+        return dt.datetime.fromtimestamp(t, dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if t else None
+
     return dict(
         ad_archive_id=str(node.get("ad_archive_id")),
         collation_id=str(node.get("collation_id") or "") or None,
@@ -248,12 +253,12 @@ def normalise_ad(node: dict) -> dict:
 
 
 def ads_from_connection(conn: dict) -> list[dict]:
-    out = []
-    for edge in conn.get("edges") or []:
-        for node in (edge.get("node") or {}).get("collated_results") or []:
-            if node.get("ad_archive_id"):
-                out.append(normalise_ad(node))
-    return out
+    return [
+        normalise_ad(node)
+        for edge in conn.get("edges") or []
+        for node in (edge.get("node") or {}).get("collated_results") or []
+        if node.get("ad_archive_id")
+    ]
 
 
 # ---------------------------------------------------------------- browser driver
@@ -262,9 +267,9 @@ def ads_from_connection(conn: dict) -> list[dict]:
 def _check_blocked(page, html: str | None = None) -> None:
     url = page.url
     if "/login" in url or "checkpoint" in url:
-        raise Blocked(f"login wall or checkpoint: {url[:120]}")
+        raise BlockedError(f"login wall or checkpoint: {url[:120]}")
     if html and '"xfb_ad_library_is_captcha_required":true' in html:
-        raise Blocked("captcha required")
+        raise BlockedError("captcha required")
 
 
 def search(
@@ -278,7 +283,7 @@ def search(
 ) -> list[QueryResult]:
     """Run each query in a fresh page of one browser context; return parsed ads per query.
 
-    Sleeps `pause` (+ jitter) seconds between scrolls and queries. Stops everything on Blocked.
+    Sleeps `pause` (+ jitter) seconds between scrolls and queries. Stops everything on BlockedError.
     """
     from playwright.sync_api import sync_playwright
 
@@ -309,7 +314,7 @@ def search(
                         return
                     try:
                         captured.append((r.status, r.text()))
-                    except Exception as exc:  # body gone (navigation) - ignore
+                    except Exception as exc:  # noqa: BLE001  Playwright raises varied errors when the body is gone; recorded in errors
                         errors.append(f"body: {exc}")
 
                 page = ctx.new_page()
@@ -317,7 +322,7 @@ def search(
                 try:
                     resp = page.goto(query.url(), wait_until="domcontentloaded", timeout=60000)
                     if resp is not None and resp.status == 429:
-                        raise Blocked("HTTP 429 on search page")
+                        raise BlockedError("HTTP 429 on search page")
                     # the JS challenge (if any) reloads the page; wait for the result grid data
                     html, conns = "", []
                     for _ in range(10):
@@ -329,7 +334,7 @@ def search(
                             break
                     if not conns:
                         if "rd_verify" in html:
-                            raise Blocked("JavaScript challenge did not clear")
+                            raise BlockedError("JavaScript challenge did not clear")
                         res.warnings.append("no embedded search results (layout change, or zero results)")
                     if raw_dir:
                         with open(os.path.join(raw_dir, f"q{qn:02d}_page.json"), "w", encoding="utf-8") as fh:
@@ -349,11 +354,11 @@ def search(
                         time.sleep(pause + random.uniform(0, pause / 2))
                         _check_blocked(page)
                         if errors and any("429" in e for e in errors):
-                            raise Blocked("HTTP 429 on GraphQL pagination")
+                            raise BlockedError("HTTP 429 on GraphQL pagination")
                         if len(captured) == n_before:
                             stale += 1
                             continue
-                        for status, body in captured[n_before:]:
+                        for _status, body in captured[n_before:]:
                             res.pages += 1
                             if raw_dir:
                                 with open(
@@ -364,7 +369,7 @@ def search(
                                 if doc.get("errors"):
                                     msg = json.dumps(doc["errors"])[:300]
                                     if re.search(r"rate|limit|1675004|temporar", msg, re.I):
-                                        raise Blocked(f"GraphQL error: {msg}")
+                                        raise BlockedError(f"GraphQL error: {msg}")
                                     res.warnings.append(f"graphql error: {msg}")
                                 for c in connections(doc):
                                     has_next = bool((c.get("page_info") or {}).get("has_next_page"))
@@ -390,7 +395,7 @@ def search(
 
 
 def default_window(days: int, today: dt.date | None = None) -> tuple[str, str]:
-    today = today or dt.date.today()
+    today = today or dt.datetime.now().astimezone().date()
     return (today - dt.timedelta(days=days)).isoformat(), today.isoformat()
 
 

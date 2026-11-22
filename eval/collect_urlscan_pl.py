@@ -17,6 +17,7 @@ import collections
 import gzip
 import hashlib
 import html as htmlmod
+import itertools
 import json
 import os
 import random
@@ -27,10 +28,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from urllib.parse import parse_qsl, urlparse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+
 from ftf.extractor.assets import is_library  # noqa: E402
 from ftf.extractor.common import is_public_host, is_shared_infra_ip, norm_asset_name, path_pattern, reg_domain  # noqa: E402
 from ftf.extractor.page import TRACK_PATTERNS  # noqa: E402
@@ -87,7 +90,7 @@ def jload(p, default=None):
 
 # ------------------------------------------------------------------ CERT list
 def step_cert():
-    d = json.load(open(os.path.join(C, "certpl", "domains_v2.json")))
+    d = json.loads(Path(os.path.join(C, "certpl", "domains_v2.json")).read_text())
     newest = max(x["InsertDate"] for x in d)
     cut = (datetime.fromisoformat(newest) - timedelta(days=WINDOW_DAYS)).isoformat()
     w = {
@@ -99,7 +102,7 @@ def step_cert():
         for x in d
         if x["InsertDate"] >= cut
     }
-    json.dump({"newest": newest, "cut": cut, "domains": w}, open(os.path.join(C, "cert_window.json"), "w"))
+    Path(os.path.join(C, "cert_window.json")).write_text(json.dumps({"newest": newest, "cut": cut, "domains": w}))
     print(len(d), "listed;", len(w), "inserted since", cut)
 
 
@@ -116,7 +119,7 @@ def search(q, tag):
         j = {"error": body[:300].decode("utf-8", "replace")}
     j["_query"], j["_tag"], j["_status"] = q, tag, st
     if st == 200:
-        json.dump(j, open(fn, "w"))
+        Path(fn).write_text(json.dumps(j))
     time.sleep(2.5)
     return j, False
 
@@ -147,7 +150,7 @@ def step_select(m):
     w = jload(os.path.join(C, "cert_window.json"))["domains"]
     by_dom = {}
     for fn in sorted(os.listdir(os.path.join(C, "search"))):
-        j = json.load(open(os.path.join(C, "search", fn)))
+        j = json.loads(Path(os.path.join(C, "search", fn)).read_text())
         tag = j["_tag"]
         for r in j.get("results", []):
             pd = (r["page"].get("domain") or "").lower()
@@ -190,7 +193,7 @@ def step_select(m):
         }
         for e in sel
     ]
-    json.dump(out, open(os.path.join(C, "selection.json"), "w"), ensure_ascii=False)
+    Path(os.path.join(C, "selection.json")).write_text(json.dumps(out, ensure_ascii=False))
     print(
         len(out),
         "selected;",
@@ -203,7 +206,7 @@ def step_select(m):
 
 # ------------------------------------------------------------------ fetch
 def step_fetch():
-    sel = json.load(open(os.path.join(C, "selection.json")))
+    sel = json.loads(Path(os.path.join(C, "selection.json")).read_text())
     os.makedirs(os.path.join(C, "result_html"), exist_ok=True)
     os.makedirs(os.path.join(C, "screenshots"), exist_ok=True)
     for i, e in enumerate(sel):
@@ -219,7 +222,7 @@ def step_fetch():
         fs = os.path.join(C, "screenshots", u + ".png")
         if not os.path.exists(fs) and not os.path.exists(fs + ".missing"):
             st, b = get(f"https://urlscan.io/screenshots/{u}.png")
-            open(fs if st == 200 else fs + ".missing", "wb").write(b if st == 200 else b"")
+            Path(fs if st == 200 else fs + ".missing").write_bytes(b if st == 200 else b"")
             time.sleep(1.0)
 
 
@@ -263,7 +266,7 @@ def parse_result_html(h):
     out["tags"] = sorted(set(out["tags"]))
     starts = [m.start() for m in re.finditer(r'<tr class="request', h)]
     starts.append(h.find("Failed requests") if h.find("Failed requests") > 0 else len(h))
-    for a, b in zip(starts, starts[1:]):
+    for a, b in itertools.pairwise(starts):
         s = h[a:b]
         r = {}
         mm = re.search(r'<td class="d-none d-sm-table-cell">\s*(\d{3})?', s)
@@ -486,14 +489,14 @@ def features_from_capture(item, cap, shot_path):
         add("page_tld", d.rsplit(".", 1)[-1])
     for s in schemas:
         add("url_param_schema", s)
-    for t, n in cap["window_vars"]:
+    for _t, n in cap["window_vars"]:
         if not NOISE_WINDOW.match(n):
             add("window_var", n)
         if MARKER_WINDOW.search(n):
             add("tracker_marker_window", n)
         if re.match(r"^BINOM_", n):
             add("tracker_marker", n.upper())
-    for d, n, v in cap["cookies"]:
+    for _d, n, _v in cap["cookies"]:
         add("cookie_name", re.sub(r"[0-9a-f]{12,}", "{hex}", n))
     for t in cap["technologies"]:
         add("technology", t)
@@ -535,7 +538,7 @@ def item_id(e):
 
 
 def step_convert():
-    sel = json.load(open(os.path.join(C, "selection.json")))
+    sel = json.loads(Path(os.path.join(C, "selection.json")).read_text())
     fd = os.path.join(D, "features")
     os.makedirs(fd, exist_ok=True)
     os.makedirs(os.path.join(C, "parsed"), exist_ok=True)
@@ -546,16 +549,19 @@ def step_convert():
         if not os.path.exists(fh):
             n_missing += 1
             continue
-        cap = parse_result_html(gzip.open(fh, "rt", encoding="utf-8", errors="replace").read())
+        with gzip.open(fh, "rt", encoding="utf-8", errors="replace") as gz:
+            cap = parse_result_html(gz.read())
         if not cap["requests"]:
             n_missing += 1
             continue
-        json.dump(cap, open(os.path.join(C, "parsed", e["uuid"] + ".json"), "w"), ensure_ascii=False)
+        Path(os.path.join(C, "parsed", e["uuid"] + ".json")).write_text(json.dumps(cap, ensure_ascii=False))
         iid = item_id(e)
         prov = "CERT Polska list + urlscan page.domain" + ("; kit query: " + ",".join(e["kits"]) if e["kits"] else "")
         item = dict(id=iid, uuid=e["uuid"], bucket="urlscan_pl", provenance=prov, search_record=e["search_record"])
         rec = features_from_capture(item, cap, os.path.join(C, "screenshots", e["uuid"] + ".png"))
-        json.dump(rec, open(os.path.join(fd, iid.replace("/", "__") + ".json"), "w"), indent=1, ensure_ascii=False)
+        Path(os.path.join(fd, iid.replace("/", "__") + ".json")).write_text(
+            json.dumps(rec, indent=1, ensure_ascii=False)
+        )
         sr = e["search_record"]
         labels[iid] = {
             "urlscan_uuid": e["uuid"],
@@ -585,8 +591,8 @@ def step_convert():
         "window_days": WINDOW_DAYS,
         "collected": datetime.now(UTC).isoformat(timespec="seconds"),
     }
-    json.dump(
-        {"label_source": meta, "items": labels}, open(os.path.join(D, "labels.json"), "w"), indent=1, ensure_ascii=False
+    Path(os.path.join(D, "labels.json")).write_text(
+        json.dumps({"label_source": meta, "items": labels}, indent=1, ensure_ascii=False)
     )
     print(len(labels), "records;", n_missing, "without a usable result page")
 
@@ -617,7 +623,7 @@ def step_background(min_domains=10):
     seen = collections.defaultdict(lambda: collections.defaultdict(set))
     n = 0
     for fn in os.listdir(fd):
-        r = json.load(open(os.path.join(fd, fn)))
+        r = json.loads(Path(os.path.join(fd, fn)).read_text())
         n += 1
         rd = (r["features"].get("page_reg_domain") or [r["id"]])[0]
         for t in BG_TYPES:
@@ -652,7 +658,7 @@ def step_background(min_domains=10):
                 }
                 for v, c in rows
             ]
-    json.dump(out, open(os.path.join(D, "background_proposals.json"), "w"), indent=1, ensure_ascii=False)
+    Path(os.path.join(D, "background_proposals.json")).write_text(json.dumps(out, indent=1, ensure_ascii=False))
     for t, rows in out["types"].items():
         print(t, len(rows), [(r["value"][:40], r["reg_domains"]) for r in rows[:6]])
 

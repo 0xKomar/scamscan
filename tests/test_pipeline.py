@@ -2,6 +2,7 @@
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -39,14 +40,14 @@ def test_every_stage_finishes_and_leaves_its_artifact(run):
 
 
 def test_campaigns_are_recovered_and_unrelated_page_stays_alone(run):
-    graph = json.load(open(run.path("05_group", "graph.json"), encoding="utf-8"))
+    graph = json.loads(Path(run.path("05_group", "graph.json")).read_text(encoding="utf-8"))
     groups = sorted(sorted(g["members"]) for g in graph["levels"]["campaign"]["groups"])
     assert groups == [["campaign_a_v1", "campaign_a_v2"], ["campaign_b_v1", "campaign_b_v2"]]
     assert graph["levels"]["campaign"]["singletons"] == ["unrelated_page"]
 
 
 def test_every_link_carries_its_evidence(run):
-    graph = json.load(open(run.path("05_group", "graph.json"), encoding="utf-8"))
+    graph = json.loads(Path(run.path("05_group", "graph.json")).read_text(encoding="utf-8"))
     for e in graph["levels"]["campaign"]["edges"]:
         if e["linked"]:
             assert any(h["contribution"] > 0 for h in e["hits"])
@@ -72,7 +73,7 @@ def test_new_material_is_assigned_to_its_campaign(run, monkeypatch, tmp_path):
     monkeypatch.setattr(api, "RUNS_DIR", os.path.dirname(run.dir))
     c = TestClient(api.app)
     page = os.path.join(FIXTURES, "campaign_b_v1", "page.html")
-    res = c.post(f"/api/runs/{run.id}/assign", files=[("files", ("page.html", open(page, "rb"), "text/html"))]).json()
+    res = c.post(f"/api/runs/{run.id}/assign", files=[("files", ("page.html", Path(page).read_bytes(), "text/html"))]).json()
     camp = res["levels"]["campaign"]
     assert camp["decision"] == "attach"
     assert set(camp["group"]) == {"campaign_b_v1", "campaign_b_v2"}

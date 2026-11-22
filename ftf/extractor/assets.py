@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import email
 import email.policy
+import logging
 import os
 import re
 from dataclasses import dataclass
@@ -21,6 +22,8 @@ import tlsh
 from ftf.extractor import images
 from ftf.extractor.common import Record, is_public_host, norm_asset_name, sha256
 from ftf.extractor.page import LIB_RE
+
+log = logging.getLogger(__name__)
 
 LIB_CONTENT = re.compile(
     rb"(jQuery v\d|Swiper \d|sweetalert2|Facebook Pixel|@license|Copyright \(c\) .*Google|"
@@ -170,8 +173,9 @@ def image_asset(rec: Record, body: bytes, label: str) -> None:
         im = images.load_image(body)
         add_provenance(rec, images.provenance(body, im), label)
         vh = images.visual_hash(images.to_rgb(im))
-    except Exception:
-        return  # truncated or exotic formats: no visual features, not an error worth reporting
+    except Exception as exc:  # noqa: BLE001  truncated or exotic formats: no visual features for this image only
+        log.debug("image_asset_unreadable label=%s error=%s", label, exc)
+        return
     if vh:
         rec.add("image_phash", vh.phash)
         rec.info.setdefault("visual_hashes", []).append(

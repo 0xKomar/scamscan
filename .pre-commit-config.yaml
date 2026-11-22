@@ -1,0 +1,21 @@
+# pre-commit install  (ruff on every commit; the heavier CI checks on demand: pre-commit run --hook-stage manual)
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+      - id: ruff-format
+  - repo: local
+    hooks:
+      - id: lint-imports
+        name: import contracts
+        entry: .venv/bin/lint-imports
+        language: system
+        pass_filenames: false
+        stages: [manual]
+      - id: pytest
+        name: tests
+        entry: .venv/bin/python -m pytest -q
+        language: system
+        pass_filenames: false
+        stages: [manual]

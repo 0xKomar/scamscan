@@ -26,7 +26,8 @@ import sys
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from typing import Literal
+from pathlib import Path
+from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -203,7 +204,7 @@ def start_run(req: RunRequest) -> dict:
     try:
         pipeline.validate_params(data, features, RUNS_DIR)
     except ValueError as exc:
-        raise HTTPException(400, str(exc))
+        raise HTTPException(400, str(exc)) from exc
     run = pipeline.new_run(
         RUNS_DIR,
         dict(
@@ -228,7 +229,7 @@ def list_runs() -> list[dict]:
         for rid in sorted(os.listdir(RUNS_DIR), reverse=True):
             p = os.path.join(RUNS_DIR, rid, "run.json")
             if os.path.isfile(p):
-                r = json.load(open(p, encoding="utf-8"))
+                r = json.loads(Path(p).read_text(encoding="utf-8"))
                 group = next((s for s in r["stages"] if s["name"] == "group"), {})
                 out.append(
                     dict(
@@ -279,8 +280,8 @@ def list_materials(source: str | None = None, limit: int = 500) -> dict:
 
     try:
         src = Source(source) if source else None
-    except ValueError:
-        raise HTTPException(400, f"unknown source: {source}")
+    except ValueError as exc:
+        raise HTTPException(400, f"unknown source: {source}") from exc
     rows = _db().materials(src)
     counts: dict[str, int] = {}
     for m in rows:
@@ -314,7 +315,10 @@ def campaigns(run_id: str, level: Level = "campaign") -> dict:
     lv = g["levels"][level]
     d = _run_dir(run_id)
     run = _json(os.path.join(d, "run.json"))
-    thumb = lambda m: _media_url(run_id, m, 0) if m and _item_media(d, run, m) else None
+
+    def thumb(m):
+        return _media_url(run_id, m, 0) if m and _item_media(d, run, m) else None
+
     groups = [
         dict(
             id=gr["id"],
@@ -595,8 +599,8 @@ def _url_record(text: str, uid: str) -> dict:
 )
 async def assign_upload(
     run_id: str,
-    files: list[UploadFile] | None = File(None),
-    urls: list[str] | None = Form(None),
+    files: Annotated[list[UploadFile] | None, File()] = None,
+    urls: Annotated[list[str] | None, Form()] = None,
     separate: bool = False,
     no_video: bool = False,
 ) -> dict:
@@ -864,7 +868,10 @@ def _evidence(run_id: str, run_dir: str, member_ids: list[str]) -> tuple[dict, d
             registered=(enrich.get(m) or {}).get("registered"),
             media=[_media_url(run_id, m, i) for i in range(min(n, 6))],
         )
-    pick = lambda key, f: f([v[key] for v in per.values() if v[key]], default=None)
+
+    def pick(key, f):
+        return f([v[key] for v in per.values() if v[key]], default=None)
+
     timeline = dict(
         first_seen=pick("first_seen", min),
         last_seen=pick("last_seen", max),
@@ -909,7 +916,7 @@ def start_discover(req: DiscoverRequest) -> dict:
             raise HTTPException(404, f"run {req.base_run} has no extracted features")
         cmd += ["--base-features", base]
     with _lock:
-        fh = open(log, "w", encoding="utf-8")
+        fh = open(log, "w", encoding="utf-8")  # noqa: SIM115  handle is the child's stdout; must outlive this request
         proc = subprocess.Popen(cmd, cwd=HERE, stdout=fh, stderr=subprocess.STDOUT)
         _discover_jobs[jid] = dict(id=jid, pid=proc.pid, log=log, proc=proc, keywords=req.keywords)
     return {"id": jid, "poll": f"/api/discover/{jid}", "features": os.path.join(HERE, "data", "discover", "features")}
@@ -921,7 +928,7 @@ def discover_status(job_id: str) -> dict:
     if job is None:
         raise HTTPException(404, "job not found (jobs are kept in memory only)")
     code = job["proc"].poll()
-    log = open(job["log"], encoding="utf-8", errors="replace").read()
+    log = Path(job["log"]).read_text(encoding="utf-8", errors="replace")
     summary = None
     for line in log.splitlines():
         if line.startswith("[run_once] summary: "):

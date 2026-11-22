@@ -188,13 +188,11 @@ def table(records: list[dict]) -> list[list[str]]:
             for r in records:
                 n = len(r.get("features", {}).get(ftype, []))
                 cells.append(str(n) if n else ("0" if has_input(r, need) else "-"))
-            rows.append([group, ftype, need] + cells)
-    for group, name, fn in EXTRA:
-        rows.append([group, name, "*"] + [fn(r) for r in records])
+            rows.append([group, ftype, need, *cells])
+    rows.extend([group, name, "*"] + [fn(r) for r in records] for group, name, fn in EXTRA)
     listed = {t for _, feats in GROUPS for t, _ in feats}
     others = sorted({t for r in records for t in r.get("features", {})} - listed)
-    for ftype in others:
-        rows.append(["Other", ftype, "*"] + [str(len(r["features"].get(ftype, []))) for r in records])
+    rows.extend(["Other", ftype, "*"] + [str(len(r["features"].get(ftype, []))) for r in records] for ftype in others)
     return rows
 
 

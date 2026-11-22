@@ -27,6 +27,7 @@ import argparse
 import collections
 import datetime as dt
 import json
+import logging
 import os
 import shutil
 import sys
@@ -36,6 +37,8 @@ import uuid
 
 from ftf.models.records import FeatureRecord
 from ftf.models.runs import CampaignRecord, Level, Run, RunParams, Stage, Status
+
+log = logging.getLogger(__name__)
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_RUNS = os.path.join(HERE, "runs")
@@ -64,7 +67,7 @@ def save_run(run: Run) -> None:
     os.replace(tmp, run.path("run.json"))
 
 
-class StageFailed(Exception):
+class StageFailedError(Exception):
     pass
 
 
@@ -78,16 +81,16 @@ def _stage(run: Run, name: str):
     """Context manager: mark a stage running, then done or failed, and persist run.json."""
 
     class _Ctx:
-        def __enter__(self_inner):
+        def __enter__(self):
             st = run.stage(name)
             st.status, st.started_at = "running", now()
-            self_inner.t0 = time.time()
+            self.t0 = time.time()
             save_run(run)
             return st
 
-        def __exit__(self_inner, exc_type, exc, tb):
+        def __exit__(self, exc_type, exc, tb):
             st = run.stage(name)
-            st.finished_at, st.seconds = now(), round(time.time() - self_inner.t0, 2)
+            st.finished_at, st.seconds = now(), round(time.time() - self.t0, 2)
             if exc is None:
                 st.status = "done" if st.status == "running" else st.status
             else:
@@ -310,7 +313,8 @@ def execute(run: Run) -> Run:
         run.status = Status.done
         if p.database:
             persist(run, features, export, p.database)
-    except Exception:
+    except Exception:  # any failure marks the run failed instead of crashing the caller
+        log.warning("pipeline_run_failed run_id=%s", run.id, exc_info=True)
         run.status = Status.failed
     save_run(run)
     if p.database and run.status == Status.failed:

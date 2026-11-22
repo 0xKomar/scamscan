@@ -179,11 +179,11 @@ def analyst_note(corpus: Corpus, export: dict, stats: dict, max_links: int = 60,
     import collections
 
     decided = collections.Counter()
-    linked = [l for l in camp["links"].values() if l["linked"]]
-    for l in linked:
-        for p in l["decisive"]:
+    linked = [lk for lk in camp["links"].values() if lk["linked"]]
+    for lk in linked:
+        for p in lk["decisive"]:
             decided[p["label"]] += 1
-    redundant = sum(1 for l in linked if not l["decisive"])
+    redundant = sum(1 for lk in linked if not lk["decisive"])
     if linked:
         lines += ["## Co rozstrzyga o połączeniach (poziom kampanii)", ""]
         for lab, k in decided.most_common(8):
@@ -242,9 +242,9 @@ def analyst_note(corpus: Corpus, export: dict, stats: dict, max_links: int = 60,
         lines.append("")
     if linked:
         lines += ["## Uzasadnienie połączeń (poziom kampanii, najsilniejsze najpierw)", ""]
-        for l in sorted(linked, key=lambda l: -l["weight"])[:max_links]:
-            lines.append(f"- {l['sentence']}")
-            for p in l["against"]:
+        for lk in sorted(linked, key=lambda x: -x["weight"])[:max_links]:
+            lines.append(f"- {lk['sentence']}")
+            for p in lk["against"]:
                 lines.append(f"  - przeciw: {p['text']}")
         if len(linked) > max_links:
             lines.append(f"- … i {len(linked) - max_links} kolejnych (pełna lista w explanations.json)")

@@ -22,6 +22,7 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
@@ -77,7 +78,7 @@ def main():
     ap.add_argument("--config", default=os.path.join(HERE, "config", "relations.toml"))
     ap.add_argument("--truth", default=os.path.join(HERE, "eval", "truth.json"))
     a = ap.parse_args()
-    truth = json.load(open(a.truth, encoding="utf-8"))["campaign"]["manual"]
+    truth = json.loads(Path(a.truth).read_text(encoding="utf-8"))["campaign"]["manual"]
     mats = {k: v for k, v in item_dirs(a.data).items() if k in truth}
     mod_root = os.path.join(a.work, "materials")
     shutil.rmtree(mod_root, ignore_errors=True)

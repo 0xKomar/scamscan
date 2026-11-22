@@ -35,6 +35,7 @@ import pickle
 import re
 import sys
 import time
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -187,7 +188,7 @@ def assign(item_id, groups, corpus, hits, level, v: Variant):
 
 def pairwise(groups, labels: dict, ids=None):
     """Pairwise P/R of predicted groups against labels (None labels skipped)."""
-    lab = {i: l for i, l in labels.items() if l is not None and (ids is None or i in ids)}
+    lab = {i: lb for i, lb in labels.items() if lb is not None and (ids is None or i in ids)}
     tp = fp = 0
     for g in groups:
         c = collections.Counter(lab[m] for m in g if m in lab)
@@ -210,7 +211,7 @@ class Ext(Dataset):
         merge_visual_hashes(
             self.items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12)
         )
-        self.exp = json.load(open(expected, encoding="utf-8"))["items"]
+        self.exp = json.loads(Path(expected).read_text(encoding="utf-8"))["items"]
 
     def score(self, key, cfg, v):
         corpus, hits = self.prepare(key, cfg)
@@ -241,7 +242,7 @@ class Sample(Dataset):
         merge_visual_hashes(
             self.items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12)
         )
-        self.truth = json.load(open(truth, encoding="utf-8"))["campaign"]["by_identifiers"]
+        self.truth = json.loads(Path(truth).read_text(encoding="utf-8"))["campaign"]["by_identifiers"]
 
     def score(self, key, cfg, v):
         corpus, hits = self.prepare(key, cfg)
@@ -263,9 +264,9 @@ class Synth(Dataset):
 
     def __init__(self, feats, synth_dir, truth, rdap, cfg):
         super().__init__()
-        tr = json.load(open(truth, encoding="utf-8"))
+        tr = json.loads(Path(truth).read_text(encoding="utf-8"))
         self.truth = {"campaign": tr["campaign"]["by_identifiers"], "tooling": tr["tooling"]["manual"]}
-        self.manifest = json.load(open(os.path.join(synth_dir, "manifest.json"), encoding="utf-8"))["items"]
+        self.manifest = json.loads(Path(os.path.join(synth_dir, "manifest.json")).read_text(encoding="utf-8"))["items"]
         originals = load_items(feats)
         self.orig_ids = sorted(it.id for it in originals)
         synth = {it.id: it for it in load_items(os.path.join(synth_dir, "records"))}
@@ -277,7 +278,7 @@ class Synth(Dataset):
             merge_visual_hashes(items, cfg.scoring["phash_max_distance"])
             return items
 
-        self.single = {m["id"]: build(originals + [synth[m["id"]]]) for m in self.manifest}
+        self.single = {m["id"]: build([*originals, synth[m["id"]]]) for m in self.manifest}
         self.items = build(originals + [synth[m["id"]] for m in self.manifest])  # batch ALL
 
     def prepare(self, key, cfg):
@@ -338,7 +339,9 @@ class Synth(Dataset):
 class Disc(Dataset):
     name, levels, big = "disc", ("campaign", "operator"), True
     XTB_GENUINE = "155747967133"
-    XTB_FAKES = {"1425219947347281", "1491090240744904", "1362594040281560", "1391118174091875", "1496131253573437"}
+    XTB_FAKES = frozenset(
+        {"1425219947347281", "1491090240744904", "1362594040281560", "1391118174091875", "1496131253573437"}
+    )
 
     def __init__(self, feats, cfg):
         super().__init__()

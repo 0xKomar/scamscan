@@ -21,11 +21,12 @@ import copy
 import json
 import os
 import sys
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from ftf.graph import (
+from ftf.graph import (  # noqa: E402  imported after sys.path setup
     Config,
     Corpus,
     assign,
@@ -124,8 +125,10 @@ def main() -> None:
     ap.add_argument("--out", default=os.path.join(ROOT, "eval", "ablation_report.md"))
     a = ap.parse_args()
     cfg = Config.load(CONFIG)
-    expected = json.load(open(a.external[1], encoding="utf-8"))["items"]
-    truth = json.load(open(a.sample[1], encoding="utf-8"))["campaign"]["by_identifiers"] if a.sample else None
+    expected = json.loads(Path(a.external[1]).read_text(encoding="utf-8"))["items"]
+    truth = (
+        json.loads(Path(a.sample[1]).read_text(encoding="utf-8"))["campaign"]["by_identifiers"] if a.sample else None
+    )
     ext_items = load(a.external[0], a.rdap, None, cfg)
     smp_items = load(a.sample[0], a.rdap, a.data, cfg) if a.sample else None
 
@@ -136,9 +139,7 @@ def main() -> None:
         return r
 
     base = score(cfg)
-    rows = []
-    for fam in sorted(cfg.families):
-        rows.append((fam, score(without(cfg, {fam}))))
+    rows = [(fam, score(without(cfg, {fam}))) for fam in sorted(cfg.families)]
     identifiers = {f for f, x in cfg.families.items() if x.identifier}
     minimal_sets = {
         "identifiers only": identifiers,

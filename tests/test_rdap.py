@@ -2,6 +2,7 @@
 
 import datetime as dt
 import json
+from pathlib import Path
 
 from ftf.enrich import rdap
 from ftf.graph import Item
@@ -61,7 +62,7 @@ def test_lookup_caches_and_parses(tmp_path):
     assert out["down.example"]["status"] == -1
     assert out["x.unknowntld"]["status"] == 0
     assert "10.0.0.1" not in out and "nodot" not in out
-    saved = json.load(open(cache))["domains"]
+    saved = json.loads(Path(cache).read_text())["domains"]
     assert set(saved) == {"one.example", "gone.test"}  # errors are retried next time
 
     net2 = FakeNet()

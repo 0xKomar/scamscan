@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
 import os
 import re
 import subprocess
@@ -17,6 +18,8 @@ import subprocess
 from ftf.extractor import audio, images, ocr, video
 from ftf.extractor.assets import add_provenance
 from ftf.extractor.common import Record, file_sha256, reg_domain
+
+log = logging.getLogger(__name__)
 
 SCREENSHOT_VERSION = 1
 VIDEO_VERSION = 1
@@ -76,13 +79,12 @@ def analyse_page_image(path: str) -> dict:
 def add_ocr_text(rec: Record, lines: list[str]) -> None:
     """Append OCR text to the record and add its creative-text shingles (same function as for Ad Library ads).
     Platform chrome lines (Ad Library card, feed buttons, comment forms) are dropped before shingling."""
-    from ftf.discover.to_records import creative_shingles  # lazy: to_records imports this module
 
     text = "\n".join(ln for ln in lines if ln)
     if not text:
         return
     rec.ocr.append(text)
-    for g in creative_shingles("\n".join(ocr.creative_lines(text.splitlines()))):
+    for g in ocr.creative_shingles("\n".join(ocr.creative_lines(text.splitlines()))):
         rec.add("ocr_shingle", g)
 
 
@@ -163,7 +165,7 @@ def audio_features(rec: Record, path: str, rel: str, cache_dir: str, digest: str
     """Audio segment keys of one video (cached separately, so video analyses stay valid); summary for info."""
     try:
         res = cached(cache_dir, "audio", digest, AUDIO_VERSION, lambda: audio.analyse(path))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  audio is optional per video; recorded via rec.error
         rec.error("audio", rel, exc)
         return {}
     return audio.apply(rec, res, rel)
@@ -239,7 +241,8 @@ def page_image_candidates(assets: list) -> list[tuple[str, str]]:
         seen.add(digest)
         try:
             w, h = images.load_image(a.body).size  # header only, pixels are not decoded here
-        except Exception:
+        except Exception as exc:  # noqa: BLE001  PIL raises varied errors on undecodable images; skip that one
+            log.debug("page_image_unreadable path=%s error=%s", a.path, exc)
             continue
         if min(w, h) >= PAGE_IMAGE_MIN_SIDE:
             cands.append((w * h, a.path, digest))
@@ -255,7 +258,7 @@ def page_image_features(rec: Record, assets: list, cache_dir: str, rel) -> None:
     for path, digest in page_image_candidates(assets):
         try:
             res = cached(cache_dir, "pageimg", digest, PAGE_IMAGE_VERSION, lambda p=path: analyse_page_image(p))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  isolates one image; recorded via rec.error
             rec.error("page image", rel(path), exc)
             continue
         text = ocr.readable_text(ocr.lines_from_json(res["ocr"]))
@@ -387,7 +390,7 @@ def playlist_features(
     try:
         ares = cached(cache_dir, "playlist-audio", digest, AUDIO_VERSION, joined(audio.analyse))
         summary = audio.apply(rec, ares, rel(playlist))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  audio is optional per playlist; recorded via rec.error
         rec.error("audio", rel(playlist), exc)
         summary = {}
     _apply_video(rec, res, rel(playlist), page_urls, kind, segments=len(segments), **summary)

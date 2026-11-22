@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import http.client
 import json
 import os
 import re
@@ -32,6 +33,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 from urllib.parse import urlparse
 
 from ftf import pipeline
@@ -129,7 +131,7 @@ class SupabaseSource:
             detail = exc.read().decode("utf-8", "replace")[:300]
             if "analyzed_at" in detail or "column" in detail:
                 detail += " (run the ALTER TABLE statements from bot/schema.sql first)"
-            raise SystemExit(f"Supabase {method} {path.split('?')[0]}: HTTP {exc.code}: {detail}")
+            raise SystemExit(f"Supabase {method} {path.split('?')[0]}: HTTP {exc.code}: {detail}") from exc
         return json.loads(raw) if raw else []
 
     def pending(self, limit: int) -> list[dict]:
@@ -154,9 +156,10 @@ def _env(name: str) -> str | None:
         return os.environ[name]
     for path in (os.path.join(HERE, ".env"), os.path.join(HERE, "bot", ".env"), os.path.join(HERE, "..", ".env")):
         if os.path.exists(path):
-            for line in open(path, encoding="utf-8"):
-                if line.strip().startswith(name + "="):
-                    return line.split("=", 1)[1].strip().strip('"').strip("'")
+            with open(path, encoding="utf-8") as fh:
+                for line in fh:
+                    if line.strip().startswith(name + "="):
+                        return line.split("=", 1)[1].strip().strip('"').strip("'")
     return None
 
 
@@ -177,7 +180,7 @@ def _fetch_media(url: str, media_dir: str) -> str | None:
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=60) as r:
             body = r.read(MAX_IMAGE_BYTES + 1)
-    except Exception:
+    except (OSError, ValueError, http.client.HTTPException):  # caller records "media not fetched"
         return None
     if not body or len(body) > MAX_IMAGE_BYTES:
         return None
@@ -190,7 +193,8 @@ def _fetch_media(url: str, media_dir: str) -> str | None:
 
 def post_record(row: dict, media_dir: str, run_ocr: bool = True) -> dict:
     """One feature record per reported post, in the shape ftf.graph.load_items reads."""
-    from ftf.discover.to_records import analyse_image, creative_shingles
+    from ftf.discover.to_records import analyse_image
+    from ftf.extractor.ocr import creative_shingles
 
     feats: dict[str, set[str]] = {}
 
@@ -221,7 +225,7 @@ def post_record(row: dict, media_dir: str, run_ocr: bool = True) -> dict:
             continue
         try:
             res = analyse_image(path, run_ocr)
-        except Exception as exc:  # a broken image must not stop the post
+        except Exception as exc:  # noqa: BLE001  a broken image must not stop the post; recorded in errors
             errors.append(f"media {os.path.basename(path)}: {type(exc).__name__}")
             continue
         media_paths.append(path)
@@ -272,8 +276,8 @@ def _corpus_dir(root: str, intake_features: str, base: list[str]) -> str:
 
 
 def result_for(item_id: str, run, level: str = "campaign") -> dict:
-    graph = json.load(open(run.path("05_group", "graph.json"), encoding="utf-8"))
-    expl = json.load(open(run.path("06_report", "explanations.json"), encoding="utf-8"))
+    graph = json.loads(Path(run.path("05_group", "graph.json")).read_text(encoding="utf-8"))
+    expl = json.loads(Path(run.path("06_report", "explanations.json")).read_text(encoding="utf-8"))
     lv = graph["levels"][level]
     group = next((g for g in lv["groups"] if item_id in g["members"]), None)
     sentence = (expl["levels"][level]["items"].get(item_id) or {}).get("sentence", "")

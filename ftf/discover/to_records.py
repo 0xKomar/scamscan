@@ -23,7 +23,10 @@ distinct frames of the video.
 from __future__ import annotations
 
 import datetime as dt
+import functools
+import http.client
 import json
+import logging
 import os
 import random
 import re
@@ -37,7 +40,10 @@ from ftf.discover.meta_ads import GENERIC_UA
 from ftf.extractor import images, ocr, video
 from ftf.extractor.common import is_public_host, reg_domain, sha256
 from ftf.extractor.media import cached, normalise_name
+from ftf.extractor.ocr import creative_shingles  # shared with screenshots, video captions and X posts
 from ftf.extractor.page import person_names, prices
+
+log = logging.getLogger(__name__)
 
 MAX_VIDEO_BYTES = 20 << 20
 MAX_IMAGE_BYTES = 15 << 20
@@ -69,13 +75,14 @@ def _ext(body: bytes) -> str:
 def download(url: str, media_dir: str, limit: int, pause: float = 0.5) -> str | None:
     """Fetch one fbcdn media URL into media_dir/<sha256[:20]><ext>; None on error, non-CDN host or oversize."""
     host = urlparse(url).netloc.lower()
-    if not (host.endswith(".fbcdn.net") or host.endswith(".cdninstagram.com")):
+    if not (host.endswith((".fbcdn.net", ".cdninstagram.com"))):
         return None  # never follow anything that is not Meta's media CDN
     req = urllib.request.Request(url, headers={"User-Agent": GENERIC_UA})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             body = r.read(limit + 1)
-    except Exception:
+    except (OSError, ValueError, http.client.HTTPException) as exc:  # URLError/timeouts are OSError
+        log.warning("media_download_failed host=%s error=%s", host, exc)
         return None
     finally:
         time.sleep(pause + random.uniform(0, pause))
@@ -152,20 +159,6 @@ def triage(ad: dict) -> list[str]:
     if (ad.get("page_like_count") or 0) < 50:
         flags.append(f"page has {ad.get('page_like_count') or 0} likes")
     return flags
-
-
-def creative_shingles(ocr_text: str, n: int = 4, limit: int = 300) -> list[str]:
-    """Hashed word 4-grams of the text read from the creative (OCR), for the proposed `creative_text` family.
-
-    Scam networks re-use one lure template across throwaway pages with re-worded captions; the
-    words burned into the image stay the same. Stored hashed (h16) to keep records small.
-    """
-    from ftf.extractor.common import h16
-    from ftf.extractor.ocr import fold
-
-    words = re.findall(r"[a-z]{3,}", fold(ocr_text or ""))
-    grams = dict.fromkeys(" ".join(words[k : k + n]) for k in range(len(words) - n + 1))
-    return sorted({h16(g)[:12] for g in list(grams)[:limit]})
 
 
 def build_record(ad: dict, media: list[dict], run: str, data_root: str) -> dict:
@@ -258,14 +251,16 @@ def ad_media(ad: dict, media_dir: str, cache_dir: str, run_video: bool, run_ocr:
         digest = os.path.basename(m["path"]).split(".")[0]
         try:
             if m["kind"] == "video":
-                m["analysis"] = cached(cache_dir, "advideo", digest, ANALYSIS_VERSION, lambda: analyse_video(m["path"]))
+                m["analysis"] = cached(
+                    cache_dir, "advideo", digest, ANALYSIS_VERSION, functools.partial(analyse_video, m["path"])
+                )
             else:
                 m["analysis"] = cached(
                     cache_dir,
                     "adimage" + ("-ocr" if run_ocr else ""),
                     digest,
                     ANALYSIS_VERSION,
-                    lambda: analyse_image(m["path"], run_ocr),
+                    functools.partial(analyse_image, m["path"], run_ocr),
                 )
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             m["analysis"] = dict(error=f"{type(exc).__name__}: {exc}"[:200])

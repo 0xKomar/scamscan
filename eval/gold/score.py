@@ -64,9 +64,9 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float] | None:
 
 
 def prf(pred: list[bool], gold: list[bool]) -> dict:
-    tp = sum(p and g for p, g in zip(pred, gold))
-    fp = sum(p and not g for p, g in zip(pred, gold))
-    fn = sum(g and not p for p, g in zip(pred, gold))
+    tp = sum(p and g for p, g in zip(pred, gold, strict=True))
+    fp = sum(p and not g for p, g in zip(pred, gold, strict=True))
+    fn = sum(g and not p for p, g in zip(pred, gold, strict=True))
     P = tp / (tp + fp) if tp + fp else None
     R = tp / (tp + fn) if tp + fn else None
     F = 2 * P * R / (P + R) if P and R else (0.0 if P is not None and R is not None else None)
@@ -101,7 +101,7 @@ def kappa(x: list[str], y: list[str]) -> float | None:
     n = len(x)
     if n == 0:
         return None
-    po = sum(a == b for a, b in zip(x, y)) / n
+    po = sum(a == b for a, b in zip(x, y, strict=True)) / n
     cx, cy = collections.Counter(x), collections.Counter(y)
     pe = sum(cx[k] * cy[k] for k in set(cx) | set(cy)) / (n * n)
     return 1.0 if pe == 1 else (po - pe) / (1 - pe)
@@ -143,7 +143,9 @@ def baseline_predictions(pairs, mats) -> dict:
         t = time.time()
         grid = m.grid(M)
         labs = m.cluster_grid(M, allidx, grid)
-        out[name] = {fmt_params(p) or "": list(map(bool, lab[qa] == lab[qb])) for p, lab in zip(grid, labs)}
+        out[name] = {
+            fmt_params(p) or "": list(map(bool, lab[qa] == lab[qb])) for p, lab in zip(grid, labs, strict=True)
+        }
         params[name] = {fmt_params(p) or "": p for p in grid}
         log(f"  {name}: {len(grid)} settings, {time.time() - t:.0f}s")
     return out, params, methods, M, allidx, qa, qb
@@ -283,7 +285,7 @@ def main():
             final_preds["union"] = pred
             rows.append(("union", prf(pred, gold), f1_ci(pred, gold), "parts tuned per half"))
         rows.sort(key=lambda r: (-(r[1]["P"] or 0), -(r[1]["R"] or 0)))
-        lines += [f"## Truth: {truth} level ({sum(gold)} positive of {len(gold)})", ""] + table(rows) + [""]
+        lines += [f"## Truth: {truth} level ({sum(gold)} positive of {len(gold)})", "", *table(rows), ""]
         # per stratum, for the engine's headline methods and the best baseline by precision
         heads = [
             n

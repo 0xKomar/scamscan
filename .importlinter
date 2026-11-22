@@ -1,0 +1,96 @@
+# Architecture contracts: the "Where code goes" table of CLAUDE.md, enforced in CI (`lint-imports`).
+# Each contract names the rule it protects; an ignore needs a comment saying why.
+
+[importlinter]
+root_package = ftf
+include_external_packages = True
+
+[importlinter:contract:models-pure]
+name = Models import nothing else from ftf (they are the shared vocabulary)
+type = forbidden
+source_modules = ftf.models
+forbidden_modules =
+    ftf.graph
+    ftf.explain
+    ftf.results
+    ftf.generic
+    ftf.narrative
+    ftf.storage
+    ftf.extract
+    ftf.extractor
+    ftf.discover
+    ftf.intake
+    ftf.adapters
+    ftf.enrich
+    ftf.pipeline
+    ftf.judge
+    ftf.run
+    ftf.api
+
+[importlinter:contract:engine-pure]
+name = The engine (scoring, grouping, explanations) does no I/O to storage, sources, API or HTTP clients
+type = forbidden
+source_modules =
+    ftf.graph
+    ftf.explain
+    ftf.results
+    ftf.generic
+    ftf.narrative
+forbidden_modules =
+    ftf.storage
+    ftf.api
+    ftf.pipeline
+    ftf.discover
+    ftf.intake
+    ftf.adapters
+    ftf.enrich
+    ftf.judge
+    sqlalchemy
+    fastapi
+    httpx
+    playwright
+
+[importlinter:contract:storage-not-engine]
+name = Storage holds data access only, not scoring
+type = forbidden
+source_modules = ftf.storage
+forbidden_modules =
+    ftf.graph
+    ftf.explain
+    ftf.results
+    ftf.api
+    ftf.pipeline
+
+[importlinter:contract:extractors-local]
+name = Extractors turn files on disk into records: no storage, no API, no network clients
+type = forbidden
+source_modules =
+    ftf.extract
+    ftf.extractor
+forbidden_modules =
+    ftf.storage
+    ftf.api
+    ftf.pipeline
+    ftf.judge
+    httpx
+    playwright
+
+[importlinter:contract:sources-below-api]
+name = Sources (ad library, X intake, dataset adapters, enrichment) never import the HTTP API
+type = forbidden
+source_modules =
+    ftf.discover
+    ftf.intake
+    ftf.adapters
+    ftf.enrich
+forbidden_modules =
+    ftf.api
+
+[importlinter:contract:pipeline-below-api]
+name = The pipeline wires the stages and does not depend on the HTTP layer
+type = forbidden
+source_modules =
+    ftf.pipeline
+    ftf.run
+forbidden_modules =
+    ftf.api

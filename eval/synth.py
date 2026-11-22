@@ -146,7 +146,7 @@ SENT = re.compile(r"(?<=[.!?…])\s+")
 
 
 def rng_for(seed: int, *parts) -> random.Random:
-    return random.Random(zlib.crc32("|".join(map(str, (seed,) + parts)).encode()))
+    return random.Random(zlib.crc32("|".join(map(str, (seed, *parts))).encode()))
 
 
 def rand_hex(r: random.Random, n: int) -> str:
@@ -301,7 +301,10 @@ def op_text_paraphrase(rec, r, ctx):
         pat = re.compile(r"\b" + re.escape(toks[0]) + r"\w*\s+" + re.escape(toks[1]) + r"\w*", re.I | re.U)
         pairs.append((pat, new))
         new_names.append(" ".join(t.lower()[:5] for t in new.split()))
-    num = lambda m: str(r.randint(1, 9)) + "".join(r.choice(string.digits) for _ in range(len(m.group(0)) - 1))
+
+    def num(m):
+        return str(r.randint(1, 9)) + "".join(r.choice(string.digits) for _ in range(len(m.group(0)) - 1))
+
     text = re.sub(r"\d+", num, _replace_names(rec["text"], pairs))
     sents = SENT.split(text)
     r.shuffle(sents)
@@ -345,7 +348,10 @@ def op_format_noise(rec, r, ctx):
     f = feats(rec)
     if "page_domain" in f:
         f["page_domain"] = ["www." + v if not v.startswith("www.") else v[4:] for v in f["page_domain"]]
-    swap = lambda s: unicodedata.normalize("NFD", s.replace("«", '"').replace("»", '"').replace("—", "-")).strip() + " "
+
+    def swap(s):
+        return unicodedata.normalize("NFD", s.replace("«", '"').replace("»", '"').replace("—", "-")).strip() + " "
+
     for t in ("title", "headline", "meta_description"):
         if t in f:
             f[t] = [swap(v) for v in f[t]]
@@ -496,7 +502,10 @@ def neg_generic(r, originals, stats, k):
     rec = fresh_core(r, "generic")
     f = rec["features"]
     donor = r.choice(originals)
-    pick = lambda t: list(feats(donor).get(t, []))
+
+    def pick(t):
+        return list(feats(donor).get(t, []))
+
     f["asset_sha256_library"] = pick("asset_sha256_library")
     f["url_param_name"] = ["utm_campaign", "utm_content", "utm_id", "utm_medium", "utm_source", "fbclid"]
     f["url_param_schema"] = sorted({v for o in originals for v in feats(o).get("url_param_schema", [])})[:1]
@@ -594,7 +603,6 @@ DECOY_TYPES = [
 def make_decoys(r, originals, truth_camp, per_type: int):
     """Copy of item B (everything) plus ONE rare value from item A of another campaign."""
     out = []
-    by_id = {o["id"]: o for o in originals}
     df = corpus_stats(originals, {})["df"]
     for t in DECOY_TYPES:
         donors = [o for o in originals if feats(o).get(t)]

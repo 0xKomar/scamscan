@@ -54,9 +54,10 @@ def run_tesseract(im: Image.Image, psm: int = 3, timeout: int = 120) -> list[Lin
             continue
         key = (int(cols[2]), int(cols[3]), int(cols[4]))
         lines.setdefault(key, []).append((int(cols[7]), int(cols[9]), cols[11].strip()))
-    out = []
-    for words in lines.values():
-        out.append(Line(" ".join(w for _, _, w in words), min(t for t, _, _ in words), max(h for _, h, _ in words)))
+    out = [
+        Line(" ".join(w for _, _, w in words), min(t for t, _, _ in words), max(h for _, h, _ in words))
+        for words in lines.values()
+    ]
     return sorted(out, key=lambda ln: ln.top)
 
 
@@ -79,60 +80,54 @@ def prepare_screenshot(im: Image.Image) -> Image.Image:
 
 # ---------------------------------------------------------------- text cleaning
 
-SHORT_WORDS = set(
-    [
-        "w",
-        "z",
-        "i",
-        "a",
-        "o",
-        "u",
-        "e",
-        "ż",
-        "że",
-        "do",
-        "na",
-        "we",
-        "ze",
-        "to",
-        "ja",
-        "ty",
-        "on",
-        "my",
-        "mi",
-        "ci",
-        "go",
-        "je",
-        "ją",
-        "się",
-        "nie",
-        "tak",
-        "już",
-        "co",
-        "jak",
-        "ten",
-        "po",
-        "od",
-        "za",
-        "bo",
-        "of",
-        "in",
-        "on",
-        "at",
-        "to",
-        "is",
-        "it",
-        "be",
-        "an",
-        "or",
-        "by",
-        "we",
-        "my",
-        "no",
-        "so",
-        "up",
-    ]
-)
+SHORT_WORDS = {
+    "w",
+    "z",
+    "i",
+    "a",
+    "o",
+    "u",
+    "e",
+    "ż",
+    "że",
+    "do",
+    "na",
+    "we",
+    "ze",
+    "to",
+    "ja",
+    "ty",
+    "on",
+    "my",
+    "mi",
+    "ci",
+    "go",
+    "je",
+    "ją",
+    "się",
+    "nie",
+    "tak",
+    "już",
+    "co",
+    "jak",
+    "ten",
+    "po",
+    "od",
+    "za",
+    "bo",
+    "of",
+    "in",
+    "at",
+    "is",
+    "it",
+    "be",
+    "an",
+    "or",
+    "by",
+    "no",
+    "so",
+    "up",
+}
 
 
 def _good_token(tok: str) -> bool:
@@ -151,7 +146,7 @@ def _good_token(tok: str) -> bool:
 def clean_line(text: str) -> str:
     """Longest run of word-like tokens in an OCR line (drops icon noise such as 'Q QO 6 ©')."""
     best, cur = [], []
-    for tok in text.split() + ["\x00"]:
+    for tok in [*text.split(), "\x00"]:
         if tok != "\x00" and _good_token(tok):
             cur.append(tok)
         else:
@@ -285,7 +280,10 @@ PLATFORM_DOMAINS = re.compile(
 
 def _trim_name(s: str) -> str:
     toks = s.strip(" ·-—•|:,.;").split()
-    junk = lambda t: len(t) <= 3 and (not t.isalpha() or t.islower())
+
+    def junk(t):
+        return len(t) <= 3 and (not t.isalpha() or t.islower())
+
     while toks and junk(toks[0]):
         toks.pop(0)
     while toks and junk(toks[-1]):
@@ -349,3 +347,16 @@ def ad_fields(lines: list[Line], image_height: int, portrait: bool) -> dict:
             in_bar = portrait and ln.top < 0.12 * image_height
             out["url_bar" if in_bar else "display_domain"].add(dom)
     return out
+
+
+def creative_shingles(ocr_text: str, n: int = 4, limit: int = 300) -> list[str]:
+    """Hashed word 4-grams of the text read from the creative (OCR), for the proposed `creative_text` family.
+
+    Scam networks re-use one lure template across throwaway pages with re-worded captions; the
+    words burned into the image stay the same. Stored hashed (h16) to keep records small.
+    """
+    from ftf.extractor.common import h16
+
+    words = re.findall(r"[a-z]{3,}", fold(ocr_text or ""))
+    grams = dict.fromkeys(" ".join(words[k : k + n]) for k in range(len(words) - n + 1))
+    return sorted({h16(g)[:12] for g in list(grams)[:limit]})

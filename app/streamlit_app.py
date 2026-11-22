@@ -201,7 +201,7 @@ def stage_lines(name: str, out: dict) -> list[str]:
 def show_stages(run: dict) -> None:
     by_name = {s["name"]: s for s in run.get("stages", [])}
     cols = st.columns(len(STAGES))
-    for col, name in zip(cols, STAGES):
+    for col, name in zip(cols, STAGES, strict=True):
         s = by_name.get(name, {})
         status = s.get("status", "pending")
         icon = {"done": "✅", "running": "⏳", "failed": "❌"}.get(status, "▫️")
@@ -741,7 +741,7 @@ def section_export() -> None:
     out = group.get("outputs") or {}
     c = st.columns(5)
     c[0].metric("Materiały", (ingest.get("outputs") or {}).get("items", "–"))
-    for col, lv in zip(c[1:], LEVELS):
+    for col, lv in zip(c[1:], LEVELS, strict=True):
         col.metric(f"Grupy: {LEVELS[lv]}", (out.get(lv) or {}).get("groups", "–"))
     lc = (link.get("outputs") or {}).get("campaign") or {}
     st.caption(
@@ -758,7 +758,7 @@ def section_export() -> None:
         ("05_group/graph.json", "Graf dowodów (JSON)", "application/json"),
     ]
     cols = st.columns(len(files))
-    for col, (path, title, mime) in zip(cols, files):
+    for col, (path, title, mime) in zip(cols, files, strict=True):
         if path not in produced:
             col.caption(f"{title}: brak w tym przebiegu")
             continue

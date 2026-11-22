@@ -120,7 +120,7 @@ def candidate_pairs(corpus: Corpus) -> set[tuple[str, str]]:
         thr = min(floors) - 1e-6
         for start in range(0, len(ids), 500):
             block = (m[start : start + 500] @ m.T).tocoo()
-            for r, c, v in zip(block.row, block.col, block.data):
+            for r, c, v in zip(block.row, block.col, block.data, strict=True):
                 a, b = ids[start + r], ids[c]
                 if a < b and v >= thr:
                     pairs.add((a, b))

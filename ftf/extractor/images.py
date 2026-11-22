@@ -15,6 +15,7 @@ CreatorTool name the editing software. Both are weak, corroborating features.
 from __future__ import annotations
 
 import io
+import logging
 import os
 import re
 import shutil
@@ -24,6 +25,8 @@ from dataclasses import dataclass
 import imagehash
 import numpy as np
 from PIL import ExifTags, Image
+
+log = logging.getLogger(__name__)
 
 MIN_SIDE = 200
 MIN_ENTROPY = 3.0
@@ -103,11 +106,11 @@ def rasterize_svg(body: bytes, width: int = SVG_WIDTH) -> Image.Image | None:
             import cairosvg  # optional; not a dependency
 
             png = cairosvg.svg2png(bytestring=body, output_width=width, background_color="white", unsafe=False)
-        except Exception:
+        except Exception:  # noqa: BLE001  optional import and varied parser errors; None means not rasterized
             return None
     try:
         im = to_rgb(Image.open(io.BytesIO(png)))
-    except Exception:
+    except Exception:  # noqa: BLE001  PIL raises varied errors on bad input; None means not rasterized
         return None
     short = min(im.size)
     if 0 < short < MIN_SIDE + 56:  # wide logos: upscale so the size filter does not drop them
@@ -132,7 +135,7 @@ def icon_phash(body: bytes) -> str | None:
                 bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
                 im = Image.alpha_composite(bg, im)
             im = im.convert("RGB")
-    except Exception:
+    except Exception:  # noqa: BLE001  PIL raises varied errors on bad icons; None means no hash
         return None
     if min(im.size) < 8 or grey_entropy(im) < 0.5:
         return None
@@ -192,8 +195,8 @@ def editing_software(raw: bytes, im: Image.Image | None) -> set[str]:
         try:
             exif = im.getexif()
             found |= {str(exif.get(t)) for t in SOFTWARE_EXIF_TAGS if exif.get(t)}
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001  corrupt EXIF must not lose the other sources
+            log.debug("exif_unreadable error=%s", exc)
         sw = im.info.get("Software") or im.info.get("software")
         if isinstance(sw, str):
             found.add(sw)

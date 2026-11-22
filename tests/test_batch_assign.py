@@ -81,7 +81,7 @@ def test_new_materials_linked_only_to_each_other_are_a_proposed_campaign(client_
     groups = body["batch_groups"]["campaign"]
     assert len(groups) == 1 and groups[0]["decision"] == "new_campaign" and groups[0]["known_groups"] == []
     assert groups[0]["representative"] in groups[0]["members"]
-    fams = {p["family"] for l in groups[0]["links"] for p in l["decisive"] + l["supporting"]}
+    fams = {p["family"] for lk in groups[0]["links"] for p in lk["decisive"] + lk["supporting"]}
     assert "shared_domain" in fams
 
 
