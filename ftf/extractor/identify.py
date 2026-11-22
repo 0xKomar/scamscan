@@ -2,12 +2,12 @@
 
 Classical computer vision only (OpenCV, no neural network):
 
-  person_face   Haar cascade face detection (frontal face + eyes for alignment and as a check that
-                the box is a face), aligned 128x128 grey crops, LBPH (local binary pattern
-                histograms) nearest neighbour over the reference photos. A face is named only when
-                distance is small AND it is clearly closer to one person than to any other person
-                or to a background set of other public people, so a lookalike or an unknown face
-                stays unnamed.
+  person_face   ftf/extractor/face_match.py: instance matching first (is this the same press photo or
+                interview frame as one in the gallery? Haar faces, SIFT on the head-and-shoulders
+                region, ratio test, RANSAC similarity), and a weak appearance vote (LBPH, Fisherfaces,
+                HOG + nearest neighbour on eye-aligned faces) that names a person only when the text or
+                OCR of the same material names that person too. Otherwise: no name.
+                FaceModel below (LBPH alone) is the earlier matcher, kept for the eval scripts.
   brand_logo    SIFT keypoints of the reference logos (plain and inverted, for white-on-colour
                 versions), Lowe ratio test against all logos at once, RANSAC homography per logo,
                 and a sanity check of the projected logo (convex, not degenerate, big enough).
@@ -21,7 +21,9 @@ Keys are the same as in config/narrative_pl.toml ([persons], [brands]), so `pers
 `brand_logo` values line up with the text-based `person_ref` and `brand_impersonated`.
 
 Without OpenCV contrib (cv2.face) or without a reference base the module does nothing.
-Results carry the score so an explanation can say "twarz podobna do: Rafał Brzoska (wynik 0.62)".
+Everything runs locally.
+Face hits carry their evidence (method, inliers, gallery file) so an explanation can say
+"to samo zdjęcie co w galerii: faces/rafal_brzoska/01.jpg, 54 dopasowane punkty".
 """
 
 from __future__ import annotations
@@ -45,7 +47,7 @@ except ImportError:  # optional dependency (opencv-contrib-python-headless)
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REFERENCE_DIR = os.environ.get("FTF_REFERENCE_DIR") or os.path.join(HERE, "data", "reference")
 
-VERSION = 2
+VERSION = 3
 FACE_SIZE = 112
 EYE_DIST = 0.5  # eye distance / crop width after alignment
 EYE_Y = 0.35  # eye height / crop height after alignment
@@ -64,9 +66,11 @@ LOGO_MIN_INLIERS = 12
 LOGO_MIN_INLIER_SHARE = 0.35
 LOGO_MIN_BOX = 28  # px, shorter side of the projected logo in the query image
 VIDEO_FRAMES = 12  # frames sampled per video for identification
+VIDEO_WIDTH = 960  # those frames are scaled down to at most this width
 
 _tls = threading.local()
 _lock = threading.Lock()
+_build_lock = threading.RLock()  # reference models are built once, not by every worker thread at once
 
 
 def available() -> bool:
@@ -99,7 +103,9 @@ def reference_fingerprint() -> str:
     files = _files("faces") + _files("logos")
     if not files:
         return ""
-    h = hashlib.sha256(f"v{VERSION}".encode())
+    from ftf.extractor import face_match
+
+    h = hashlib.sha256(f"v{VERSION}/{face_match.fingerprint(REFERENCE_DIR)}".encode())
     for key, path in files:
         h.update(f"{key}/{os.path.basename(path)}:{os.path.getsize(path)}".encode())
     return h.hexdigest()[:12]
@@ -243,8 +249,13 @@ class FaceModel:
         return res if name != BACKGROUND and score >= min_score and d1 <= max_dist else None
 
 
-@functools.lru_cache(maxsize=1)
 def face_model() -> FaceModel | None:
+    with _build_lock:
+        return _face_model()
+
+
+@functools.lru_cache(maxsize=1)
+def _face_model() -> FaceModel | None:
     """LBPH over the reference people plus a background class of other public people
     (data/reference/negatives/): a face nearest to the background is not named, and a reference
     person must also beat the background by the score margin (open-set rejection)."""
@@ -259,6 +270,9 @@ def face_model() -> FaceModel | None:
                 crops.append(crop)
                 keys.append(key if sub == "faces" else BACKGROUND)
     return FaceModel(crops, keys) if len(set(keys) - {BACKGROUND}) >= 2 else None
+
+
+face_model.cache_clear = _face_model.cache_clear  # type: ignore[attr-defined]
 
 
 # ---------------------------------------------------------------- logos
@@ -366,8 +380,13 @@ def _verify(src: np.ndarray, dst: np.ndarray, shape, min_inliers: int) -> dict |
     return dict(score=inl, inlier_share=round(inl / len(src), 2), box=[int(x0), int(y0), int(x1 - x0), int(y1 - y0)])
 
 
-@functools.lru_cache(maxsize=1)
 def logo_model() -> LogoModel | None:
+    with _build_lock:
+        return _logo_model()
+
+
+@functools.lru_cache(maxsize=1)
+def _logo_model() -> LogoModel | None:
     logos = []
     for key, path in _files("logos"):
         try:
@@ -377,21 +396,21 @@ def logo_model() -> LogoModel | None:
     return LogoModel(logos) if logos else None
 
 
+logo_model.cache_clear = _logo_model.cache_clear  # type: ignore[attr-defined]
+
+
 # ---------------------------------------------------------------- analyses
 
 
 def analyse_grey(grey: np.ndarray) -> dict:
-    """Faces and logos found in one grey image (JSON-ready)."""
-    faces, logos = [], []
-    fm, lm = face_model(), logo_model()
-    if fm:
-        for f in detect_faces(grey):
-            hit = fm.identify(f["crop"])
-            if hit:
-                faces.append(dict(hit, box=list(f["box"])))
-    if lm:
-        logos = lm.find(grey)
-    return dict(faces=faces, logos=logos)
+    """Faces and logos found in one grey image (JSON-ready). faces: named (instance match);
+    face_candidates: appearance votes that apply() names only when the text names the same person."""
+    from ftf.extractor import face_match
+
+    faces, cands = face_match.analyse_faces(grey)
+    lm = logo_model()
+    logos = lm.find(grey) if lm else []
+    return dict(faces=faces, face_candidates=cands, logos=logos)
 
 
 def analyse_image(src) -> dict:
@@ -399,10 +418,13 @@ def analyse_image(src) -> dict:
     return dict(analyse_grey(g), size=[int(g.shape[1]), int(g.shape[0])])
 
 
-def video_frames(path: str, n: int = VIDEO_FRAMES, width: int = 960) -> list[np.ndarray]:
+def video_frames(path: str, n: int = VIDEO_FRAMES, width: int = VIDEO_WIDTH) -> list[np.ndarray]:
     """n grey frames spread evenly over the video (decoded through a pipe, never written to disk)."""
     from ftf.extractor import video
 
+    pre = video.take_side(path, n, width)  # decoded together with the video analysis (media.video_features)
+    if pre is not None:
+        return [np.ascontiguousarray(f) for f in pre]
     duration = float((video.probe(path).get("format") or {}).get("duration") or 0)
     fps = n / duration if duration > 0 else 1.0
     r = subprocess.run(
@@ -431,32 +453,56 @@ def video_frames(path: str, n: int = VIDEO_FRAMES, width: int = 960) -> list[np.
     return [np.ascontiguousarray(f) for f in video._read_pgm_stream(r.stdout)]
 
 
-def analyse_video(path: str) -> dict:
-    """Identities over sampled frames: per value the best hit and the number of frames it was seen in."""
+def analyse_video(path: str, frames: list[np.ndarray] | None = None) -> dict:
+    """Identities over sampled frames (video_frames unless given): per value the best hit and the number
+    of frames it was seen in."""
     faces: dict[str, dict] = {}
+    cands: dict[str, dict] = {}
     logos: dict[str, dict] = {}
-    frames = video_frames(path)
+    frames = video_frames(path) if frames is None else [np.ascontiguousarray(f) for f in frames]
     for i, g in enumerate(frames):
         res = analyse_grey(g)
-        for bucket, hits in ((faces, res["faces"]), (logos, res["logos"])):
+        for bucket, hits in ((faces, res["faces"]), (cands, res["face_candidates"]), (logos, res["logos"])):
             for h in hits:
                 prev = bucket.get(h["value"])
                 n = prev["frames"] + 1 if prev else 1
                 if not prev or h["score"] > prev["score"]:
                     bucket[h["value"]] = dict(h, frame=i)
                 bucket[h["value"]]["frames"] = n
-    return dict(faces=list(faces.values()), logos=list(logos.values()), n_frames=len(frames))
+    return dict(
+        faces=list(faces.values()),
+        face_candidates=list(cands.values()),
+        logos=list(logos.values()),
+        n_frames=len(frames),
+    )
 
 
 # ---------------------------------------------------------------- applying results to a record
 
 
+def claimed_persons(rec) -> set[str]:
+    """person_ref of a record so far (title, visible text, OCR): the persons the material names."""
+    from ftf import narrative
+
+    text = "\n".join([*getattr(rec, "texts", []), *getattr(rec, "ocr", [])])
+    return set(narrative.narrative_features(rec.info.get("title") or "", text).get("person_ref", set()))
+
+
 def apply(rec, res: dict, source: str) -> None:
-    """Add person_face / brand_logo features and the hits (score, box, source file) to rec.info["identities"]."""
+    """Add person_face / brand_logo features and the hits (evidence, box, source file) to rec.info["identities"].
+    An appearance candidate becomes person_face only when the material's text names the same person."""
     for kind, ftype, bucket in (("face", "person_face", "faces"), ("logo", "brand_logo", "logos")):
         for h in res.get(bucket) or []:
             rec.add(ftype, h["value"])
             rec.info.setdefault("identities", []).append(dict(kind=kind, feature=ftype, source=source, **h))
+    cands = res.get("face_candidates") or []
+    claimed = claimed_persons(rec) if cands else set()
+    for h in cands:
+        if h["value"] in claimed:
+            n = h.get("score")
+            h = dict(h, text_confirmed=True, evidence_pl=f"twarz podobna ({n} z 3 metod) i tekst wymienia tę osobę")
+            rec.add("person_face", h["value"])
+            rec.info.setdefault("identities", []).append(dict(kind="face", feature="person_face", source=source, **h))
 
 
 def _cached(cache_dir: str, digest: str, compute) -> dict:
@@ -474,13 +520,24 @@ def image_identities(rec, path: str, rel: str, cache_dir: str, digest: str | Non
     apply(rec, res, rel)
 
 
-def video_identities(rec, path: str, rel: str, cache_dir: str) -> None:
+def warm_image(path: str, cache_dir: str, digest: str | None = None) -> None:
+    """image_identities' analysis into the cache only (extract.extract_item runs these in parallel)."""
     if not available():
         return
     from ftf.extractor.common import file_sha256
 
-    res = _cached(cache_dir, file_sha256(path), lambda: analyse_video(path))
-    for bucket in ("faces", "logos"):
+    _cached(cache_dir, digest or file_sha256(path), lambda: analyse_image(path))
+
+
+def video_identities(rec, path: str, rel: str, cache_dir: str) -> None:
+    if not available():
+        return
+    from ftf.extractor import video
+    from ftf.extractor.common import file_sha256
+
+    pre = video.take_side(path, VIDEO_FRAMES, VIDEO_WIDTH)  # always taken, so a cache hit frees it too
+    res = _cached(cache_dir, file_sha256(path), lambda: analyse_video(path, pre))
+    for bucket in ("faces", "face_candidates", "logos"):
         for h in res.get(bucket) or []:
             h.setdefault("frame", 0)
     apply(rec, res, rel)

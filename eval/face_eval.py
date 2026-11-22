@@ -6,9 +6,8 @@
                                                     score predictions against review.json and the text strata
 
 Predictions are a JSON object {crop_id: {"person": key or null, "prob": float}}. Any identifier can
-produce that file; `run` builds it with ftf/extractor/face_api.py when present (expects a callable
-`identify_crop(image) -> {"person", "prob"} | None` or `identify(image)`), else with
-ftf/extractor/identify.py (Haar + LBPH, applied to the crop).
+produce that file; `run` builds it with ftf/extractor/identify.py (Haar + LBPH, applied to the
+crop). The instance-matching identifier has its own evaluator: eval/face_match_eval.py.
 
 Reported:
   1. human-labelled crops (review.json human_label set, quality null): precision, recall, false names
@@ -27,7 +26,6 @@ Reported:
 from __future__ import annotations
 
 import collections
-import importlib
 import json
 import os
 import sys
@@ -41,28 +39,11 @@ PRED = os.path.join(OUT, "predictions.json")
 
 def _identifier():
     """A function crop_path -> {"person", "prob"} | None."""
-    try:
-        api = importlib.import_module("ftf.extractor.face_api")
-        fn = getattr(api, "identify_crop", None) or getattr(api, "identify", None)
-        if fn:
-            from PIL import Image
-
-            def run(path):
-                r = fn(Image.open(path).convert("RGB"))
-                if isinstance(r, list):
-                    r = max(r, key=lambda x: x.get("prob", x.get("score", 0)), default=None)
-                if not r:
-                    return None
-                return dict(person=r.get("person") or r.get("value"), prob=float(r.get("prob", r.get("score", 1.0))))
-
-            return run, "face_api"
-    except ImportError:
-        pass
     from ftf.extractor import identify as idf
 
     fm = idf.face_model()
     if fm is None:
-        raise SystemExit("no identifier: neither face_api nor an identify.py reference base")
+        raise SystemExit("no identifier: build the reference base first (scripts/build_reference.py)")
 
     def run(path):
         g = idf.load_grey(path)

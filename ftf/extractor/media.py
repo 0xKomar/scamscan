@@ -14,6 +14,7 @@ import logging
 import os
 import re
 import subprocess
+import threading
 
 from ftf.extractor import audio, images, ocr, video
 from ftf.extractor.assets import add_provenance
@@ -36,10 +37,32 @@ def cached(cache_dir: str, kind: str, digest: str, version: int, compute) -> dic
             return res
     res = dict(compute(), version=version)
     os.makedirs(cache_dir, exist_ok=True)
-    with open(path + ".tmp", "w", encoding="utf-8") as fh:
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"  # two threads may compute the same file
+    with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(res, fh, ensure_ascii=False)
-    os.replace(path + ".tmp", path)
+    os.replace(tmp, path)
     return res
+
+
+# ---------------------------------------------------------------- warming the cache in parallel
+# extract.extract_item runs these in a small thread pool before the (sequential) feature pass, which then
+# reads the same cache entries: the record is built exactly as before, only the slow analyses of one
+# item (video decoding and OCR, screenshot OCR, page-image OCR, identification) overlap.
+
+
+def warm_screenshot(path: str, cache_dir: str) -> None:
+    cached(cache_dir, "image", file_sha256(path), SCREENSHOT_VERSION, lambda: analyse_screenshot(path))
+
+
+def warm_page_image(path: str, digest: str, cache_dir: str) -> None:
+    if ocr.available():
+        cached(cache_dir, "pageimg", digest, PAGE_IMAGE_VERSION, lambda: analyse_page_image(path))
+
+
+def warm_video(path: str, cache_dir: str, kind: str) -> None:
+    digest = file_sha256(path)
+    cached(cache_dir, "video", digest, VIDEO_VERSION, lambda: video.analyse(path, _identify_side(path, kind)))
+    cached(cache_dir, "audio", digest, AUDIO_VERSION, lambda: audio.analyse(path))
 
 
 # ---------------------------------------------------------------- analyses (cacheable, no Record access)
@@ -157,8 +180,18 @@ def video_features(
     if not run_video:
         rec.info["media"].append(dict(file=rel, kind=kind, skipped="--no-video"))
         return
-    res = cached(cache_dir, "video", digest, VIDEO_VERSION, lambda: video.analyse(path))
+    res = cached(cache_dir, "video", digest, VIDEO_VERSION, lambda: video.analyse(path, _identify_side(path, kind)))
     _apply_video(rec, res, rel, page_urls, kind, **audio_features(rec, path, rel, cache_dir, digest))
+
+
+def _identify_side(path: str, kind: str) -> tuple[int, int] | None:
+    """The frames identify.video_identities will sample from this video (extract.identities: loose videos
+    and page videos other than HLS segments), so the video is decoded once for both."""
+    from ftf.extractor import identify
+
+    if (kind == "page_video" and path.lower().endswith(".ts")) or not identify.available():
+        return None
+    return identify.VIDEO_FRAMES, identify.VIDEO_WIDTH
 
 
 def audio_features(rec: Record, path: str, rel: str, cache_dir: str, digest: str) -> dict:

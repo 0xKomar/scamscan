@@ -36,7 +36,7 @@ class RunParams(BaseModel):
     config: str
     state: str | None = None
     no_video: bool = False
-    jobs: int = 4
+    jobs: int = 0  # items extracted in parallel; 0 = one per CPU, at most 8 (ftf.extract.default_jobs)
     database: str | None = None
 
 

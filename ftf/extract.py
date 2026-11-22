@@ -5,8 +5,8 @@
 Writes FEATURES_DIR/<item id with / as __>.json (the shape ftf.graph.load_items
 reads), FEATURES_DIR/coverage.md, and FEATURES_DIR/_run/har_routing.json. Media
 analyses are cached in FEATURES_DIR/_cache/. The data root is only read: nothing
-in it is executed, rendered or modified, and no network request is made. Visitor
-IPs, sessions and click tokens found in the data are stored only as hashes.
+in it is executed, rendered or modified, and no network request is made. Visitor IPs,
+sessions and click tokens found in the data are stored only as hashes.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import logging
 import os
 import re
 import sys
@@ -28,6 +29,8 @@ from ftf.extractor.har import Har, har_features, main_document, parse_har
 from ftf.extractor.items import Item, discover, file_kind
 from ftf.extractor.page import page_features, parse_html
 from ftf.extractor.urls import url_features
+
+log = logging.getLogger(__name__)
 
 
 class Context:
@@ -181,10 +184,10 @@ def identities(rec: Record, item: Item, files: list, loose_videos: list[str], ct
     and sampled video frames (videos only without --no-video). No-op without OpenCV contrib or base."""
     from ftf.extractor import identify
 
-    if not identify.available():
-        return
     targets = [(p, None) for p in item.media if file_kind(os.path.basename(p)) == "image"]
     targets += media.page_image_candidates([a for a in files if a.origin == "files"])
+    if not identify.available():
+        return
     for path, digest in targets:
         try:
             identify.image_identities(rec, path, ctx.rel(path), ctx.cache, digest)
@@ -199,7 +202,43 @@ def identities(rec: Record, item: Item, files: list, loose_videos: list[str], ct
                 rec.error("identify", ctx.rel(path), exc)
 
 
+PREFETCH_WORKERS = 4  # analyses of one item run in parallel (see prefetch)
+
+
+def prefetch_videos(pool: ThreadPoolExecutor, item: Item, ctx: Context) -> list:
+    """Start the cached analyses of the item's videos (single files; HLS playlists stay in the main pass)."""
+    if not ctx.run_video:
+        return []
+    loose = [p for p in item.media if file_kind(os.path.basename(p)) == "video"]
+    return [
+        pool.submit(media.warm_video, label, ctx.cache, kind)
+        for videos, kind in ((loose, "video"), (asset_videos(item), "page_video"))
+        for label, parts in media.group_playlists(videos)
+        if len(parts) == 1 and parts[0] == label
+    ]
+
+
+def prefetch_images(pool: ThreadPoolExecutor, item: Item, files: list, ctx: Context) -> list:
+    """Start the cached analyses of screenshots and page images (OCR, faces and logos)."""
+    from ftf.extractor import identify
+
+    shots = [p for p in item.media if file_kind(os.path.basename(p)) == "image"]
+    cands = media.page_image_candidates([a for a in files if a.origin == "files"])
+    futs = [pool.submit(media.warm_screenshot, p, ctx.cache) for p in shots]
+    futs += [pool.submit(media.warm_page_image, p, d, ctx.cache) for p, d in cands]
+    futs += [pool.submit(identify.warm_image, p, ctx.cache, d) for p, d in [(p, None) for p in shots] + cands]
+    return futs
+
+
 def extract_item(item: Item, hars: list[Har], har_errors: list[str], ctx: Context) -> dict:
+    """One feature record. The slow per-file analyses are first computed into the cache in parallel
+    (prefetch_*; errors there are ignored), then the record is built in a fixed order from the cache."""
+    with ThreadPoolExecutor(PREFETCH_WORKERS) as pool:
+        warming = prefetch_videos(pool, item, ctx)
+        return _extract_item(item, hars, har_errors, ctx, pool, warming)
+
+
+def _extract_item(item: Item, hars: list[Har], har_errors: list[str], ctx: Context, pool, warming: list) -> dict:
     rec = Record(item.id, item.parent)
     rec.info["notes"] += item.notes
     rec.info["errors"] += har_errors
@@ -239,6 +278,12 @@ def extract_item(item: Item, hars: list[Har], har_errors: list[str], ctx: Contex
         rec.info["fuzzy"] = assets_mod.fuzzy_hashes(pages[0].txt if pages else None, css, js)
     except Exception as exc:
         rec.error("assets", item.id, exc)
+    try:
+        warming += prefetch_images(pool, item, files, ctx)
+    except Exception as exc:  # noqa: BLE001  only a speed-up: the main pass below computes and reports
+        log.debug("prefetch_failed item=%s error=%s", item.id, exc)
+    for f in warming:
+        f.exception()  # wait; a failed analysis is redone (and its error recorded) by the main pass
     try:
         media.page_image_features(rec, [a for a in files if a.origin == "files"], ctx.cache, ctx.rel)
     except Exception as exc:
@@ -303,7 +348,18 @@ def write_json(path: str, obj) -> None:
         json.dump(obj, fh, ensure_ascii=False, indent=1, default=sorted)
 
 
-def run(ctx: Context, jobs: int) -> list[dict]:
+def default_jobs() -> int:
+    """Items processed in parallel when not given: one per CPU, at most 8 (the decoders and tesseract
+    run as subprocesses, OpenCV releases the GIL)."""
+    return max(1, min(8, os.cpu_count() or 2))
+
+
+def _work_estimate(item: Item) -> int:
+    """Bytes of the item's media (videos dominate the extraction time); only for ordering the work."""
+    return sum(os.path.getsize(p) for p in item.media + asset_videos(item) if os.path.isfile(p))
+
+
+def run(ctx: Context, jobs: int = 0) -> list[dict]:
     os.makedirs(os.path.join(ctx.out, "_run"), exist_ok=True)
     items = discover(ctx.data)
     hars, har_errors = load_hars(items, ctx)
@@ -324,8 +380,11 @@ def run(ctx: Context, jobs: int) -> list[dict]:
         )
         return rec
 
-    with ThreadPoolExecutor(max(1, jobs)) as pool:
-        records = list(pool.map(one, items))
+    # the slowest items (videos, many images) start first so the run does not end on one long item;
+    # records keep the discovery order
+    with ThreadPoolExecutor(jobs if jobs > 0 else default_jobs()) as pool:
+        futures = {it.id: pool.submit(one, it) for it in sorted(items, key=lambda it: -_work_estimate(it))}
+        records = [futures[it.id].result() for it in items]
     write_json(os.path.join(ctx.out, "_run", "har_routing.json"), routing)
     coverage.write(records, routing, ctx.out)
     return records
@@ -336,7 +395,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--data", required=True, help="root folder of the materials (read only)")
     p.add_argument("--out", required=True, help="features directory to write")
     p.add_argument("--no-video", action="store_true", help="skip video decoding (hash + file name only)")
-    p.add_argument("--jobs", type=int, default=4, help="items processed in parallel")
+    p.add_argument("--jobs", type=int, default=0, help="items processed in parallel (default: CPUs, at most 8)")
     args = p.parse_args(argv)
     if not os.path.isdir(args.data):
         sys.exit(f"--data: not a directory: {args.data}")
