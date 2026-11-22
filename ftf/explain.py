@@ -33,6 +33,7 @@ import os
 import re
 import tomllib
 
+from ftf.engine.evidence import stand_in_values
 from ftf.graph import (
     LEVEL_RANK,
     LEVELS,
@@ -363,6 +364,9 @@ class Explainer:
             shared = a.features.get(t, set()) & b.features.get(t, set())
             for v in shared:
                 (ignored if self.corpus.is_common(t, v) else values).append(self.value(t, v))
+        for ta, tb, v in stand_in_values(fam, a, b):
+            common = self.corpus.is_common(ta, v) or self.corpus.is_common(tb, v)
+            (ignored if common else values).append(self.value(ta, v))
         values.sort(key=self._value_order)
         seen, uniq = set(), []
         for v in values:  # page_domain and page_reg_domain often carry the same domain

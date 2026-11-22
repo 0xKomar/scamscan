@@ -175,6 +175,22 @@ kind = "id"
 features = ["page_domain", "page_reg_domain", "aio_domain_uuid"]
 describe = "Same landing domain"
 
+[relations.claimed_domain]
+# The domain printed under an ad stands in for the landing domain on a material that has none of its
+# own (a screenshot: OCR reads the caption, the landing page is not in the picture), so it can join the
+# campaign whose pages live on that domain (REQUIREMENTS 3.1b). An ad that knows its real landing domain
+# (ad library) is not scored on its caption: there the caption is only a claim, often a spoofed outlet.
+# Measured against the version without this family: sample LOO, external P/R, stress and gold campaign
+# P/R unchanged; gold operator +1 false pair on dev and on validation (Warta ads without a landing URL gain
+# weight to their own advertiser, Louvain then keeps two weak netlify-only edges it used to cut);
+# organizer screenshots 3/5 either way (none shows the domain under the creative); synthetic horizontal
+# screenshot with zysk-alpha.live under the creative: new -> attach (1.05).
+tier = "campaign"
+weight = 0.9
+kind = "id"
+stand_in = [["ad_display_domain", "page_reg_domain"]]
+describe = "Domain shown under an ad = another material's landing domain"
+
 [relations.same_offer]
 # synth batch: without its conflict weight (different offer = evidence against) two
 # original campaigns merge.

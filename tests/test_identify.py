@@ -54,7 +54,7 @@ def test_logo_found_in_composite_and_not_in_background(ref_dir):
     found = idf.logo_model().find(idf.load_grey(canvas))
     assert [f["value"] for f in found] == ["brand_a"]
     assert found[0]["score"] >= idf.LOGO_MIN_INLIERS
-    x, y, w, h = found[0]["box"]
+    x, y, w, _h = found[0]["box"]
     assert 250 <= x <= 360 and 200 <= y <= 310 and 200 <= w <= 330
     assert idf.logo_model().find(idf.load_grey(bg)) == []
 

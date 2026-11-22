@@ -24,6 +24,22 @@ class Hit:
     conflict_values: list[str] = field(default_factory=list)
 
 
+def stand_in_values(fam, a: Item, b: Item) -> list[tuple[str, str, str]]:
+    """(A, B, value) for a family's stand_in pairs: on an item without type B, its type A value equal to
+    type B on the other item. Values the two items already share within A or within B are left out
+    (their own families score those)."""
+    out = []
+    for ta, tb in fam.stand_in:
+        same = (a.features.get(ta, set()) & b.features.get(ta, set())) | (
+            a.features.get(tb, set()) & b.features.get(tb, set())
+        )
+        for x, y in ((a, b), (b, a)):
+            if x.features.get(tb):
+                continue  # x knows its own B: A is only a claim next to it
+            out += [(ta, tb, v) for v in sorted((x.features.get(ta, set()) & y.features.get(tb, set())) - same)]
+    return out
+
+
 def _within_window(a: Item, b: Item, days: int) -> bool:
     if a.observed is None or b.observed is None:
         return True  # missing data: do not penalise
@@ -86,6 +102,14 @@ def pair_hits(a: Item, b: Item, corpus: Corpus) -> list[Hit]:
                 s = min(1.0, 2.0 * num / den) * min(1.0, len(scored) / fam.min_shared)
             if s > 0:
                 shared_vals += [f"{t}={v}" for _, v in scored[:3]]
+            best = max(best, s)
+        for ta, tb, v in stand_in_values(fam, a, b):
+            if corpus.is_common(ta, v) or corpus.is_common(tb, v):
+                common.append(f"{ta}~{tb}={v}")
+                continue
+            s = min(corpus.rarity(ta, v), corpus.rarity(tb, v))
+            if s > 0:
+                shared_vals.append(f"{ta}~{tb}={v}")
             best = max(best, s)
         if best > 0 or common or conflict:
             hits.append(

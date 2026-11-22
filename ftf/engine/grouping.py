@@ -226,12 +226,15 @@ def candidate_pairs(corpus: Corpus, ids: list[str]) -> list[tuple[str, str]]:
       1. sharing a non-common value of a feature type in such a family (identifiers,
          domains, hosts, files, images, titles, kit traces ...);
       2. sharing one of the most characteristic text terms (near-identical text);
-      3. both having an HTML fingerprint (TLSH), which few materials do.
+      3. both having an HTML fingerprint (TLSH), which few materials do;
+      4. a family's `stand_in` pairs: type A on an item without type B equal to type B on
+         another (a domain under an ad on a screenshot and a page's own domain).
     Corroboration-only families cannot link on their own and create no candidates.
     """
     cfg = corpus.cfg
     linking_types = {t for t, f in cfg.type_to_family.items() if not cfg.families[f].corroboration_only}
     linking_types.add("visual_phash")
+    stand_in = [p for f in cfg.families.values() if not f.corroboration_only for p in f.stand_in]
     wanted = set(ids)
     buckets: dict[tuple[str, str], list[str]] = collections.defaultdict(list)
     for iid in ids:
@@ -240,6 +243,11 @@ def candidate_pairs(corpus: Corpus, ids: list[str]) -> list[tuple[str, str]]:
             for v in it.features[t]:
                 if not corpus.is_common(t, v):
                     buckets[(t, v)].append(iid)
+        for ta, tb in stand_in:
+            own = it.features.get(tb, set())
+            for v in own or it.features.get(ta, set()):  # A only on items lacking B
+                if not (corpus.is_common(ta, v) or corpus.is_common(tb, v)):
+                    buckets[(f"_stand_in:{ta}~{tb}", v)].append(iid)
         terms = sorted(corpus.sim.vec.get(iid, {}).items(), key=lambda kv: -kv[1])[:TEXT_TERMS_PER_ITEM]
         for term, _ in terms:
             buckets[("_text", term)].append(iid)

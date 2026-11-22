@@ -12,7 +12,8 @@ Classical computer vision only (OpenCV, no neural network):
                 versions), Lowe ratio test against all logos at once, RANSAC homography per logo,
                 and a sanity check of the projected logo (convex, not degenerate, big enough).
 
-The reference base lives in data/reference/ (rebuilt by scripts/build_reference.py, not in git):
+The reference base ships in reference/ (licences: reference/ATTRIBUTION.md); a local rebuild by
+scripts/build_reference.py into data/reference/ takes precedence, FTF_REFERENCE_DIR over both:
   faces/<person key>/*.jpg   1-6 freely licensed photos per person (Wikimedia Commons)
   negatives/<key>/*.jpg      other public people: the background class (open-set rejection)
   logos/<brand key>/*.png    rasterised logos
@@ -45,7 +46,12 @@ except ImportError:  # optional dependency (opencv-contrib-python-headless)
     HAVE_CV2 = False
 
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-REFERENCE_DIR = os.environ.get("FTF_REFERENCE_DIR") or os.path.join(HERE, "data", "reference")
+# FTF_REFERENCE_DIR, else a locally rebuilt base (data/reference, scripts/build_reference.py), else the base
+# shipped in the repository (reference/: Wikimedia Commons files, licences in reference/ATTRIBUTION.md)
+_LOCAL_REFERENCE = os.path.join(HERE, "data", "reference")
+REFERENCE_DIR = os.environ.get("FTF_REFERENCE_DIR") or (
+    _LOCAL_REFERENCE if os.path.isdir(os.path.join(_LOCAL_REFERENCE, "faces")) else os.path.join(HERE, "reference")
+)
 
 VERSION = 3
 FACE_SIZE = 112

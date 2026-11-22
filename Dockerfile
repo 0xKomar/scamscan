@@ -19,6 +19,7 @@ COPY config ./config
 COPY scripts ./scripts
 COPY tests ./tests
 COPY app ./app
+COPY reference ./reference
 
 # Python dependencies: core + dev (tests) + discover (Playwright) + vision (opencv-contrib-python-headless)
 # + demo (Streamlit).

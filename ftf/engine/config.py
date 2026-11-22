@@ -30,6 +30,11 @@ class Family:
     exempt_from_common: bool = False  # mass reuse IS the signal (one creative on many throwaway pages)
     identifier: bool = False  # one-to-one ids: never common, always full strength
     level_weights: tuple[tuple[str, float], ...] = ()  # weight from a higher link level up, e.g. (("operator", 1.0),)
+    # id kind: (A, B) pairs where type A stands in for type B on an item that has no B of its own
+    # (a screenshot shows the domain under the ad but not the landing page): A on that item is compared
+    # with B on the other. B may belong to another family; a value both items already share within A or
+    # within B is left to its own family (no double counting).
+    stand_in: tuple[tuple[str, str], ...] = ()
     describe: str = ""
 
     def scale_at(self, level: str) -> float:
@@ -78,10 +83,13 @@ class Config:
                 exempt_from_common=bool(r.get("exempt_from_common", False)),
                 identifier=bool(r.get("identifier", False)),
                 level_weights=tuple((k, float(v)) for k, v in r.get("level_weights", {}).items()),
+                stand_in=tuple((str(x), str(y)) for x, y in r.get("stand_in", ())),
                 describe=r.get("describe", ""),
             )
             if fams[name].tier not in LEVEL_RANK:
                 raise ValueError(f"relation {name}: unknown tier {fams[name].tier}")
+            if fams[name].stand_in and fams[name].kind != "id":
+                raise ValueError(f"relation {name}: stand_in pairs are defined for id families only")
         t2f = {}
         for f in fams.values():
             for t in f.features:

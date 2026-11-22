@@ -19,3 +19,8 @@ __pycache__/
 # offline Python wheels for the Docker image (scripts/build_wheelhouse.sh)
 wheelhouse/*
 !wheelhouse/.gitkeep
+
+# reference base: the files are tracked, the matcher's caches are not
+reference/_index/
+reference/_cache/
+reference/_pool/

@@ -52,7 +52,7 @@ Bez dostępu do PyPI: `uv pip install --offline …` instaluje z lokalnej pamię
 | librsvg (`rsvg-convert`) | rasteryzacja logotypów SVG | `brew install librsvg` | `apt install librsvg2-bin` |
 | Chromium dla Playwright (tylko `discover`) | biblioteka reklam Meta | `.venv/bin/python -m playwright install chromium` | `.venv/bin/python -m playwright install --with-deps chromium` |
 
-Każdy z nich jest opcjonalny: gdy go brak, odpowiednia cecha jest pomijana, a analiza idzie dalej (`--no-video` wyłącza wideo jawnie). Baza referencyjna osób i marek (`data/reference/`, poza gitem) powstaje przez `.venv/bin/python scripts/build_reference.py` (pobiera pliki z Wikimedia Commons).
+Każdy z nich jest opcjonalny: gdy go brak, odpowiednia cecha jest pomijana, a analiza idzie dalej (`--no-video` wyłącza wideo jawnie). Baza referencyjna osób i marek jest w repozytorium i w obrazie Dockera (`reference/`: 38 zdjęć 9 osób, 64 zdjęcia innych osób publicznych jako tło, 18 logotypów; autor i licencja każdego pliku w `reference/ATTRIBUTION.md`). `.venv/bin/python scripts/build_reference.py` odtwarza ją od nowa z Wikimedia Commons do `data/reference/`, która ma wtedy pierwszeństwo.
 
 ### 3. Sprawdzenie
 
@@ -256,7 +256,7 @@ Pełna lista bibliotek, modeli, zbiorów i usług z licencjami i ograniczeniami:
 - FastAPI (MIT), Uvicorn (BSD-3), python-multipart (Apache-2.0), Cytoscape.js (MIT, dołączony);
 - opcjonalnie: Streamlit (Apache-2.0), OpenCV contrib (Apache-2.0), Playwright + Chromium (Apache-2.0 / BSD-3), pyarrow (Apache-2.0), psycopg (LGPL-3.0);
 - programy: Tesseract z modelami LSTM `pol`/`eng` (Apache-2.0), FFmpeg (LGPL/GPL), Chromaprint `fpcalc` (LGPL-2.1+), librsvg `rsvg-convert` (LGPL-2.1+), wszystkie wywoływane jako osobne procesy;
-- baza referencyjna: zdjęcia i logotypy z Wikimedia Commons, licencja każdego pliku w `data/reference/manifest.json`.
+- baza referencyjna: zdjęcia i logotypy z Wikimedia Commons, autor i licencja każdego pliku w `reference/ATTRIBUTION.md` (i `reference/manifest.json`).
 
 Zbiory użyte do testów, nie dołączone do repozytorium:
 - PhreshPhish (CC BY 4.0): z jego niezłośliwych stron powstała lista tła w `config/background/`;

@@ -51,6 +51,9 @@ describe = "Ta sama strona reklamodawcy w Meta lub to samo konto publikujące na
 [families.shared_domain]
 label = "ta sama domena"
 describe = "Ta sama domena strony docelowej."
+[families.claimed_domain]
+label = "domena pod reklamą = domena strony"
+describe = "Domena podpisana pod reklamą (np. odczytana ze zrzutu ekranu) to domena, na której działa strona innego materiału."
 [families.same_offer]
 label = "ta sama oferta lub nazwa kampanii"
 describe = "Ta sama oferta, produkt albo nazwa kampanii."

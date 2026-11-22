@@ -109,3 +109,41 @@ def test_light_polish_stemmer():
     assert stem(fold("inwestycja")) == stem(fold("inwestycjami")) == stem(fold("inwestycji"))
     assert stem("brzoski") == stem("brzoska")
 
+
+def _shot(iid, display):
+    """A screenshot record: only the domain read from under the ad creative."""
+    return Item(
+        id=iid, parent=iid, title="", domain=None, observed=None, features={"ad_display_domain": {display}}, text=""
+    )
+
+
+def _landing(iid, domain):
+    f = {"page_domain": {domain}, "page_reg_domain": {domain}}
+    return Item(id=iid, parent=iid, title="", domain=domain, observed=None, features=f, text="")
+
+
+def test_domain_under_an_ad_meets_the_landing_domain():
+    cfg = Config.load(CFG)
+    items = [_shot("s", "zysk-alpha.example"), _landing("p1", "zysk-alpha.example"), _landing("p2", "inna.example")]
+    c = Corpus(items, cfg)
+    e = edge_at(c.items["s"], c.items["p1"], "campaign", c)
+    assert e.weight > 0 and "claimed_domain" in e.families
+    assert edge_at(c.items["s"], c.items["p2"], "campaign", c).weight == 0
+    g = build_graph(c, "campaign")
+    assert any({"s", "p1"} <= set(m) for m in g.groups)
+
+
+def test_stand_in_does_not_double_count_a_shared_landing_domain():
+    # both pages already share the domain as their own: shared_domain scores it, claimed_domain does not
+    a, b = _landing("a", "d.example"), _landing("b", "d.example")
+    a.features["ad_display_domain"] = {"d.example"}
+    c = Corpus([a, b], Config.load(CFG))
+    assert "claimed_domain" not in edge_at(c.items["a"], c.items["b"], "campaign", c).families
+
+
+def test_caption_is_ignored_when_the_ad_knows_its_landing():
+    # a library ad landing on its own domain but captioned with another (spoofed outlet)
+    ad_item = _landing("ad", "scam.example")
+    ad_item.features["ad_display_domain"] = {"news.example"}
+    c = Corpus([ad_item, _landing("news", "news.example")], Config.load(CFG))
+    assert "claimed_domain" not in edge_at(c.items["ad"], c.items["news"], "campaign", c).families
