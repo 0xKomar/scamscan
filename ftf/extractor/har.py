@@ -38,6 +38,7 @@ class Har:
     bodies: list                       # dicts: url, host, mime, body (bytes), rtype
     routed: bool = False
     redirects: list = field(default_factory=list)   # (status, from_host, to_host) for 3xx responses
+    requests: list = field(default_factory=list)    # (method, url) of every request, for kit.har_kit_features
 
 
 def _is_document(entry: dict) -> bool:
@@ -71,8 +72,10 @@ def parse_har(path: str, rel: str, filed_under: str) -> Har:
     hosts: dict[str, HostStats] = {}
     bodies = []
     redirects = []
+    requests = []
     for e in entries:
         url = e["request"].get("url", "")
+        requests.append((str(e["request"].get("method") or "GET"), url))
         u = urlparse(url)
         host = u.netloc.lower()
         if not host or host == "delivered":
@@ -104,7 +107,7 @@ def parse_har(path: str, rel: str, filed_under: str) -> Har:
                page_url=page_url, doc_hosts={urlparse(u).netloc.lower() for u in live_docs},
                replay=title.startswith("file:") or (bool(docs) and not live_docs),
                started=entries[0].get("startedDateTime") if entries else None, hosts=hosts, bodies=bodies,
-               redirects=redirects)
+               redirects=redirects, requests=requests)
 
 
 def main_document(har: Har) -> tuple[str, bytes] | None:

@@ -81,6 +81,8 @@ class Config:
     # level -> {any_of: families of which one must contribute, when_both: feature types both items
     # must carry for the rule to apply}; a strong key counts only when something independent backs it
     requires: dict = field(default_factory=dict)
+    # optional second opinion for borderline pairs (ftf/judge.py): zone, threshold, levels
+    judge: dict = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: str) -> "Config":
@@ -115,7 +117,7 @@ class Config:
             if lvl not in LEVEL_RANK or r["any_of"] - set(fams):
                 raise ValueError(f"requires.{lvl}: unknown level or families {sorted(r['any_of'] - set(fams))}")
         return cls(fams, raw["scoring"], raw["thresholds"], raw.get("registry", {}), t2f, raw.get("guard", {}),
-                   os.path.abspath(path), requires)
+                   os.path.abspath(path), requires, raw.get("judge", {}))
 
 
 # ---------------------------------------------------------------- items
@@ -434,6 +436,7 @@ class Corpus:
         self.n_sources = len(sources) or 1
         self.common_limit = min(max(min_items, math.ceil(share * self.n_sources)),
                                 cfg.scoring.get("over_correlation_max_items", 10 ** 9))
+        self.judged: dict[tuple[str, str], float] = {}   # filled by ftf.judge when enabled
         self.sim = Similarities(items, int(cfg.scoring.get("text_containment_min_words", 0)),
                                 bool(cfg.scoring.get("text_stemming", False)))
         self.background: dict[str, set[str]] = {}
@@ -599,6 +602,15 @@ def edge_at(a: Item, b: Item, level: str, corpus: Corpus, hits: list[Hit] | None
     unbacked = needs_backing(a, b, level, cfg, hits)
     if vetoed or unbacked or weight < cfg.thresholds[level]:
         weight = 0.0
+        # borderline pair the optional judge said yes to (never overrides a veto)
+        p = corpus.judged.get((a.id, b.id) if a.id < b.id else (b.id, a.id)) if corpus.judged else None
+        if (p is not None and not vetoed and level in cfg.judge.get("levels", ["campaign"])
+                and p >= cfg.judge.get("threshold", 0.5)):
+            lift = round(cfg.thresholds[level] - max(primary + corr + bonus - conflict, 0.0), 3)
+            hits = list(hits) + [Hit("llm_judge", level, False, round(p, 3), lift, [f"p={p:.2f}"], [],
+                                     "Decisions API: same campaign")]
+            fams = fams + ["llm_judge"]
+            weight = cfg.thresholds[level]
     return Edge(a.id, b.id, level, round(max(weight, 0.0), 3), round(primary, 3), round(corr, 3), round(bonus, 3),
                 round(conflict, 3), fams, hits)
 

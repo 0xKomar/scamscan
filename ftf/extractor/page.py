@@ -20,6 +20,7 @@ from bs4 import BeautifulSoup
 
 from ftf.extractor.common import (SECRET_KEYS, STATIC_IMAGE_EXT, UUID_RE, Record, flatten, h16, is_public_host,
                                   js_unescape, norm_asset_name, path_pattern, redact)
+from ftf.extractor import kit
 from ftf.extractor.har import add_cdn_and_push_ids
 
 CAPTURE_ARTIFACT_CLASS = re.compile(r"^(VIpgJd|goog-|skiptranslate|translated-)", re.I)  # Google Translate overlay
@@ -391,3 +392,7 @@ def page_features(rec: Record, p: Page, page_urls: list[str]) -> None:
         aio_features(rec, p, page_urls)
     except Exception as exc:
         rec.error("aio decode", p.label, exc)
+    try:
+        kit.page_kit_features(rec, p.txt, p.text, page_urls, p.saved_from)
+    except Exception as exc:
+        rec.error("kit features", p.label, exc)

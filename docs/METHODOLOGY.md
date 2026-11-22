@@ -108,6 +108,26 @@ Cechy niezależne od kitu (`ftf/generic.py`) działają na każdej stronie, tak�
 - kształt nazwy domeny (styl sylabiczny lub słowny, długość, cyfry, myślniki; pomysł z Infoblox);
 - parametry linku reklamy: krótkie, nielosowe wartości i szablon nazw z zamaskowanymi cyframi (pomysł z raportu Mozo).
 
+**Wizerunki osób i logotypy na obrazach** (`ftf/extractor/identify.py`, cechy `person_face` i `brand_logo`). Działa na zrzutach, obrazach zapisanych ze stroną i 12 klatkach z każdego wideo. Używamy wyłącznie klasycznego widzenia komputerowego z OpenCV, bez sieci neuronowych:
+
+- twarze: detektor kaskadowy Haara (twarz, para oczu do wyrównania), wyrównany wycinek 112×112, histogramy LBP (LBPH) i najbliższy sąsiad. Twarz dostaje nazwisko tylko wtedy, gdy jest wyraźnie bliżej jednej osoby niż każdej innej (`wynik = 1 − d₁/d₂ ≥ 0,12`) i gdy sama odległość jest mała (`d₁ ≤ 65`);
+- logotypy: punkty SIFT logo (także w wersji odwróconej, na kolorowe tło), test Lowe’a na wszystkich logo naraz, homografia RANSAC i kontrola rzutu (wypukły czworokąt, bez silnej perspektywy, co najmniej 12 zgodnych punktów rozłożonych na szerokości logo).
+
+Baza referencyjna (`data/reference/`, poza gitem, odtwarzana przez `scripts/build_reference.py`): 9 osób z `[persons]` w `config/narrative_pl.toml` (1–6 zdjęć na osobę) i 12 marek z `[brands]` (18 plików). Wszystkie pliki pochodzą z Wikimedia Commons na wolnych licencjach (CC BY, CC BY-SA, CC0, domena publiczna); adres, autor i licencja każdego są w `manifest.json`. Zdjęcia przejrzeliśmy ręcznie i usunęliśmy błędne: zdjęcie innej osoby z tej samej kategorii, plakat, zdjęcie z lat 80. Klucze są te same co w warstwie narracji, więc `person_face` i `person_ref` (lub `brand_logo` i `brand_impersonated`) mówią o tym samym. Obie cechy tylko potwierdzają (`narrative_layer`, `brand_impersonation`): tej samej twarzy i tego samego logo używa wielu niezależnych operatorów. Rekord zapisuje w `identities` wynik, plik źródłowy i ramkę, żeby wyjaśnienie mogło podać np. „twarz podobna do: Rafał Brzoska (wynik 0,15)”.
+
+Pomiar (`eval/identify_eval.py`): twarze, zdjęcia odłożone (13) P = 1,00, R = 0,23; leave-one-out na bazie (37) P = 1,00, R = 0,32; 0 z 64 zdjęć 16 innych osób publicznych nazwanych. Progi dobrano na tych samych zdjęciach, więc to górna granica. Na 300 reklamach z biblioteki Meta żadna twarz nie przeszła progu: twarze w tych reklamach to głównie generowane lub nieznane osoby, a kilka twarzy znanych polityków na zrzutach z Sejmu było za małych lub z profilu. **Ocena:** rozpoznawanie twarzy metodą LBPH jest słabe na zdjęciach z reklam; w obecnej postaci daje rzadkie, ale pewne trafienia. Logo: 54% z 231 sztucznych kompozycji (logo wklejone w zdjęcie, obrót, JPEG), 0 błędnych marek, 0 trafień na 77 zdjęciach bez logo.
+
+Pozostałości kitu i odbiorcy leadów (`ftf/extractor/kit.py`) czytamy statycznie z kodu strony, własnych plików JS (także tych nazwanych jak biblioteka, ale bez jej nagłówka) i żądań z HAR. Niczego nie pobieramy ani nie uruchamiamy. Tokeny, klucze, identyfikatory botów i czatów Telegrama, numery WhatsApp, nazwy użytkowników ze ścieżek budowania i adresy map źródeł zapisujemy tylko jako skrót `sha16:` (SHA-256).
+
+- `cdn_repo`, `cdn_repo_pin`: repozytorium GitHuba ładowane przez publiczny CDN (`cdn.jsdelivr.net/gh/<user>/<repo>@<ref>`, raw.githubusercontent, githack). Host CDN dalej jest publiczny; zachowujemy tylko repozytorium i przypiętą wersję.
+- `intl_tel_config`: konfiguracja intl-tel-input (`preferredCountries`, `initialCountry`, `onlyCountries`, `utilsScript`, dostawca `geoIpLookup`); domyślne opcje z pliku biblioteki są pomijane.
+- `geoip_service` (host, szablon ścieżki, nazwy parametrów) i `geoip_key` (skrót klucza API) usług geolokalizacji IP (ipapi.co, ip-api.com, ipinfo.io …).
+- `cloaker_marker` (hideclick, adspect, kclient, keitaro, binom, palladium, magicchecker, trafficarmor, cloakit, imklo), `cloaker_token` (skrót tokenu KClient, `click_api`, strumienia lub klucza cloakera) i `keitaro_tracker` (host trackera).
+- `source_map`, `build_user`: skrót `sourceMappingURL` własnego kodu i nazwy użytkownika ze ścieżki budowania (`/Users/<n>/`, `/home/<n>/`, `C:\Users\<n>\`); nazwy CI i ścieżki `file://` osoby zapisującej stronę są pomijane.
+- `lead_sink`: zewnętrzny adres, który przyjmuje dane z formularza (`<form action>`, fetch/XHR/`$.ajax`/axios w kodzie, żądania POST w HAR, dowolny publiczny `IP:port/ścieżka` w kodzie), jako host[:port] i szablon ścieżki; hosty publiczne, CDN, analityka i własna domena strony są pomijane.
+- `telegram_bot`, `telegram_chat`, `messenger_contact` (`t.me/<nazwa>` jawnie, zaproszenia i numery WhatsApp jako skrót), `crypto_wallet` (BTC i TRON z kontrolą sumy base58check/bech32, ETH) z widocznego tekstu i atrybutów.
+- Do `tracking_id` (`ftf/generic.py`) doszły: AdSense `ca-pub-…`, licznik Yandex Metrica (`ym(N, …)`, `mc.yandex.ru/watch/N`, `yaCounterN`) i piksel TikTok z `events.js?sdkid=`. Ekstraktor zapisuje teraz `tracking_id` także dla MHTML i stron wziętych z HAR.
+
 ### 2.3 Prywatność
 
 - Wartości kluczy wyglądających na sekrety (token, session, fbclid, gclid, clickid, klucze trackera, hashe) oraz tokeny dostępu Meta (`EAA…`) zapisujemy tylko jako skrót `sha16:` (`ftf/extractor/common.py`, `redact`).
@@ -499,6 +519,7 @@ W silniku czas rejestracji (`registration_batch`) i rejestrator z NS (`registrar
 | pytest, httpx (testy) | MIT, BSD-3-Clause | testy |
 | Tesseract (program) | Apache-2.0 | OCR pol+eng |
 | FFmpeg (program) | LGPL-2.1+ / GPL | dekodowanie wideo, uruchamiany jako osobny proces |
+| opencv-contrib-python-headless (opcjonalnie) | Apache-2.0 (kaskady Haara: licencja Intel, BSD-podobna) | twarze (Haar, LBPH) i logotypy (SIFT, RANSAC) |
 
 Nie używamy modeli uczenia maszynowego ani zdalnych API modeli językowych.
 

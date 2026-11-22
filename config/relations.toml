@@ -61,6 +61,16 @@ when_both = ["ad_library_page_id"]
 any_of = ["campaign_id", "same_landing", "shared_page_assets", "shared_visuals", "same_copy", "near_identical_text",
           "reused_image", "similar_html", "same_layout", "same_kit", "shared_backend_host", "same_audio"]
 
+[judge]
+# Optional second opinion (ftf/judge.py, off unless --judge / run param judge): borderline
+# campaign pairs (evidence weight in zone, not linked, not vetoed) are asked once to the OpenAI
+# Decisions API with the engine's computed facts; "yes" (p >= threshold) adds llm_judge evidence.
+# Chosen on gold dev among 6 formats x 3 zones x 2 modes x thresholds; never below the engine
+# on dev or validation for thresholds 0.10..0.60.
+levels = ["campaign"]
+zone = [0.3, 1.5]
+threshold = 0.5
+
 [thresholds]
 page = 0.8
 campaign = 0.8
@@ -308,6 +318,53 @@ kind = "id"
 features = ["favicon_sha256", "favicon_phash"]
 corroboration_only = true
 describe = "Same site icon (favicon)"
+
+[relations.llm_judge]
+# Placeholder family for the optional judge's evidence (no features; added by edge_at when the
+# judge said yes). Listed so explanations can label it.
+tier = "campaign"
+weight = 0.0
+kind = "id"
+features = []
+describe = "Borderline pair confirmed by a language model (OpenAI Decisions API)"
+
+[relations.kit_residue]
+# Rare kit leftovers: a pinned repository on a public CDN (jsDelivr gh:user/repo@ver), a build
+# path user or a source map (hashed). Same kit build, so tooling.
+tier = "tooling"
+weight = 0.8
+kind = "id"
+features = ["cdn_repo_pin", "cdn_repo", "build_user", "source_map"]
+describe = "Same kit leftovers (pinned CDN repository, build path, source map)"
+
+[relations.kit_config]
+# Weak configuration traces of a kit: phone-field config, geo-IP provider, cloaker brand.
+tier = "tooling"
+weight = 0.3
+kind = "set"
+min_shared = 1
+corroboration_only = true
+features = ["intl_tel_config", "geoip_service", "cloaker_marker"]
+describe = "Same kit configuration (phone field, geo-IP service, cloaker)"
+
+[relations.lead_sink]
+# Where the form sends leads (off-site endpoint, Keitaro tracker, messenger contact). A CRM can
+# serve many affiliates (buyer network), so not an identifier: rarity applies.
+tier = "operator"
+weight = 0.9
+kind = "id"
+features = ["lead_sink", "keitaro_tracker", "messenger_contact"]
+describe = "Same lead receiver (form endpoint, Keitaro tracker, messenger contact)"
+
+[relations.operator_secret]
+# One-to-one secrets of an operator account (stored hashed): Telegram bot/chat, crypto wallet,
+# cloaker or geo-IP service token.
+tier = "operator"
+weight = 1.0
+kind = "id"
+identifier = true
+features = ["telegram_bot", "telegram_chat", "crypto_wallet", "cloaker_token", "geoip_key"]
+describe = "Same operator secret (Telegram bot or chat, wallet, cloaker or service token)"
 
 [relations.narrative_layer]
 tier = "campaign"

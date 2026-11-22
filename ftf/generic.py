@@ -34,7 +34,13 @@ TRACKING_PATTERNS = [
     ("fb_pixel", re.compile(r"fbq\(\s*['\"]init['\"]\s*,\s*['\"]?(\d{13,17})")),
     ("fb_pixel", re.compile(r"facebook\.com/tr/?\?id=(\d{13,17})")),
     ("tiktok_pixel", re.compile(r"ttq\.load\(\s*['\"]([A-Z0-9]{15,25})['\"]")),
-    ("yandex_metrika", re.compile(r"\bym\(\s*(\d{6,10})\s*,\s*['\"]init")),
+    ("tiktok_pixel", re.compile(r"analytics\.tiktok\.com/i18n/pixel/events\.js\?(?:[^\"'\s<>]*&)?sdkid=([A-Z0-9]{15,25})\b")),
+    # any ym(<counter>, '<method>') call, the tag/watch URLs and the legacy yaCounter<N> global (DFRLab/Secjuice)
+    ("yandex_metrika", re.compile(r"\bym\(\s*(\d{6,10})\s*,\s*['\"]")),
+    ("yandex_metrika", re.compile(r"mc\.yandex\.(?:ru|com|by|kz|ua|com\.tr)/(?:watch|webvisor)/(\d{6,10})\b")),
+    ("yandex_metrika", re.compile(r"\byaCounter(\d{6,10})\b")),
+    # AdSense publisher id (adsbygoogle client=, data-ad-client=, google_ad_client)
+    ("adsense", re.compile(r"\b(ca-pub-\d{10,20})\b")),
     ("clarity", re.compile(r"clarity\.ms/tag/([a-z0-9]{8,12})")),
     ("hotjar", re.compile(r"\bhjid\s*:\s*(\d{5,9})")),
     ("captcha_sitekey", re.compile(r"data-sitekey=['\"]([0-9A-Za-z_\-]{20,60})['\"]")),

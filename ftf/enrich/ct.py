@@ -15,8 +15,13 @@ Two features (more_ideas.md item 5; Infoblox / PhishLumos pivot on certificates)
 
 Cache records (data/ct_cache.json, gitignored):
 
-  {"status": 200, "fetched": "...", "certs": [{"issuer": "Let's Encrypt R11",
-   "not_before": "2026-10-08T17:44:04", "n_names": 2, "domains": ["a.example"]}]}
+  {"status": 200, "fetched": "...", "rows": [{"issuer_ca_id": ..., "issuer_name": "...",
+   "common_name": "...", "name_value": "...", "not_before": "...", "entry_timestamp": "...",
+   "serial_number": "..."}]}
+
+The raw crt.sh rows (trimmed to these fields, at most MAX_ROWS per domain) are kept so the
+filters below can change without asking crt.sh again. Platform apexes (netlify.app,
+translate.goog ...) are never looked up: their certificates belong to the platform.
 
 status is the HTTP status, -1 for a network error, 206 for a cut-off JSON answer read in part.
 Only 200 is cached; anything else is retried on the next run. crt.sh is slow and often answers
@@ -43,6 +48,12 @@ DEFAULT_CACHE = os.path.join(os.path.dirname(_RDAP_CACHE), "ct_cache.json")
 CRTSH_URL = "https://crt.sh/?q={q}&output=json"
 USER_AGENT = "follow-the-fake/0.1 (ct lookup)"
 
+MAX_ROWS = 600              # earliest 100 + latest 500 rows; big media domains have thousands
+ROW_FIELDS = ("issuer_ca_id", "issuer_name", "common_name", "name_value", "not_before", "entry_timestamp",
+              "serial_number")
+PLATFORM_APEX = re.compile(r"^(translate\.goog|blogspot\.[a-z.]+|r2\.dev|wixsite\.com|myshopify\.com|"
+                           r"weebly\.com|webflow\.io|carrd\.co|glitch\.me|onrender\.com|azurewebsites\.net)$")
+_HOSTNAME = re.compile(r"^(\*\.)?[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
 MAX_SAN_NAMES = 20            # more names than this: shared hosting or CDN bundle
 MAX_LE_DOMAINS = 5            # Let's Encrypt cert for more registered domains: multi-tenant hosting
 BUCKET_MIN = 10
@@ -70,7 +81,9 @@ def _reg(name: str) -> str | None:
 
 
 def _issuer_short(issuer_name: str) -> str:
-    parts = dict(p.strip().split("=", 1) for p in (issuer_name or "").split(",") if "=" in p)
+    # "C=PL, O=Firma sp. z o.o., CN=CA 1": values may hold commas, so split before each KEY=
+    parts = {k: v.strip().strip('"').rstrip(",").strip()
+             for k, v in re.findall(r"(?:^|,\s*)([A-Za-z]+)=((?:[^,]|,(?!\s*[A-Za-z]+=))*)", issuer_name or "")}
     return " ".join(x for x in (parts.get("O"), parts.get("CN")) if x) or issuer_name or "?"
 
 
@@ -100,11 +113,19 @@ def summarise(rows: list[dict]) -> list[dict]:
         if not isinstance(r, dict):
             continue
         key = (r.get("issuer_ca_id"), r.get("serial_number") or r.get("id"))
-        names = {n.strip().lower() for n in str(r.get("name_value") or "").split("\n") if n.strip()}
-        if r.get("common_name"):
-            names.add(str(r["common_name"]).strip().lower())
+        # TLS host names only: an identity search also returns S/MIME certificates (e-mail, org name)
+        names = {n.strip().lower() for n in str(r.get("name_value") or "").split("\n")}
+        names.add(str(r.get("common_name") or "").strip().lower())
+        names = {n for n in names if _HOSTNAME.match(n)}
+        if not names:
+            continue
+        nb = str(r.get("not_before") or "")
+        # CAs that date certificates at midnight say nothing about the hour: use the log entry time
+        when = r.get("entry_timestamp") if nb.endswith("T00:00:00") and r.get("entry_timestamp") else nb
         c = certs.setdefault(key, {"issuer": _issuer_short(r.get("issuer_name") or ""),
-                                   "not_before": r.get("not_before"), "names": set()})
+                                   "not_before": when or None, "names": set()})
+        if when and (not c["not_before"] or when < c["not_before"]):
+            c["not_before"] = when
         c["names"] |= names
     out = []
     for c in certs.values():
@@ -113,6 +134,18 @@ def summarise(rows: list[dict]) -> list[dict]:
         out.append({**c, "n_names": len(names), "cdn": cdn,
                     "domains": sorted({d for d in map(_reg, names) if d})[:MAX_SAN_NAMES + 1]})
     return sorted(out, key=lambda c: (c.get("not_before") or "", c["issuer"]))
+
+
+def _trim(rows: list) -> list[dict]:
+    rows = sorted((r for r in rows if isinstance(r, dict)), key=lambda r: str(r.get("entry_timestamp") or ""))
+    if len(rows) > MAX_ROWS:
+        rows = rows[:100] + rows[-(MAX_ROWS - 100):]
+    return [{k: r.get(k) for k in ROW_FIELDS if r.get(k) is not None} for r in rows]
+
+
+def is_platform(domain: str) -> bool:
+    from ftf.generic import is_shared_host
+    return bool(PLATFORM_APEX.match(domain) or is_shared_host(domain))
 
 
 class Ct:
@@ -148,11 +181,11 @@ class Ct:
             if status == 200:
                 try:
                     rows = json.loads(body or b"[]")
-                    return {"status": 200, "fetched": _now(), "certs": summarise(rows if isinstance(rows, list) else [])}
+                    return {"status": 200, "fetched": _now(), "rows": _trim(rows if isinstance(rows, list) else [])}
                 except ValueError:
                     rows = _parse_partial(body)
                     if rows:
-                        best = {"status": 206, "fetched": _now(), "certs": summarise(rows)}
+                        best = {"status": 206, "fetched": _now(), "rows": _trim(rows)}
                     else:
                         best = {"status": -2, "fetched": _now()}
             elif best.get("status") != 206:
@@ -165,6 +198,8 @@ class Ct:
         """domain -> record for every domain given; network only for domains not cached."""
         out: dict[str, dict] = {}
         for d in sorted({_clean(d) for d in domains} - {None}):
+            if is_platform(d):
+                continue
             cached = self.cache["domains"].get(d)
             if cached is not None:
                 out[d] = cached
@@ -194,13 +229,17 @@ def usable_for_san(cert: dict) -> bool:
 
 
 def features_for(domain: str, rec: dict) -> dict[str, set[str]]:
+    """cert_san_shared from every certificate of the domain; cert_batch from its first one only
+    (renewals of long-lived sites coincide by chance; the batch that matters is at set-up)."""
     san, batch = set(), set()
-    for c in rec.get("certs") or []:
-        if domain not in (c.get("domains") or ()):
-            continue                                  # crt.sh full-text hit on another name
+    certs = [c for c in summarise(rec.get("rows") or [])
+             if domain in (c.get("domains") or ())]  # crt.sh full-text hits on other names dropped
+    for c in certs:
         if usable_for_san(c):
             san.update(c["domains"])
-        if not c.get("cdn") and c.get("not_before"):
+    first = [c for c in certs if not c.get("cdn") and c.get("not_before")][:1]
+    for c in first:
+        if True:
             b0, b5 = _bucket(c["not_before"]), _bucket(c["not_before"], 5)
             if b0:
                 batch.add(f"{c['issuer']} @ {b0}")

@@ -43,7 +43,7 @@ def tally(results, min_score, max_dist):
             n += 1
             continue
         (k1, d1), (_, d2) = sorted(d.items(), key=lambda kv: kv[1])[:2]
-        if 1 - d1 / d2 >= min_score and d1 <= max_dist:
+        if k1 != idf.BACKGROUND and 1 - d1 / d2 >= min_score and d1 <= max_dist:
             if k1 == truth:
                 c += 1
             else:
@@ -59,16 +59,23 @@ def faces() -> None:
     neg = crops("negatives")
     print(f"base: {len(base)} faces of {len({k for k, _, _ in base})} people; held-out photos {len(held)}; "
           f"negative photos {len(neg)} of {len({k for k, _, _ in neg})} people")
-    model = idf.FaceModel([c for _, _, c in base], [k for k, _, _ in base])
+    bg = [(idf.BACKGROUND, p, c) for _, p, c in neg if c is not None]
+
+    def model_of(items):
+        return idf.FaceModel([c for _, _, c in items], [k for k, _, _ in items])
+    model = model_of(base + bg)
     r_held = [(k, model.distances(c) if c is not None else {}) for k, _, c in held]
-    r_neg = [(None, model.distances(c) if c is not None else {}) for _, _, c in neg]
+    # negatives: background without the tested person (leave-one-person-out)
+    r_neg = []
+    for person in sorted({k for k, _, _ in neg}):
+        m = model_of(base + [(idf.BACKGROUND, p, c) for k, p, c in neg if c is not None and k != person])
+        r_neg += [(None, m.distances(c)) for k, _, c in neg if k == person and c is not None]
     r_loo = []
     for i, (k, _, c) in enumerate(base):
         rest = [b for j, b in enumerate(base) if j != i]
         if sum(1 for kk, _, _ in rest if kk == k) == 0:
             continue
-        m = idf.FaceModel([x for _, _, x in rest], [kk for kk, _, _ in rest])
-        r_loo.append((k, m.distances(c)))
+        r_loo.append((k, model_of(rest + bg).distances(c)))
     print(f"faces detected: held-out {sum(1 for _, _, c in held if c is not None)}/{len(held)}, "
           f"negatives {sum(1 for _, _, c in neg if c is not None)}/{len(neg)}")
     print("min_score max_dist | held-out P R (correct/wrong/total) | LOO P R | negatives FP")
@@ -82,8 +89,8 @@ def faces() -> None:
         print(f"{s:.2f} {m:g} | {row[0]} | {row[1]} | {w}/{t}{mark}")
     # distance distributions, for calibrating FACE_MAX_DIST
     same = [d[k] for k, d in r_loo + r_held if d and k in d]
-    other = [v for k, d in r_loo + r_held for kk, v in d.items() if kk != k]
-    negd = [min(d.values()) for _, d in r_neg if d]
+    other = [v for k, d in r_loo + r_held for kk, v in d.items() if kk not in (k, idf.BACKGROUND)]
+    negd = [min(v for kk, v in d.items() if kk != idf.BACKGROUND) for _, d in r_neg if d]
     for name, xs in (("same person", same), ("other person", other), ("negative (nearest)", negd)):
         if xs:
             print(f"{name}: distance median {np.median(xs):.1f}, p10 {np.percentile(xs, 10):.1f}, "

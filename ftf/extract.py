@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import unquote_to_bytes, urlparse
 
 from ftf.extractor import assets as assets_mod
-from ftf.extractor import coverage, media
+from ftf.extractor import coverage, kit, media
 from ftf.extractor.common import Record, norm_asset_name
 from ftf.extractor.har import Har, har_features, main_document, parse_har
 from ftf.extractor.items import Item, discover, file_kind
@@ -212,12 +212,20 @@ def extract_item(item: Item, hars: list[Har], har_errors: list[str], ctx: Contex
             har_features(rec, har, page_urls)
         except Exception as exc:
             rec.error("har features", har.rel, exc)
+        try:
+            kit.har_kit_features(rec, har.requests, page_urls)
+        except Exception as exc:
+            rec.error("kit har", har.rel, exc)
     files: list[assets_mod.Asset] = []
     try:
         files = [a for d in item.asset_dirs for a in assets_mod.files_in(d, "files")] + mhtml_parts
         files += [assets_mod.Asset(urlparse(b["url"]).path.rsplit("/", 1)[-1] or "index", b["body"], b["host"], "har", None)
                   for h in hars for b in h.bodies if b["rtype"] != "document"]
         css, js = assets_mod.asset_features(rec, files, ctx.rel, icon_names(pages))
+        kit.js_kit_features(rec, js, page_urls, assets_mod.disguised_js(files))
+        for a in files:
+            if a.url:
+                kit.url_kit_features(rec, a.url)
         inline_icons(rec, pages)
         rec.info["fuzzy"] = assets_mod.fuzzy_hashes(pages[0].txt if pages else None, css, js)
     except Exception as exc:
@@ -252,6 +260,7 @@ def extract_item(item: Item, hars: list[Har], har_errors: list[str], ctx: Contex
         except Exception as exc:
             rec.error("info.json", ctx.rel(path), exc)
     url_features(rec, page_urls)
+    kit.drop_first_party_sinks(rec, page_urls)
     return rec.to_json()
 
 

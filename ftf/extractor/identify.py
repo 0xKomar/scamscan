@@ -5,14 +5,16 @@ Classical computer vision only (OpenCV, no neural network):
   person_face   Haar cascade face detection (frontal face + eyes for alignment and as a check that
                 the box is a face), aligned 128x128 grey crops, LBPH (local binary pattern
                 histograms) nearest neighbour over the reference photos. A face is named only when
-                its distance is below a strict threshold AND clearly closer to one person than to
-                any other (margin), so a lookalike or an unknown face stays unnamed.
+                distance is small AND it is clearly closer to one person than to any other person
+                or to a background set of other public people, so a lookalike or an unknown face
+                stays unnamed.
   brand_logo    SIFT keypoints of the reference logos (plain and inverted, for white-on-colour
                 versions), Lowe ratio test against all logos at once, RANSAC homography per logo,
                 and a sanity check of the projected logo (convex, not degenerate, big enough).
 
 The reference base lives in data/reference/ (rebuilt by scripts/build_reference.py, not in git):
-  faces/<person key>/*.jpg   3-8 freely licensed photos per person (Wikimedia Commons)
+  faces/<person key>/*.jpg   1-6 freely licensed photos per person (Wikimedia Commons)
+  negatives/<key>/*.jpg      other public people: the background class (open-set rejection)
   logos/<brand key>/*.png    rasterised logos
   manifest.json              source URL, author and licence of every file
 Keys are the same as in config/narrative_pl.toml ([persons], [brands]), so `person_face` and
@@ -41,7 +43,7 @@ except ImportError:  # optional dependency (opencv-contrib-python-headless)
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REFERENCE_DIR = os.environ.get("FTF_REFERENCE_DIR") or os.path.join(HERE, "data", "reference")
 
-VERSION = 1
+VERSION = 2
 FACE_SIZE = 112
 EYE_DIST = 0.5              # eye distance / crop width after alignment
 EYE_Y = 0.35                # eye height / crop height after alignment
@@ -52,6 +54,7 @@ MAX_SIDE = 1600              # images are scaled down to this longer side before
 # clearly nearer one person than any other. score = 1 - d(best person) / d(second person), 0 = tie.
 # Thresholds from eval/identify_eval.py (no wrong name and no negative face named on the reference).
 FACE_MIN_SCORE = 0.08
+BACKGROUND = "_other"        # label of the background faces (never reported)
 FACE_MAX_DIST = 65.0         # and the best distance itself must be small (other people sit at ~72, same person ~66)
 LOGO_WIDTH = 400
 LOGO_RATIO = 0.75
@@ -225,21 +228,25 @@ class FaceModel:
         score = 1 - d1 / d2 if d2 > 0 else 0.0
         res = dict(value=name, score=round(score, 3), distance=round(d1, 1), runner_up=second,
                    runner_up_distance=round(d2, 1))
-        return res if score >= min_score and d1 <= max_dist else None
+        return res if name != BACKGROUND and score >= min_score and d1 <= max_dist else None
 
 
 @functools.lru_cache(maxsize=1)
 def face_model() -> FaceModel | None:
+    """LBPH over the reference people plus a background class of other public people
+    (data/reference/negatives/): a face nearest to the background is not named, and a reference
+    person must also beat the background by the score margin (open-set rejection)."""
     crops, keys = [], []
-    for key, path in _files("faces"):
-        try:
-            crop = reference_face(path)
-        except Exception:
-            crop = None
-        if crop is not None:
-            crops.append(crop)
-            keys.append(key)
-    return FaceModel(crops, keys) if len(set(keys)) >= 2 else None
+    for sub in ("faces", "negatives"):
+        for key, path in _files(sub):
+            try:
+                crop = reference_face(path)
+            except Exception:
+                crop = None
+            if crop is not None:
+                crops.append(crop)
+                keys.append(key if sub == "faces" else BACKGROUND)
+    return FaceModel(crops, keys) if len(set(keys) - {BACKGROUND}) >= 2 else None
 
 
 # ---------------------------------------------------------------- logos

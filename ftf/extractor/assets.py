@@ -33,6 +33,7 @@ class Asset:
     host: str | None
     origin: str          # saved | capture | har | mhtml
     path: str | None     # file on disk, when there is one
+    url: str | None = None   # where it was loaded from (MHTML Content-Location, HAR request URL)
 
 
 def files_in(folder: str, origin: str) -> list[Asset]:
@@ -62,7 +63,7 @@ def mhtml_parts(raw: bytes) -> tuple[str | None, bytes | None, list[Asset]]:
             html, page_url = body, page_url or loc
             continue
         name = urlparse(loc).path.rsplit("/", 1)[-1] or "part"
-        assets.append(Asset(name, body, urlparse(loc).netloc.lower() or None, "mhtml", None))
+        assets.append(Asset(name, body, urlparse(loc).netloc.lower() or None, "mhtml", None, loc or None))
     return page_url, html, assets
 
 
@@ -72,6 +73,20 @@ def is_library(name: str, body: bytes | None, host: str | None) -> bool:
     if LIB_RE.search(os.path.basename(name)):
         return True
     return body is not None and bool(LIB_CONTENT.search(body[:3000]))
+
+
+def disguised_js(assets: list[Asset]) -> list[str]:
+    """JS files that look like a library only by their file name (e.g. a kit script saved as lazysizes.min.js):
+    not from a public host and without a library banner. Kit features read them; asset hashes do not."""
+    out = []
+    for a in assets:
+        name = norm_asset_name(a.name)
+        if len(a.body) < 64 or (a.host and is_public_host(a.host)) or not LIB_RE.search(os.path.basename(name)):
+            continue
+        if LIB_CONTENT.search(a.body[:3000]) or not _is_js(name, a.body):
+            continue
+        out.append(a.body.decode("utf-8", "replace"))
+    return out
 
 
 def _is_css(name: str, body: bytes) -> bool:

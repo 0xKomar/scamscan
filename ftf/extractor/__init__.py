@@ -7,6 +7,7 @@ The command line lives in ftf/extract.py. Modules:
 - page:     HTML features (text, trackers, window.aio, Binom, forms, scripts, URLs).
 - assets:   page files (saved *_files, capture resources, HAR bodies, MHTML parts).
 - urls:     features of the landing URL (domain, parameter schema, ad-platform ids).
+- kit:      kit leftovers (pinned CDN repos, intl-tel config, geo-IP, cloakers, build paths) and lead sinks.
 - images:   perceptual hashes with a size/entropy filter, provenance metadata.
 - ocr:      tesseract wrapper and ad-field parsing (advertiser, CTA, library id, domains).
 - video:    frame sampling, ad-region crop, frame hashes, on-screen text, per-file cache.

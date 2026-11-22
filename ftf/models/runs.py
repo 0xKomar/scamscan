@@ -32,6 +32,8 @@ class RunParams(BaseModel):
     rdap: str | None = None
     rdap_live: bool = False       # look up domains missing from `rdap` over RDAP (cached under data/)
     rdap_offline: bool = False    # registration data from that cache only
+    judge: bool = False           # optional Decisions API second opinion for borderline pairs (ftf/judge.py)
+    judge_all: bool = False       # also send non-public materials to the judge
     config: str
     state: str | None = None
     no_video: bool = False

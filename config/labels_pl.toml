@@ -67,6 +67,21 @@ describe = "Ten sam klucz afiliacyjny, strumień cloakera lub instalacja tracker
 [families.registrar_ns]
 label = "ten sam rejestrator i serwery DNS"
 describe = "Ta sama para rejestrator i serwery nazw (częsty zbieg okoliczności, tylko potwierdza)."
+[families.kit_residue]
+label = "te same pozostałości kitu"
+describe = "To samo przypięte repozytorium kitu na CDN, ta sama ścieżka budowania lub mapa źródeł."
+[families.kit_config]
+label = "ta sama konfiguracja kitu"
+describe = "Ta sama konfiguracja pola telefonu, usługa geolokalizacji IP lub znacznik cloakera; tylko potwierdza."
+[families.lead_sink]
+label = "ten sam odbiorca leadów"
+describe = "Ten sam zewnętrzny adres przyjmujący dane z formularza, tracker Keitaro lub kontakt w komunikatorze."
+[families.operator_secret]
+label = "ten sam sekret operatora"
+describe = "Ten sam bot lub czat Telegrama, portfel kryptowalutowy albo token cloakera lub usługi (przechowywane jako skrót)."
+[families.llm_judge]
+label = "drugie zdanie modelu językowego"
+describe = "Para z pogranicza, którą model językowy (OpenAI Decisions API) ocenił jako tę samą kampanię na podstawie faktów wyliczonych przez silnik. Opcjonalne, domyślnie wyłączone."
 [families.same_favicon]
 label = "ta sama ikona strony"
 describe = "Ta sama ikona strony (favicon), także po przekodowaniu; klony serwisów kopiują ikonę podrabianego portalu, więc wskazuje szablon, nie kampanię. Tylko potwierdza."
@@ -164,6 +179,21 @@ label = "ten sam schemat przekierowań"
 describe = "Ten sam układ przekierowań między domenami."
 
 [features]
+cdn_repo = "repozytorium kitu na CDN"
+cdn_repo_pin = "przypięta wersja repozytorium"
+intl_tel_config = "konfiguracja pola telefonu"
+geoip_service = "usługa geolokalizacji IP"
+geoip_key = "klucz usługi geolokalizacji (skrót)"
+cloaker_marker = "znacznik cloakera"
+cloaker_token = "token cloakera (skrót)"
+keitaro_tracker = "tracker Keitaro"
+source_map = "mapa źródeł (skrót)"
+build_user = "użytkownik ze ścieżki budowania (skrót)"
+lead_sink = "odbiorca leadów"
+telegram_bot = "bot Telegrama (skrót)"
+telegram_chat = "czat Telegrama (skrót)"
+messenger_contact = "kontakt w komunikatorze"
+crypto_wallet = "portfel kryptowalutowy"
 favicon_phash = "ikona strony (hash percepcyjny)"
 nameserver_set = "zestaw serwerów nazw (DNS)"
 registrar = "rejestrator domeny"
