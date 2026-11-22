@@ -69,10 +69,6 @@ def load_corpus(args) -> Corpus:
 
 def cmd_build(args) -> None:
     corpus = load_corpus(args)
-    if getattr(args, "judge", False):
-        from ftf.judge import judge
-
-        print("[judge]", judge(corpus, include_private=args.judge_all))
     os.makedirs(args.out, exist_ok=True)
     state = {}
     if args.state and os.path.exists(args.state):
@@ -199,13 +195,6 @@ def main(argv: list[str] | None = None) -> None:
         "--ct-live", action="store_true", help="certificate features from crt.sh (only domain names leave; cached)"
     )
     p.add_argument("--ct-offline", action="store_true", help="certificate features from the crt.sh cache only")
-    p.add_argument(
-        "--judge",
-        action="store_true",
-        help="ask the OpenAI Decisions API about borderline campaign pairs (needs OPENAI_API_KEY; public "
-        "materials only unless --judge-all; cached)",
-    )
-    p.add_argument("--judge-all", action="store_true", help="with --judge: also send non-public materials")
     p.add_argument("--data", help="root of the raw materials the feature records point to")
     p.add_argument("--config", default=os.path.join(HERE, "config", "relations.toml"))
     p.add_argument("--out", default=os.path.join(HERE, "out"))

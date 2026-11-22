@@ -8,13 +8,65 @@ Narzędzie łączy pojedyncze podejrzane reklamy i strony docelowe w kampanie os
 - Miejsce na interfejs i przykładowe odpowiedzi API: [frontend/](frontend/)
 - Wagi i rodziny dowodów (jedno miejsce strojenia): [config/relations.toml](config/relations.toml), czyli model domyślny z 15 rodzinami; pełny model z 43 rodzinami jest w [config/relations_full.toml](config/relations_full.toml) (porównanie w `docs/METHODOLOGY.md`, 5.3a)
 
-## Szybki start
+- Lista wymagań zadania z dowodem spełnienia każdego: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
+
+## Instalacja
+
+Wymagania: Python 3.11+ (testowane na 3.13), macOS lub Linux. Bez kluczy API i bez sieci działa wszystko poza wyszukiwaniem w bibliotece reklam Meta i opcjonalnym wzbogacaniem (RDAP, crt.sh).
+
+### 1. Środowisko i pakiet
 
 ```bash
-uv venv .venv
-uv pip install --python .venv/bin/python -e ".[dev]"
-# OCR i wideo: brew install tesseract tesseract-lang ffmpeg   (Linux: tesseract-ocr tesseract-ocr-pol ffmpeg)
+# z uv (zalecane)
+uv venv --python 3.13 .venv
+uv pip install --python .venv/bin/python -e ".[dev,demo]"
 
+# albo zwykłym pip
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev,demo]"
+```
+
+Dodatki (`extras`) instaluje się tak samo, np. `-e ".[dev,demo,vision,discover]"`:
+
+| Dodatek | Co włącza | Bez niego |
+|---|---|---|
+| *(rdzeń)* | ekstrakcja, graf dowodów, wyjaśnienia, API i wbudowany interfejs pod `/` | – |
+| `dev` | pytest, httpx, ruff, import-linter, ty, pre-commit | brak testów i bramek jakości |
+| `demo` | Streamlit 1.54.0 (`app/streamlit_app.py`) | zostaje wbudowany interfejs pod `http://localhost:8000/` |
+| `vision` | OpenCV contrib: twarze i logotypy z bazy referencyjnej | cechy `person_face`, `brand_logo` nie powstają |
+| `discover` | Playwright: wyszukiwanie w bibliotece reklam Meta | brak wyszukiwania i harmonogramu |
+| `datasets` | pyarrow: adaptery zbiorów publicznych (parquet) | brak `ftf/adapters` na parquet |
+| `postgres` | psycopg: wspólna baza Postgres/Supabase | baza SQLite w `data/ftf.db` |
+
+Bez dostępu do PyPI: `uv pip install --offline …` instaluje z lokalnej pamięci podręcznej uv, a obraz Dockera przyjmuje lustro przez `--build-arg PIP_INDEX_URL=…`.
+
+### 2. Programy systemowe
+
+| Program | Do czego | macOS (Homebrew) | Debian/Ubuntu |
+|---|---|---|---|
+| Tesseract + modele `pol`, `eng` | OCR zrzutów, kreacji i napisów w wideo | `brew install tesseract tesseract-lang` | `apt install tesseract-ocr tesseract-ocr-pol tesseract-ocr-eng` |
+| FFmpeg | klatki i dźwięk z wideo | `brew install ffmpeg` | `apt install ffmpeg` |
+| Chromaprint (`fpcalc`) | odcisk dźwięku reklam wideo | `brew install chromaprint` | `apt install libchromaprint-tools` |
+| librsvg (`rsvg-convert`) | rasteryzacja logotypów SVG | `brew install librsvg` | `apt install librsvg2-bin` |
+| Chromium dla Playwright (tylko `discover`) | biblioteka reklam Meta | `.venv/bin/python -m playwright install chromium` | `.venv/bin/python -m playwright install --with-deps chromium` |
+
+Każdy z nich jest opcjonalny: gdy go brak, odpowiednia cecha jest pomijana, a analiza idzie dalej (`--no-video` wyłącza wideo jawnie). Baza referencyjna osób i marek (`data/reference/`, poza gitem) powstaje przez `.venv/bin/python scripts/build_reference.py` (pobiera pliki z Wikimedia Commons).
+
+### 3. Sprawdzenie
+
+```bash
+.venv/bin/python -m pytest -q          # 137 testów na syntetycznych materiałach, offline
+.venv/bin/python -m ftf.pipeline --data tests/fixtures/materials --database none --no-video
+```
+
+### 4. Konfiguracja
+
+- `config/relations.toml`: rodziny dowodów, wagi, progi (jedno miejsce strojenia).
+- Zmienne środowiskowe: `FTF_RUNS_DIR` (przebiegi, domyślnie `./runs`), `FTF_ALLOWED_ROOTS` (foldery, z których API może czytać), `FTF_DATABASE_URL` (Postgres zamiast SQLite), `FTF_API_URL` (adres API dla Streamlit), `OPENAI_API_KEY` (tylko funkcje opcjonalne, niżej).
+
+## Uruchomienie
+
+```bash
 # 1) cała analiza na materiałach (folder tylko do odczytu)
 .venv/bin/python -m ftf.pipeline --data /ścieżka/do/materiałów --no-video
 #    -> runs/<run_id>/01_ingest ... 06_report, run.json (przepływ danych)
@@ -24,9 +76,28 @@ uv pip install --python .venv/bin/python -e ".[dev]"
 #    http://localhost:8000/      interfejs: przepływ danych, kampanie, graf, wyjaśnienia, nowy materiał, biblioteka Meta
 #    http://localhost:8000/docs  dokumentacja API
 
-# 3) testy na danych syntetycznych
-.venv/bin/python -m pytest
+# 3) interfejs demo dla jury (Streamlit, cienki klient API z punktu 2)
+FTF_API_URL=http://localhost:8000 .venv/bin/streamlit run app/streamlit_app.py
+#    http://localhost:8501   scenariusz: docs/DEMO.md
 ```
+
+### Ocena na nowym zbiorze (dla jury)
+
+Jedno polecenie: baza (materiały już przeanalizowane, np. zbiór przykładowy) i folder nowych materiałów w tym samym układzie co materiały organizatora (każdy folder najwyższego poziomu to materiał; folder z kilkoma zapisami stron daje kilka materiałów).
+
+```bash
+.venv/bin/python -I -m ftf.assess --base /ścieżka/do/materiałów_bazowych --new /ścieżka/do/nowych_materiałów \
+    --out out/assess --level campaign --no-video
+# gotowe rekordy cech zamiast surowych materiałów:
+.venv/bin/python -I -m ftf.assess --base-features out/features --new-features DIR --out out/assess
+```
+
+- Każdy nowy materiał dostaje decyzję względem kampanii bazy: `attach` (dołącz do kampanii), `ambiguous` (dwie kampanie zbyt blisko siebie, decyzja analityka) albo `new` (nie łączyć z żadną).
+- Decyzja dla każdego materiału zapada w korpusie „baza + ten jeden materiał”, więc wynik nie zależy od tego, ile nowych materiałów przyszło naraz (to samo co tryb pojedynczy `eval/stress.py`).
+- Nowe materiały powiązane tylko ze sobą wracają jako jedna proponowana grupa (`NEW-01`, …); do tego jednego kroku służy korpus „baza + wszystkie nowe”.
+- Pusty, nieczytelny lub uszkodzony materiał nie zatrzymuje oceny: wraca jako `new` z opisem błędu. Dokładne duplikaty są oznaczone w kolumnie `duplicate_of`.
+- Wyniki w `--out`: `results.csv` i `results.jsonl` (materiał, decyzja, id kampanii, wynik, wynik drugiej kampanii, proponowana grupa, 3 najważniejsze rodziny dowodów z wartościami, zdanie wyjaśnienia po polsku), `summary.md` (liczby, tabela per kampania, materiały uznane za nowe), `base/graph.json` i `base/report.md` (kampanie bazy). `--level all` ocenia na wszystkich poziomach powiązań.
+- Kontrola na zbiorze przykładowym (podział 8 baza / 5 nowe, oczekiwania z `eval/truth.json`): `.venv/bin/python -I eval/assess_split.py --features out/features`; na wariantach syntetycznych: `--synth <wynik eval/synth.py> --variant by_identifiers`.
 
 ### Docker
 
@@ -38,6 +109,8 @@ curl -s localhost:8000/api/health
 - `api`: API i interfejs na porcie 8000. Materiały są montowane tylko do odczytu pod `/materials`, przebiegi w wolumenie `runs`, baza i wyniki wyszukiwania w wolumenie `data` (`/app/data`).
 - `scheduler`: co 6 godzin (`DISCOVER_EVERY`, z losowym przesunięciem) przeszukuje bibliotekę reklam Meta (`python -m ftf.discover.run_once --every 6h`) w headless Chromium z obrazu. Gdy Meta zablokuje sesję, kończy pracę zamiast ponawiać. Znalezione reklamy analizuje się przyciskiem „Analizuj znalezione reklamy” albo przebiegiem na `/app/data/discover/features`.
 - Bez harmonogramu: `docker compose up api`.
+- Obraz zawiera rdzeń, `dev` i `discover` (z Chromium), Tesseract `pol`+`eng` i FFmpeg. Nie zawiera Streamlit, OpenCV (`vision`), `fpcalc` ani `rsvg-convert`: interfejs w kontenerze to wbudowana strona pod `http://localhost:8000/`, a Streamlit uruchamia się na hoście z `FTF_API_URL=http://localhost:8000`.
+- Sieć bez dostępu do domyślnych serwerów: `DEBIAN_MIRROR=ftp.de.debian.org PIP_INDEX_URL=https://<lustro>/simple docker compose build`.
 
 ### Demo dla jury (5 minut)
 
@@ -90,7 +163,8 @@ frontend/          interfejs (do zbudowania) + fixtures odpowiedzi API
 | `python -m ftf.run build --features FEATURES --out OUT` | tylko graf i grupy |
 | `python -m ftf.run eval --features FEATURES --truth eval/truth.json` | ocena: wyjmowanie po jednym materiale i po całej kampanii |
 | `python -m ftf.run assign --features FEATURES --item ID` | przypisanie jednego materiału względem reszty |
-| `python -m ftf.discover.run_once --keyword K --every 6h` | cykliczne wyszukiwanie w bibliotece reklam Meta (wymaga `.[discover]` i `playwright install chromium`) |
+| `python -I -m ftf.assess --base DIR --new DIR --out OUT` | ocena folderu nowych materiałów względem bazy (sekcja „Ocena na nowym zbiorze”) |
+| `python -m ftf.discover.run_once --keyword K --every 6h [--base-features DIR]` | cykliczne wyszukiwanie w bibliotece reklam Meta (wymaga `.[discover]` i `playwright install chromium`); z `--base-features` nowe reklamy są porównywane z już przeanalizowanym korpusem i raport wymienia te, które dołączyły do znanych kampanii |
 
 ## Baza danych
 
@@ -130,12 +204,13 @@ Linki z postów są zapisywane jako dane i nigdy nie są otwierane. Media pobier
 
 ## Biblioteki, dane i źródła pomysłów
 
-Biblioteki (licencje):
-- beautifulsoup4 (MIT), lxml (BSD-3), py-tlsh (Apache-2.0), ppdeep (Apache-2.0);
+Pełna lista bibliotek, modeli, zbiorów i usług z licencjami i ograniczeniami: [docs/METHODOLOGY.md, sekcja 9](docs/METHODOLOGY.md#9-biblioteki-zbiory-usługi-i-źródła-pomysłów). W skrócie:
+- beautifulsoup4 (MIT), lxml (BSD-3), py-tlsh (Apache-2.0), ppdeep (Apache-2.0), Pydantic (MIT), SQLAlchemy (MIT);
 - Pillow (MIT-CMU), ImageHash (BSD-2), NumPy (BSD-3), SciPy (BSD-3), PyWavelets (MIT);
-- FastAPI (MIT), Uvicorn (BSD-3), python-multipart (Apache-2.0);
-- opcjonalnie: Playwright (Apache-2.0), pyarrow (Apache-2.0);
-- narzędzia systemowe: Tesseract (Apache-2.0), FFmpeg (LGPL/GPL, wywoływany jako osobny program).
+- FastAPI (MIT), Uvicorn (BSD-3), python-multipart (Apache-2.0), Cytoscape.js (MIT, dołączony);
+- opcjonalnie: Streamlit (Apache-2.0), OpenCV contrib (Apache-2.0), Playwright + Chromium (Apache-2.0 / BSD-3), pyarrow (Apache-2.0), psycopg (LGPL-3.0);
+- programy: Tesseract z modelami LSTM `pol`/`eng` (Apache-2.0), FFmpeg (LGPL/GPL), Chromaprint `fpcalc` (LGPL-2.1+), librsvg `rsvg-convert` (LGPL-2.1+), wszystkie wywoływane jako osobne procesy;
+- baza referencyjna: zdjęcia i logotypy z Wikimedia Commons, licencja każdego pliku w `data/reference/manifest.json`.
 
 Zbiory użyte do testów, nie dołączone do repozytorium:
 - PhreshPhish (CC BY 4.0): z jego niezłośliwych stron powstała lista tła w `config/background/`;
@@ -156,4 +231,8 @@ Pomysły zapożyczone bez kopiowania kodu, opisane w komentarzach `config/relati
 
 ## Zewnętrzne usługi
 
-Bez kluczy działają: RDAP (rejestry domen), urlscan.io (wyszukiwanie publicznych skanów) i publiczny interfejs biblioteki reklam Meta. Oficjalne Meta Ad Library API wymaga tokenu z potwierdzoną tożsamością (`facebook.com/ads/library/api`). Ani tokenu, ani innych kluczy nie dołączamy do repozytorium.
+**Narzędzie działa w pełni bez żadnych kluczy.** Analiza, grupowanie, wyjaśnienia, przypisanie nowego materiału i oba interfejsy działają lokalnie, także bez sieci.
+
+Bez kluczy, z siecią, działają: RDAP (`--rdap-live`), crt.sh (`ftf.run … --ct-live`), wyszukiwanie publiczne urlscan.io, lista ostrzeżeń CERT Polska i publiczny interfejs biblioteki reklam Meta (`.[discover]`). Od 2026-05-04 API wyników urlscan wymaga darmowego klucza. Oficjalne Meta Ad Library API wymaga tokenu z potwierdzoną tożsamością (`facebook.com/ads/library/api`).
+
+Narzędzie nie korzysta z żadnych zdalnych modeli ani kluczy API. Sprawdziliśmy drugą opinię modelu językowego (OpenAI Decisions) dla par granicznych i zdalne rozpoznawanie twarzy: zysk to 1–2 pary na złotym zbiorze, a wymagałyby klucza i wysyłania materiałów na zewnątrz, więc je usunęliśmy (`docs/METHODOLOGY.md`, 9.3a).

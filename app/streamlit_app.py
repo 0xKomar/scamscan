@@ -39,6 +39,7 @@ STAGE_PL = {
 STATUS_PL = {"done": "gotowe", "running": "w toku", "failed": "błąd", "pending": "czeka", "skipped": "pominięte"}
 CONF_PL = {"high": "wysoka", "medium": "średnia", "low": "niska"}
 DECISION_PL = {"attach": "dołącz", "ambiguous": "niejednoznaczne", "new": "nowa grupa"}
+INPUT_PL = {"files": "pliki", "url": "adres", "name": "nazwa produktu"}
 LINK_STATUS_PL = {
     "linked": "połączone",
     "cut_by_guard": "przecięte (zabezpieczenie przed łańcuchowaniem)",
@@ -227,7 +228,9 @@ def section_run() -> None:
         st.subheader("Nowy przebieg")
         st.caption(
             "Folder z materiałami na serwerze API (tylko do odczytu). Przykładowe dane: "
-            f"`{health.get('examples')}`. Backend może ograniczać foldery (FTF_ALLOWED_ROOTS)."
+            f"`{health.get('examples')}`. Backend może ograniczać foldery (FTF_ALLOWED_ROOTS). "
+            "13 materiałów organizatora: około 5 minut (OCR zrzutów). Przebieg uruchomiony tutaj nie ma dat "
+            "rejestracji domen; przebieg do demo przygotuj wcześniej (docs/DEMO.md)."
         )
         folder = st.text_input("Folder z materiałami", value=health.get("examples") or "", key="data_folder")
         c1, c2 = st.columns(2)
@@ -271,10 +274,15 @@ def section_run() -> None:
         show_stages(run)
         if run["status"] == "running":
             st.caption("Odświeżam co 2 s…")
+        elif st.session_state.get("run_polling"):
+            # the run just finished: rerun the whole page once, which also stops the polling
+            st.session_state["run_polling"] = False
+            st.rerun()
         elif run["status"] == "done":
             st.success("Gotowe. Przejdź do sekcji „Kampanie”.")
 
     status = (call(api().run, rid) or {}).get("status")
+    st.session_state["run_polling"] = status == "running"
     st.fragment(live, run_every=2 if status == "running" else None)()
 
 
@@ -333,18 +341,21 @@ def section_campaigns() -> None:
         return
     df = pd.DataFrame(
         [
-            dict(
-                id=g["id"],
-                rozmiar=g["size"],
-                pewność=CONF_PL.get(g["confidence"], g["confidence"]),
-                wynik=g["score"],
-                dowody=", ".join(g["families"]),
-                reprezentatywny=g.get("representative"),
-                najsłabsze_połączenie=g.get("weakest_link"),
-            )
+            {
+                "id": g["id"],
+                "rozmiar": g["size"],
+                "pewność": CONF_PL.get(g["confidence"], g["confidence"]),
+                "wynik": g["score"],
+                "materiały": ", ".join(m["id"] for m in g.get("members") or []),
+                "domeny": ", ".join(sorted({m.get("domain") or "–" for m in g.get("members") or []})),
+                "dowody": ", ".join(g["families"]),
+                "reprezentatywny": g.get("representative"),
+                "najsłabsze połączenie": g.get("weakest_link"),
+            }
             for g in groups
         ]
     )
+    df = df.dropna(axis=1, how="all")  # older API versions leave representative / weakest link empty
     ev = st.dataframe(
         df, hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row", key=f"grp_table_{level}"
     )
@@ -488,7 +499,8 @@ def section_graph() -> None:
     c1, c2 = st.columns(2)
     show_all = c1.checkbox("pokaż też krawędzie poniżej progu", value=False)
     hide_single = c2.checkbox("ukryj materiały bez połączeń", value=True)
-    g = call(api().graph, rid, level, linked_only=not show_all)
+    with st.spinner("Wczytuję graf…"):
+        g = call(api().graph, rid, level, linked_only=not show_all)
     if not g:
         return
     st.caption(
@@ -512,13 +524,14 @@ def section_link() -> None:
     if not rid:
         return
     level = level_picker("lvl_link")
-    items = call(api().items, rid) or []
+    with st.spinner("Wczytuję materiały i pary…"):
+        items = call(api().items, rid) or []
+        g = call(api().graph, rid, level, linked_only=False) or {"edges": []}
     if len(items) < 2:
         st.info("Za mało materiałów.")
         return
     ids = [i["id"] for i in items]
     label = {i["id"]: f"{i['id']} · {i.get('domain') or ''} · {(i.get('title') or '')[:50]}" for i in items}
-    g = call(api().graph, rid, level, linked_only=False) or {"edges": []}
     linked = sorted((e for e in g["edges"] if e["linked"]), key=lambda e: -e["weight"])
     # a non-link example: a conflict or veto first, otherwise the strongest pair below the threshold
     against = sorted(
@@ -547,22 +560,31 @@ def section_link() -> None:
 # ------------------------------------------------------------ 5. new material
 
 
+def item_name(it: dict) -> str:
+    """How a new material is named on screen: `new` is the API's folder for loose files."""
+    src = it.get("extracted_from") or "–"
+    if src == "new":
+        return "przesłane pliki"
+    return src
+
+
 def show_assignment(res: dict, level: str) -> None:
     rows = []
     for it in res.get("items", []):
         lv = (it.get("levels") or {}).get(level) or {}
         ex = lv.get("explanation") or {}
         rows.append(
-            dict(
-                materiał=it.get("extracted_from"),
-                wejście=it.get("input"),
-                decyzja=DECISION_PL.get(lv.get("decision"), lv.get("decision") or "–"),
-                grupa=group_name(lv),
-                wynik=lv.get("score"),
-                drugi_wynik=ex.get("runner_up"),
-                drugi_kandydat=ex.get("runner_up_group") or "–",
-                próg=ex.get("threshold"),
-            )
+            {
+                "materiał": item_name(it),
+                "wejście": INPUT_PL.get(it.get("input"), it.get("input")),
+                "tytuł": (it.get("title") or "")[:80],
+                "decyzja": DECISION_PL.get(lv.get("decision"), lv.get("decision") or "–"),
+                "grupa": group_name(lv),
+                "wynik": lv.get("score"),
+                "drugi kandydat": ex.get("runner_up_group") or "–",
+                "drugi wynik": ex.get("runner_up"),
+                "próg": ex.get("threshold"),
+            }
         )
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
     base = api().base
@@ -572,7 +594,7 @@ def show_assignment(res: dict, level: str) -> None:
         dec = lv.get("decision")
         icon = {"attach": "🟢", "ambiguous": "🟡", "new": "⚪"}.get(dec, "▫️")
         with st.expander(
-            f"{icon} {it.get('extracted_from')} → {DECISION_PL.get(dec, dec)} {group_name(lv) if dec != 'new' else ''}",
+            f"{icon} {item_name(it)} → {DECISION_PL.get(dec, dec)} {group_name(lv) if dec != 'new' else ''}",
             expanded=len(res.get("items", [])) <= 3,
         ):
             st.markdown(f"> {ex.get('sentence', '')}")
@@ -637,8 +659,9 @@ def section_new() -> None:
     )
     c1, c2 = st.columns(2)
     separate = c1.checkbox("każdy plik to osobny materiał (partia)", value=len(files or []) > 1)
-    no_video = c2.checkbox("bez wideo (szybciej)", value=False)
+    no_video = c2.checkbox("bez wideo (szybciej)", value=True)
     if st.button("Przypisz", type="primary"):
+        st.session_state.pop("assign_result", None)  # never show an old decision under a new error
         if not (urls or "").strip() and not files:
             st.warning("Wklej adres lub nazwę albo dodaj pliki.")
         else:
@@ -656,6 +679,39 @@ def section_new() -> None:
 # ------------------------------------------------------------ 6. ad library discovery
 
 
+def show_discover_summary(sm: dict) -> None:
+    """The structured result of a discovery job (summary.json): counts, then the groups new ads joined or formed."""
+    lvl = LEVELS.get(sm.get("level"), sm.get("level") or "kampania")
+    c = st.columns(4)
+    c[0].metric("Reklamy", fmt(sm.get("ads")))
+    c[1].metric("Nowe reklamy", fmt(sm.get("new_ads")))
+    c[2].metric("Dołączyły do znanych grup", len(sm.get("attached") or []))
+    c[3].metric("Nowe grupy", len(sm.get("formed") or []))
+    if sm.get("blocked"):
+        st.warning(f"Meta przerwała wyszukiwanie: {sm['blocked']}")
+    if sm.get("ads") and not sm.get("new_ads"):
+        st.info("Wszystkie znalezione reklamy były już w zbiorze z wcześniejszych wyszukiwań.")
+    for title, key in ((f"Nowe reklamy dołączone do znanych grup ({lvl})", "attached"), ("Nowe grupy", "formed")):
+        entries = sm.get(key) or []
+        if not entries:
+            continue
+        st.markdown(f"**{title}**")
+        for e in entries[:10]:
+            with st.container(border=True):
+                st.markdown(
+                    f"**{e.get('group')}**: {e.get('size')} reklam (nowe: {len(e.get('new') or [])}, znane: "
+                    f"{len(e.get('known') or [])}), stron reklamodawców: {e.get('pages')}, pewność "
+                    f"{CONF_PL.get(e.get('confidence'), e.get('confidence'))}; dowody: "
+                    f"{', '.join(e.get('families') or [])}"
+                )
+                if e.get("page_names"):
+                    st.caption("Strony: " + "; ".join(e["page_names"]))
+                if e.get("landing_domains"):
+                    st.caption("Domeny docelowe (nieotwierane): " + ", ".join(e["landing_domains"]))
+                if e.get("sample_text"):
+                    st.caption(f"Tekst: {str(e['sample_text'])[:200]}")
+
+
 def section_discover() -> None:
     st.header("Wyszukiwanie w bibliotece reklam")
     st.caption(
@@ -666,7 +722,7 @@ def section_discover() -> None:
     kw = st.text_area("Słowa kluczowe (po jednym w wierszu)", value="Sweet Bonanza")
     c = st.columns(3)
     days = c[0].number_input("Ostatnie dni", 1, 90, 14)
-    max_total = c[1].number_input("Najwięcej reklam", 5, 500, 60)
+    max_total = c[1].number_input("Najwięcej reklam", 5, 500, 20)
     no_video = c[2].checkbox("bez wideo", value=True)
     if st.button("Szukaj", type="primary"):
         keywords = [k.strip() for k in kw.splitlines() if k.strip()]
@@ -689,15 +745,22 @@ def section_discover() -> None:
             f"słowa: {', '.join(s.get('keywords') or [])}"
         )
         log = s.get("log_tail") or ""
-        sec = attached_section(log)
+        summary = s.get("summary") or None
+        sec = "" if summary else attached_section(log).replace("## ", "#### ")
         if s["status"] == "running":
-            st.caption("Odświeżam co 3 s…")
+            st.caption("Odświeżam co 3 s… Wyszukiwanie trwa od kilkunastu sekund do około 2 minut.")
+        elif st.session_state.get("discover_polling"):
+            # the job just finished: rerun the whole page once (enables the button below, stops polling)
+            st.session_state["discover_polling"] = False
+            st.rerun()
         elif s["status"] == "failed":
             st.error(
                 "Wyszukiwanie się nie powiodło (sieć, brak Chromium albo blokada Meta). Szczegóły w logu. "
                 "Plan awaryjny: analizuj reklamy zebrane wcześniej przyciskiem poniżej."
             )
-        if sec:
+        if summary:
+            show_discover_summary(summary)
+        elif sec:
             st.markdown("**Co znaleziono**")
             st.markdown(sec)
         elif s["status"] == "done":
@@ -709,10 +772,11 @@ def section_discover() -> None:
                 "logu, którą zwraca API. Jest w pliku summary.md wyszukiwania na serwerze. Reklamy można "
                 "przeanalizować przyciskiem poniżej albo wkleić adres ich strony docelowej w „Nowy materiał”."
             )
-        with st.expander("Log", expanded=not sec):
+        with st.expander("Log", expanded=not (sec or summary)):
             st.code(log[-3000:] or "(start…)", language=None)
 
     status = (call(api().discover_status, job["id"]) or {}).get("status")
+    st.session_state["discover_polling"] = status == "running"
     st.fragment(live, run_every=3 if status == "running" else None)()
     health = st.session_state.get("health") or call(api().health) or {}
     if health.get("discover_features") and st.button(
@@ -768,7 +832,11 @@ def section_export() -> None:
             col.caption(f"{title}: {exc}")
             continue
         col.download_button(title, body, file_name=f"{rid}_{os.path.basename(path)}", mime=mime, key=f"dl_{path}")
-    st.caption(f"Te same pliki bezpośrednio z API: `{api().url(f'/api/runs/{rid}/artifacts/06_report/dataset.csv')}`")
+    if not {"06_report/dataset.csv", "06_report/dataset.jsonl"} & produced:
+        st.warning("Ten przebieg powstał przed dodaniem eksportu zbioru (dataset.*). Uruchom nowy przebieg.")
+    first = next((p for p, _, _ in files if p in produced), None)
+    if first:
+        st.caption(f"Te same pliki bezpośrednio z API, np. `{api().url(f'/api/runs/{rid}/artifacts/{first}')}`")
     if "06_report/report.md" in produced:
         with st.expander("Raport przebiegu"):
             try:

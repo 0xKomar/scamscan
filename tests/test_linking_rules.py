@@ -109,17 +109,3 @@ def test_light_polish_stemmer():
     assert stem(fold("inwestycja")) == stem(fold("inwestycjami")) == stem(fold("inwestycji"))
     assert stem("brzoski") == stem("brzoska")
 
-
-def test_judge_verdict_lifts_a_borderline_edge_only():
-    # same offer name only: weight 0.6 < 0.8, a borderline campaign pair
-    items = [ad("a", "p1", text="x"), ad("b", "p2", text="y")]
-    for it in items:
-        del it.features["ad_library_page_id"]
-        it.features["offer_name"] = {"Rare Offer 77"}
-    c = Corpus(items, Config.load(CFG))
-    assert edge_at(c.items["a"], c.items["b"], "campaign", c).weight == 0
-    c.judged = {("a", "b"): 0.9}
-    e = edge_at(c.items["a"], c.items["b"], "campaign", c)
-    assert e.weight >= c.cfg.thresholds["campaign"] and "llm_judge" in e.families
-    c.judged = {("a", "b"): 0.2}
-    assert edge_at(c.items["a"], c.items["b"], "campaign", c).weight == 0

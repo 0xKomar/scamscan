@@ -111,7 +111,7 @@ class Api:
         separate: bool = False,
         no_video: bool = True,
     ) -> dict:
-        multipart = [("files", (name, body, "application/octet-stream")) for name, body in files or []]
+        multipart = [("files", (short_name(name), body, "application/octet-stream")) for name, body in files or []]
         data = {"urls": urls} if urls and urls.strip() else {}
         return self._call(
             "POST",
@@ -137,6 +137,17 @@ class Api:
 
     def artifact(self, run_id: str, path: str) -> bytes:
         return self._call("GET", f"/api/runs/{run_id}/artifacts/{path}", raw=True, timeout=120)
+
+
+def short_name(name: str, limit: int = 60) -> str:
+    """Shorten a long file name but keep its extension: the API cuts names at 80 characters, and a cut
+    extension (e.g. a long Polish article title + `.html`) makes the file unrecognisable."""
+    head, _, base = name.rpartition("/")
+    stem, dot, ext = base.rpartition(".")
+    if not dot or len(base) <= limit:
+        return name
+    base = stem[: max(1, limit - len(ext) - 1)].rstrip(" .") + "." + ext
+    return f"{head}/{base}" if head else base
 
 
 def attached_section(log: str) -> str:

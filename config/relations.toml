@@ -61,16 +61,6 @@ when_both = ["ad_library_page_id"]
 any_of = ["campaign_id", "same_landing", "shared_page_assets", "shared_visuals", "same_copy", "near_identical_text",
           "reused_image", "similar_html", "same_layout", "same_kit", "shared_backend_host", "same_audio"]
 
-[judge]
-# Optional second opinion (ftf/judge.py, off unless --judge / run param judge): borderline
-# campaign pairs (evidence weight in zone, not linked, not vetoed) are asked once to the OpenAI
-# Decisions API with the engine's computed facts; "yes" (p >= threshold) adds llm_judge evidence.
-# Chosen on gold dev among 6 formats x 3 zones x 2 modes x thresholds; never below the engine
-# on dev or validation for thresholds 0.10..0.60.
-levels = ["campaign"]
-zone = [0.3, 1.5]
-threshold = 0.5
-
 [thresholds]
 page = 0.8
 campaign = 0.8
@@ -80,6 +70,12 @@ ambiguity_margin = 0.25
 
 [guard]
 bridge_min_weight = 1.5
+# Weighted Louvain split of each group (ftf/engine/grouping.split_communities), on top of the
+# bridge guard. Resolution chosen on gold dev only (0.1..2.0); >= 0.5 splits real campaigns
+# (dev F1 0.88..0.12). 0.1: dev campaign fp 4 -> 3, operator F1 0.96 -> 0.97; validation
+# (run once) campaign identical, operator 0.98 -> 0.99. Sample, external, stress unchanged.
+community = "louvain"
+resolution = 0.1
 
 [registry]
 same_campaign_jaccard = 0.5
@@ -318,15 +314,6 @@ kind = "id"
 features = ["favicon_sha256", "favicon_phash"]
 corroboration_only = true
 describe = "Same site icon (favicon)"
-
-[relations.llm_judge]
-# Placeholder family for the optional judge's evidence (no features; added by edge_at when the
-# judge said yes). Listed so explanations can label it.
-tier = "campaign"
-weight = 0.0
-kind = "id"
-features = []
-describe = "Borderline pair confirmed by a language model (OpenAI Decisions API)"
 
 [relations.kit_residue]
 # Rare kit leftovers: a pinned repository on a public CDN (jsDelivr gh:user/repo@ver), a build

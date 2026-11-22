@@ -290,6 +290,8 @@ Skład zbioru zewnętrznego: 46 stron znalezionych przez pivot od materiałów o
 | Syntetyczne | tooling: błędne dołączenia | 8 → **0** po trzech zmianach konfiguracji (opisane niżej) | jw. |
 | Meta Ad Library, 351 reklam | grupy na poziomie kampanii | 48 grup obejmujących 286 reklam; na poziomie `page` 57 grup / 241 reklam | `ftf.discover.run_once` |
 
+**Kontrola 2026-11-22** (obecny silnik i `config/relations.toml`, cechy `out/features_ocr`, szczegóły w `docs/REQUIREMENTS.md`): leave-one-out kampania 13/13 (według identyfikatorów) i 12/13 (ręczna), nieznana kampania 13/13; tooling 9/13 (było 13/13: materiał 3 dołącza do kitu z 48 i 61 przez ten sam rzadki obraz); test syntetyczny kampania 214/243 dołączeń, 36/36 negatywów, 0 błędnych, tooling 6 błędnych dołączeń (`neg_stock_image`). Wiersze tooling i syntetyczne w tabeli wyżej wymagają odświeżenia po zakończeniu zmian w silniku.
+
 **Uwaga do zbioru zewnętrznego.** Wagi, przesunięcia rodzin między poziomami i filtr infrastruktury dobieraliśmy, patrząc na ten sam zbiór. Przykład z konfiguracji: `shared_backend_host` jako dowód kampanii dawał 5 błędnych połączeń na 100 przechwyceniach, jako dowód operatora żadnego. Wynik 1.00 / 0.84 jest więc wynikiem na zbiorze strojenia, a nie oszacowaniem na danych ukrytych. Etykiety zapisaliśmy przed pierwszym liczeniem i od tego czasu ich nie zmienialiśmy.
 
 **Test syntetyczny (`eval/synth.py`, `eval/stress.py`).** Każdy z 17 operatorów zaburzeń zmienia materiał w jeden kontrolowany sposób: duplikat, rotacja domeny, usunięcie trackera, zmiana hashy plików, parafraza, brak HAR, brak tytułu, szum formatu i inne. Do tego dochodzi 6 typów negatywów (ogólne strony, wspólny szablon, zdjęcie stockowe, krótki tytuł, podobny szkielet, mieszanka cech dwóch grup) oraz 27 „wabików”: kopia kampanii B z jedną rzadką wartością kampanii A. Wynik bazowy dla kampanii: 212/239 dołączeń i 0 błędnych. Brakujące 27 to dwa operatory (patrz 5.3) i jeden materiał bez tekstu. Trzy zmiany przyjęte do konfiguracji po tym teście:
@@ -383,7 +385,7 @@ Ustalenia z tych zbiorów, które zmieniły silnik:
 |---|---|---|
 | Wariant bez tytułu, reszta zmieniona | 0/13 dołączeń (fałszywe `new`) | `same_copy` 0.7 jest poniżej progu 0.8 celowo. Podniesienie wagi do 0.85 naprawiało 7/13, ale dołączało 4/6 negatywów z krótkim tytułem. |
 | Sama parafraza tekstu | 0/13 | cosinus do oryginału 0.58–0.73, a `near_identical_text` zaczyna się od 0.85; siła rośnie liniowo od progu, więc parafrazy nie przechodzą |
-| Duplikaty w korpusie | dodanie kopii odłącza jeden prawdziwy członek kampanii | częstość liczy duplikaty: wspólne wartości trackera przechodzą z 3/13 na 6/26, rzadkość spada z 0.78 do 0.57. Liczenie częstości po zbiorach unikalnych powodowało inne błędy; lepsza poprawka (częstość po klastrach duplikatów) nie jest przetestowana. |
+| Duplikaty w korpusie (**naprawione**) | dawniej dodanie kopii odłączało jednego prawdziwego członka kampanii | częstość liczyła duplikaty (wspólne wartości trackera 3/13 → 6/26, rzadkość 0.78 → 0.57). Teraz ponowne przechwycenia tej samej strony (ta sama domena rejestrowana i tytuł) liczą się jako jedno źródło (`dedup_sources = true` w `config/relations.toml`, `ftf/engine/corpus.py`). Grupowanie oryginałów jest identyczne z kopiami i bez nich; test syntetyczny 2026-11-22: `dup_exact` 13/13, `dup_near` 13/13 dołączeń. |
 | Pożyczona rzadka wartość u pojedynczego materiału | scalenie dwóch kampanii przez materiał-most w trybie wsadowym | ochrona przed łańcuchowaniem nie tnie mostu, gdy jedna strona to pojedynczy materiał |
 | Para na wspólnej platformie hostingowej | jedna prawdziwa para w zbiorze 113 jest połączona tylko subdomeną netlify | gdy netlify trafi na listę platform, para się rozłącza; brakuje rodziny „ten sam plik aplikacji”, która by ją utrzymała |
 | Reklamy z jednej strony reklamodawcy w Purino przed zmianą | czułość 0.14 | identyczny tekst na różnych stronach (**ocena:** ten sam operator) wyglądał jak błąd względem etykiety „strona” |
@@ -461,9 +463,11 @@ W silniku czas rejestracji (`registration_batch`) i rejestrator z NS (`registrar
 | Źródło | Co daje | Co działało | Co nie działało lub ograniczenia |
 |---|---|---|---|
 | RDAP | data rejestracji, rejestrator, NS, statusy | serwer rejestru wybierany bezpośrednio z pliku bootstrap IANA (`data.iana.org/rdap/dns.json`): 16/16 odpowiedzi 200 na próbce domen. Pośrednik `rdap.org` przy pierwszej próbie odrzucił 5 z 16 zapytań błędem limitu (Cloudflare 1015) | część rejestrów ogranicza częstotliwość zapytań (429), co wymaga odczekania; niektóre TLD nie mają RDAP |
-| Certificate Transparency: crt.sh | pierwszy certyfikat, nazwy w certyfikatach (subdomeny) | czas pierwszego certyfikatu potwierdzał „rejestrację tuż przed użyciem” | jako źródło zapasowe dla crt.sh używaliśmy Cert Spotter (SSLMate) |
-| urlscan.io (wyszukiwanie publiczne) | archiwalne skany: DOM, żądania, IP, tytuł | wyszukiwanie po tytule strony i po hoście plików dało większość zbioru zewnętrznego i klaster 32 domen | bez konta wyszukiwanie obejmuje tylko ok. 30 ostatnich dni: 21.11.2026 domeny z materiałów zebranych przed ok. 22.10 już się nie wyszukiwały. API wyników zwraca bez konta 403, a publiczna strona wyniku (`/result/<id>/`) jest dostępna i zawiera listę żądań. Wyszukiwanie z symbolami wieloznacznymi w `page.url` jest blokowane. Obowiązują limity częstotliwości |
+| Certificate Transparency: crt.sh | pierwszy certyfikat, nazwy w certyfikatach (subdomeny); **wspólny certyfikat** (kilka naszych domen w jednym SAN) i **partia wystawień** (ten sam wystawca w oknie 10 minut) | czas pierwszego certyfikatu potwierdzał „rejestrację tuż przed użyciem”; `ftf/enrich/ct.py` daje cechy `cert_san_shared` (identyfikator operatora) i `cert_batch` (tylko potwierdza), włączane `python -m ftf.run … --ct-live` (wysyłane są tylko domeny rejestrowane, odpowiedzi w `data/ct_cache.json`) | bez klucza (`crt.sh/?q=…&output=json`), ale wolne i często 502 pod obciążeniem; zapasowo Cert Spotter (SSLMate, 100 zapytań/h bez opłat). Pułapka: certyfikaty Cloudflare Universal SSL i hostingu wspólnego mają w SAN obcych klientów, więc je odfiltrowujemy |
+| urlscan.io (wyszukiwanie publiczne) | archiwalne skany: DOM, żądania, IP, tytuł | wyszukiwanie po tytule strony i po hoście plików dało większość zbioru zewnętrznego i klaster 32 domen | **od 2026-05-04 API wyników (`/api/v1/result/`, `/dom/`, `/responses/`) wymaga klucza API**; darmowe konto daje 1000 wyszukiwań i 5000 publicznych skanów dziennie, wyszukiwanie podobieństwa jest płatne. Bez konta wyszukiwanie obejmuje tylko ok. 30 ostatnich dni: 21.11.2026 domeny z materiałów zebranych przed ok. 22.10 już się nie wyszukiwały; publiczna strona wyniku (`/result/<id>/`) jest dostępna i zawiera listę żądań. Wyszukiwanie z symbolami wieloznacznymi w `page.url` jest blokowane. Z kluczem warto dodać pivoty `hash:` po SHA-256 plików kitu, które już liczymy (`asset_sha256`) |
+| Lista ostrzeżeń CERT Polska (`hole.cert.pl/domains/v2/domains.json`) | domeny uznane za oszustwa, data wpisu (`InsertDate`) i usunięcia | bez klucza; z niej zbudowaliśmy polski korpus skanów urlscan (`eval/collect_urlscan_pl.py`, `eval/datasets_urlscan.md`: 126 630 wpisów) | od 2025-06-01 działa tylko wersja v2: retencja 6 miesięcy, pola `RegisterPositionId, DomainAddress, InsertDate, DeleteDate`, bez kategorii i adresu URL. Domeny dodane w tej samej minucie często pochodzą z jednego zgłoszenia, więc lista nadaje się też do szukania rodzeństwa domen o tym samym rdzeniu |
 | DNS (resolver publiczny) | A, NS, MX, TXT, SOA | serwery nazw jako cecha potwierdzająca | adresy za Cloudflare nic nie mówią (filtrujemy zakresy anycast) |
+| Pasywny DNS (opcje, niewdrożone) | historia adresów IP domeny i domeny widziane na jednym IP: z martwej domeny robi rodzeństwo hostowane razem | mnemonic (`api.mnemonic.no/pdns/v3/<nazwa-lub-IP>`) odpowiada bez klucza (sprawdzone, dane TLP:WHITE); RIPEstat (`stat.ripe.net`, bez klucza) daje ASN i prefiks adresu serwera | mnemonic: dzienny limit dla zapytań anonimowych, użycie niekomercyjne/badawcze; CIRCL pDNS wymaga zweryfikowanego konta (kilka dni); Validin: bardzo mały darmowy limit i warunki komercyjne. Rekomendacja: cecha tylko potwierdzająca (wspólny niepubliczny IP w oknie ±14 dni), z filtrem dużych hostingów |
 | Wayback Machine (CDX) | historia adresów domeny | pomocnicze | krótko żyjące domeny oszustw zwykle nie mają kopii |
 | Biblioteka reklam Meta, interfejs WWW | identyfikator reklamy i strony, tekst, CTA, adres docelowy, kreacje | czytamy JSON osadzony w stronie i odpowiedzi GraphQL paginacji w przeglądarce bez logowania (Playwright); 2 przebiegi, 26 zapytań, PL, 351 reklam | zwykłe zapytanie HTTP dostaje 403 z wyzwaniem JS; adresy kreacji na CDN wygasają po kilku dniach, więc media trzeba pobrać w tym samym przebiegu |
 | Oficjalne Meta Ad Library API | metadane reklam | – | wymaga tokenu dewelopera z potwierdzoną tożsamością i akceptacją warunków Ad Library API (token bez tego kroku dostaje błąd uprawnień, kod 10 / 2332002). Według dokumentacji nie zwraca adresu docelowego ani mediów, więc nie zastępuje interfejsu WWW, ale jest drogą zgodną z regulaminem Meta i daje pola beneficjenta i płatnika dla reklam w UE |
@@ -514,14 +518,25 @@ W silniku czas rejestracji (`registration_batch`) i rejestrator z NS (`registrar
 | FastAPI | MIT | API |
 | Uvicorn | BSD-3-Clause | serwer API |
 | python-multipart | Apache-2.0 | przesyłanie plików w API |
-| Playwright (opcjonalnie) | Apache-2.0 | przeglądarka dla biblioteki reklam Meta |
-| pyarrow (opcjonalnie) | Apache-2.0 | odczyt zbiorów parquet |
-| pytest, httpx (testy) | MIT, BSD-3-Clause | testy |
+| Pydantic | MIT | modele danych (`ftf/models/`) |
+| SQLAlchemy | MIT | baza materiałów i przebiegów (SQLite domyślnie) |
+| psycopg[binary] (opcjonalnie, `.[postgres]`) | LGPL-3.0 | wspólna baza Postgres/Supabase |
+| Playwright (opcjonalnie, `.[discover]`) | Apache-2.0; przeglądarka Chromium pobierana przez `playwright install chromium` ma licencję BSD-3-Clause z komponentami na innych wolnych licencjach | headless Chromium tylko do interfejsu biblioteki reklam Meta; strony docelowe reklam nie są nim otwierane |
+| pyarrow (opcjonalnie, `.[datasets]`) | Apache-2.0 | odczyt zbiorów parquet |
+| opencv-contrib-python-headless (opcjonalnie, `.[vision]`) | Apache-2.0 (kaskady Haara z pakietu: Intel License Agreement, BSD-podobna) | twarze (Haar, LBPH) i logotypy (SIFT, RANSAC); bez sieci neuronowych |
+| Streamlit (opcjonalnie, `.[demo]`) | Apache-2.0 | interfejs demo dla jury (`app/`) |
+| httpx | BSD-3-Clause | klient API w interfejsie Streamlit, testy |
+| Cytoscape.js (dołączony plik `ftf/web/vendor/cytoscape.min.js`) | MIT | graf w interfejsie wbudowanym, działa bez sieci |
+| pytest, ruff, import-linter, ty, pre-commit (`.[dev]`) | MIT / Apache-2.0 / BSD-2-Clause | testy i bramki jakości |
+| scikit-learn (tylko `eval/benchmark.py`, nie jest zależnością pakietu) | BSD-3-Clause | metody bazowe w porównaniu (aglomeracja tekstu, Drew & Moore) |
 | Tesseract (program) | Apache-2.0 | OCR pol+eng |
-| FFmpeg (program) | LGPL-2.1+ / GPL | dekodowanie wideo, uruchamiany jako osobny proces |
-| opencv-contrib-python-headless (opcjonalnie) | Apache-2.0 (kaskady Haara: licencja Intel, BSD-podobna) | twarze (Haar, LBPH) i logotypy (SIFT, RANSAC) |
+| Modele Tesseract `pol`, `eng` (`tesseract-lang` / `tesseract-ocr-pol`, z repozytorium tessdata) | Apache-2.0 | modele LSTM rozpoznawania znaków; jedyne wytrenowane modele w ścieżce domyślnej, działają lokalnie |
+| FFmpeg (program) | LGPL-2.1+ / GPL | dekodowanie wideo i audio, uruchamiany jako osobny proces |
+| Chromaprint `fpcalc` (program) | LGPL-2.1+ (biblioteka), program `fpcalc` MIT | odcisk dźwięku ścieżek audio reklam (`ftf/extractor/audio.py`); bez niego audio jest pomijane |
+| librsvg `rsvg-convert` (program) | LGPL-2.1+ | rasteryzacja SVG (logotypy) do pHash; zapasowo cairosvg (LGPL-3.0), inaczej SVG pominięte |
+| pystempel | licencja niestandardowa (PyPI: „Other/Proprietary”) | **odrzucony**: stemming polski nie zmienił wyników na żadnym zbiorze, a licencja jest niejasna; zostało własne obcinanie końcówek `ftf/narrative.stem`, wyłączone (`text_stemming = false`) |
 
-Nie używamy modeli uczenia maszynowego ani zdalnych API modeli językowych.
+Ścieżka domyślna nie używa sieci neuronowych ani zdalnych modeli językowych: cechy liczy kod klasyczny, a podobieństwo jawne wagi. Dwie zdalne funkcje są **opcjonalne i domyślnie wyłączone** (sekcja 9.3a).
 
 ### 9.2 Zbiory danych (nie są dołączone do repozytorium)
 
@@ -531,10 +546,30 @@ Nie używamy modeli uczenia maszynowego ani zdalnych API modeli językowych.
 | Purino scam-ads-detection-dataset | MIT | reklamy bez stron docelowych |
 | NetLab UFRJ, bazy oszukańczych reklam | bez licencji SPDX; README pozwala na niekomercyjne użycie w nauczaniu i badaniach | tożsamość reklamodawcy na skali |
 | Phishpedia, DynaPD, kolekcje kitów phishingowych | – | **nie użyte**: 18 GB albo działające kity do kradzieży danych logowania |
+| Baza referencyjna osób i marek (`data/reference/`, poza gitem) | zdjęcia i logotypy z Wikimedia Commons; licencja **każdego pliku osobno** w `data/reference/manifest.json` (adres, autor, licencja, adres licencji). Stan 2026-11-22: 133 pliki (115 zdjęć osób, 18 logotypów): domena publiczna 34, CC BY-SA 4.0 26, CC BY 4.0 20, CC BY 2.0 13, CC BY 3.0 PL 11, CC BY-SA 2.0 10, CC BY-SA 3.0 7, CC BY 3.0 4, CC0 4, pozostałe CC BY / CC BY-SA 4 | identyfikacja osób i logotypów (`ftf/extractor/identify.py`); odtwarzana skryptem `scripts/build_reference.py`. Logotypy są znakami towarowymi właścicieli: używamy ich wyłącznie do rozpoznania podszywania się |
+| Lista ostrzeżeń CERT Polska | „może być używana przez każdego użytkownika w dowolnym celu” (cert.pl/en/warning-list) | źródło domen do polskiego korpusu skanów urlscan (`eval/datasets_urlscan.md`) |
 
 ### 9.3 Usługi zewnętrzne
 
-RDAP (rejestry domen, przez bootstrap IANA), urlscan.io (publiczne wyszukiwanie), crt.sh i Cert Spotter (Certificate Transparency), publiczny resolver DNS, Wayback Machine CDX oraz publiczny interfejs WWW biblioteki reklam Meta. Żadna z tych usług nie wymaga klucza w trybie, w jakim jej używamy. Kluczy nie dołączamy do repozytorium. Korzystanie z nich podlega regulaminom dostawców. W szczególności automatyczne odczytywanie interfejsu biblioteki reklam Meta należy przed wdrożeniem uzgodnić z warunkami Meta.
+Wszystkie usługi poniżej są opcjonalne: analiza materiałów z dysku, grupowanie, wyjaśnienia, przypisanie nowego materiału i interfejs działają **bez sieci i bez żadnych kluczy** (testy `pytest` przechodzą offline). Kluczy nie dołączamy do repozytorium; trzymamy je w `.env`.
+
+| Usługa | Klucz | Jak włączyć | Co wysyłamy | Ograniczenia |
+|---|---|---|---|---|
+| RDAP (rejestry domen, bootstrap IANA) | nie | `ftf.pipeline --rdap-live` (cache `data/rdap_cache.json`), `--rdap-offline` tylko z cache | tylko domeny rejestrowane | limity częstotliwości części rejestrów (429), część TLD bez RDAP |
+| crt.sh (Certificate Transparency), zapasowo Cert Spotter | nie | `ftf.run build/assign … --ct-live` (cache `data/ct_cache.json`), `--ct-offline` | tylko domeny rejestrowane | wolne, 502 pod obciążeniem; Cert Spotter 100 zapytań/h |
+| urlscan.io | wyszukiwanie publiczne bez klucza; **API wyników od 2026-05-04 tylko z kluczem** (darmowe konto) | skrypty zbierania zbiorów w `eval/` | zapytania o tytuł, host, domenę | bez konta ok. 30 dni wstecz; darmowe konto 1000 wyszukiwań/dzień |
+| Lista ostrzeżeń CERT Polska v2 | nie | `eval/collect_urlscan_pl.py` | nic (pobranie pliku) | retencja 6 miesięcy |
+| Biblioteka reklam Meta, interfejs WWW | nie | `.[discover]` + `playwright install chromium`; `python -m ftf.discover.run_once`, `POST /api/discover`, przycisk w interfejsie | słowa kluczowe wyszukiwania | Meta może zablokować sesję (wtedy przebieg kończy się bez ponawiania); adresy kreacji wygasają po kilku dniach; automatyczne odczytywanie należy przed wdrożeniem uzgodnić z warunkami Meta. Oficjalne Ad Library API wymaga tokenu z potwierdzoną tożsamością i nie zwraca adresów docelowych |
+| Publiczny resolver DNS, Wayback Machine CDX | nie | analizy pomocnicze | domeny | Wayback: blokady przy intensywnym użyciu |
+
+### 9.3a Zdalne modele: sprawdzone i odrzucone
+
+Narzędzie działa w całości lokalnie, bez kluczy i bez wysyłania materiałów. Dwie funkcje oparte na zdalnym modelu (OpenAI Decisions API) zbudowaliśmy, zmierzyliśmy i usunęliśmy:
+
+- **Druga opinia dla par granicznych.** Model dostawał tylko „ustalone fakty” silnika (nazwy, tytuły, domeny, wspólne dowody) dla par kampanii o wadze w strefie granicznej i mógł jedynie dodać połączenie. Na publicznych parach złotego zbioru F1 kampanii 0,951 → 0,961 (dev) i 0,962 → 0,972 (walidacja), czyli 1–2 pary; etykiety złotego zbioru też tworzył model językowy, więc zysk jest raczej zawyżony.
+- **Nazwanie twarzy zdalnym modelem wizyjnym** (weryfikacja osoby wymienionej w tekście): precyzja 1,00 i pełność 0,71 na zdjęciach testowych, ale otwarta identyfikacja myliła znane osoby (np. Zełenski jako Duda z p = 1,00).
+
+Powód odrzucenia: jury ma uruchamiać narzędzie bez kluczy, a materiały organizatora nie powinny opuszczać komputera; zysk nie uzasadnia tej zależności. Osoby rozpoznajemy po nazwisku w tekście i OCR oraz lokalnie, klasycznymi metodami (`ftf/extractor/face_match.py`).
 
 ### 9.4 Źródła pomysłów (bez kopiowania kodu)
 

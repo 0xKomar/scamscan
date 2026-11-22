@@ -170,7 +170,7 @@ def test_assign_response_carries_explanation(run, client):
     ).json()
     x = res["levels"]["campaign"]["explanation"]
     assert x["decision"] == "attach" and x["group_id"] == res["levels"]["campaign"]["group_id"]
-    assert x["sentence"].startswith("Dołączyć do") and x["best_link"]["linked"]
+    assert x["sentence"].startswith("Przypisanie:") and x["best_link"]["linked"]
 
 
 def test_report_is_polish_analyst_note(run):

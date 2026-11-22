@@ -49,6 +49,7 @@ from ftf.graph import (
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LABELS_PATH = os.path.join(HERE, "config", "labels_pl.toml")
 
+VETO_NOTE = " (dwa różne identyfikatory tego rodzaju oznaczają dwie różne kampanie lub konta, więc to weto)"
 LEVEL_PL = {"page": "strona", "campaign": "kampania", "operator": "operator", "tooling": "narzędzie"}
 CONFIDENCE_PL = {"high": "wysoka", "medium": "średnia", "low": "niska", "-": "brak"}
 # Link strength label from the final edge weight (thresholds documented in docs/API.md).
@@ -71,6 +72,30 @@ TEXT_TYPES = {
 }
 VISUAL_FEATURES = {"visual_phash", "visual_reuse"}
 KIND_PL = {"image": "obraz", "screenshot": "zrzut ekranu", "video": "klatka wideo", "page": "klatka wideo"}
+# values stored as a hash or fingerprint: shown as "skrót …", never quoted as if they were text
+HASH_TYPES = {
+    "ocr_shingle",
+    "inline_script_hash",
+    "dom_skeleton_hash",
+    "audio_segment",
+    "favicon_phash",
+    "source_map",
+    "build_user",
+    "telegram_bot",
+    "telegram_chat",
+    "cloaker_token",
+    "geoip_key",
+}
+# enumerated values with Polish names in labels_pl.toml [values.<group>]
+VALUE_GROUPS = {
+    "scam_category": "scam_category",
+    "persuasion_technique": "persuasion_technique",
+    "person_ref": "person",
+    "person_face": "person",
+    "brand_impersonated": "brand",
+    "brand_logo": "brand",
+}
+UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
 
 
 def load_labels(path: str = LABELS_PATH) -> dict:
@@ -105,6 +130,11 @@ def join_pl(parts: list[str]) -> str:
     if len(parts) <= 1:
         return "".join(parts)
     return ", ".join(parts[:-1]) + " i " + parts[-1]
+
+
+def mat(i: str) -> str:
+    """Material id as it reads in a sentence (bare numbers like "48" alone are unclear)."""
+    return f"materiał {i}"
 
 
 def raw_weight(e: Edge) -> float:
@@ -188,25 +218,51 @@ class Explainer:
     def type_label(self, t: str) -> str:
         return self.labels.get("features", {}).get(t, t)
 
+    def value_name(self, t: str, v: str) -> str:
+        """Polish name of an enumerated value (scam category, technique, person, brand)."""
+        group = VALUE_GROUPS.get(t)
+        if not group:
+            return v
+        return self.labels.get("values", {}).get(group, {}).get(v) or v.replace("_", " ")
+
     def render(self, t: str, v: str) -> str:
         label = self.type_label(t)
         if t in ("asset_sha256", "media_sha256", "favicon_sha256"):
             name = self.names.get(v)
-            return f"{label} „{name}”" if name else f"{label} (skrót sha256 {v[:10]}…)"
+            return f"{label} „{name}”" if name else f"{label} o skrócie SHA-256 {v[:10]}…"
         if t in VISUAL_FEATURES:
             m = re.search(r"\((\w+)\)", v)
-            return f"{label} ({KIND_PL.get(m.group(1), m.group(1)) if m else 'obraz'})"
+            kind = KIND_PL.get(m.group(1), m.group(1)) if m else "obraz"
+            return label if kind == "obraz" else f"{label} ({kind})"
         if t in ("page_domain", "page_reg_domain"):
             return f"domena {v}"
+        if t in HASH_TYPES:
+            h = v.split(":", 1)[-1]
+            return f"{label} (skrót {h[:12]}{'…' if len(h) > 12 else ''})"
+        if t == "cert_batch":
+            issuer, _, when = v.partition(" @ ")
+            day = when.endswith("(day)")
+            when = when.replace(" (day)", "").lstrip("~").replace("T", " ")
+            span = "ten sam dzień" if day else "to samo okno 10 minut"
+            return f"{label}: {issuer}, {when} ({span})"
+        if t in VALUE_GROUPS:
+            return f"{label}: {self.value_name(t, v)}"
         if t in TEXT_TYPES:
             return f"{label} „{short(v, 90)}”"
-        return f"{label} {abbrev(short(v, 60), 24) if len(v) > 24 else v}"
+        if UUID_RE.fullmatch(v):
+            return f"{label} {v[:8]}…"
+        return f"{label} {short(v, 48)}"
 
     def value(self, t: str, v: str) -> dict:
-        df, n = self.corpus.df[t][v], self.corpus.n
+        # frequency is counted in independent sources (one advertiser page or posting account counts once),
+        # which equals materials when the config sets no source keys
+        df, n = self.corpus.df[t][v], getattr(self.corpus, "n_sources", self.corpus.n)
         background = v in self.corpus.background.get(t, ())
         common = self.corpus.is_common(t, v)
-        rarity = f"występuje w {df} z {n} materiałów"
+        if n == self.corpus.n:
+            rarity = f"występuje w {df} z {n} {plural(n, 'materiału', 'materiałów', 'materiałów')}"
+        else:
+            rarity = f"występuje u {df} z {n} reklamodawców lub stron"
         if background:
             rarity += " i na liście wartości typowych dla zwykłych stron"
         return dict(
@@ -251,19 +307,29 @@ class Explainer:
         pairs = self._visual_pairs(a, b) if any(v["type"] in VISUAL_FEATURES for v in values) else []
         ignored.sort(key=lambda x: (-x["items"], x["text"]))
         detail = ""
+        if h.family == "llm_judge":
+            p = h.values[0].split("=", 1)[-1] if h.values else "?"
+            detail = (
+                f"model ocenił, że to ta sama kampania (pewność {p.replace('.', ',')}); dodaje tylko tyle wagi, "
+                f"ile brakowało do progu"
+            )
         if fam.kind == "similarity" and h.detail:
             s = float(h.detail.rsplit(" ", 1)[-1])
             detail = {
                 "text": f"widoczny tekst zgodny w {round(s * 100)}%",
-                "tlsh": f"podobieństwo HTML (TLSH) {num(s)}",
-                "structure": f"podobieństwo sekwencji znaczników {num(s)}",
+                "tlsh": f"kod HTML zgodny w {round(s * 100)}% (miara TLSH)",
+                "structure": f"kolejność znaczników HTML zgodna w {round(s * 100)}%",
                 "registration": "domeny zarejestrowane w odstępie do godziny"
                 if s >= 1.0
                 else "domeny zarejestrowane w odstępie do doby",
             }.get(fam.source, h.detail)
         if role == "against":
             text = "; ".join(self._conflict_text(c) for c in h.conflict_values)
-            text += " (identyfikator jednoznaczny, więc weto)" if h.veto else f" (odejmuje {num(h.conflict)})"
+            text += (
+                VETO_NOTE
+                if h.veto
+                else f" (odejmuje {num(h.conflict)} od wagi)"
+            )
         elif detail:
             text = f"{label}: {detail}"
         elif values:
@@ -279,7 +345,8 @@ class Explainer:
                 text = f"{label}: {shown} ({v0['rarity']})"
             else:
                 ex = "; ".join(f"{v['text']} ({v['rarity']})" for v in values[:2])
-                text = f"{label}: {len(values)} wspólnych wartości, np. {ex}"
+                n = len(values)
+                text = f"{label}: {n} {plural(n, 'wspólna wartość', 'wspólne wartości', 'wspólnych wartości')}, np. {ex}"
         else:
             text = label
         return dict(
@@ -304,14 +371,15 @@ class Explainer:
     @staticmethod
     def _brief(label: str, values: list[dict], detail: str, pairs: list[str]) -> str:
         if detail:
-            return f"{label} ({detail})"
+            return f"{label}: {detail}"
         if values and values[0]["type"] not in VISUAL_FEATURES:
             k = len(values) - 1
-            more = f" i {k} {plural(k, 'inna wartość', 'inne wartości', 'innych wartości')}" if k else ""
-            return f"{label} ({values[0]['text']}{more})"
+            if not k:
+                return f"{label}: {values[0]['text']}"
+            return f"{label}: {k + 1} {plural(k + 1, 'wspólna wartość', 'wspólne wartości', 'wspólnych wartości')}, np. {values[0]['text']}"
         if values:
             ex = f", np. {pairs[0]}" if pairs else ""
-            return f"{label} ({len(values)} {plural(len(values), 'obraz', 'obrazy', 'obrazów')}{ex})"
+            return f"{label}: {len(values)} {plural(len(values), 'wspólny obraz', 'wspólne obrazy', 'wspólnych obrazów')}{ex}"
         return label
 
     @staticmethod
@@ -320,14 +388,14 @@ class Explainer:
         return (
             x["items"],
             0 if x["type"] in ("page_domain", "page_reg_domain") else 1,
-            1 if "skrót sha256" in x["text"] else 0,
+            1 if "skrót" in x["text"] else 0,
             x["text"],
         )
 
     def _conflict_text(self, c: str) -> str:
         t, _, rest = c.partition(": ")
         va, _, vb = rest.partition(" vs ")
-        return f"inny {self.type_label(t)} ({abbrev(va)} ≠ {abbrev(vb)})"
+        return f"{self.type_label(t)} się różni: {abbrev(va)} u jednego, {abbrev(vb)} u drugiego"
 
     # ------------------------------------------------------------ link
 
@@ -438,60 +506,70 @@ class Explainer:
             reason, missing = "", ""
         elif exists:
             status = "cut_by_guard"
+            bridge = cfg.guard.get("bridge_min_weight", 0)
             reason = (
-                f"dowody wystarczają (waga {num(edge.weight)}), ale to jedyne słabe połączenie między dwiema "
-                f"grupami; zabezpieczenie przed łańcuchowaniem wymaga co najmniej "
-                f"{num(cfg.guard.get('bridge_min_weight', 0))}"
+                f"dowody przekraczają próg (waga {num(edge.weight)}), ale to jedyne połączenie między dwiema "
+                f"większymi grupami, a jedno słabe ogniwo mogłoby skleić niezwiązane kampanie; takie połączenie "
+                f"(most) musi mieć wagę co najmniej {num(bridge)}"
             )
-            missing = f"brakuje {num(cfg.guard.get('bridge_min_weight', 0) - edge.weight)} do wagi mostu"
+            missing = (
+                f"brakuje {num(bridge - edge.weight)} do wagi wymaganej dla mostu albo drugiego połączenia "
+                f"między tymi grupami"
+            )
         elif vetoed:
             status = "veto"
             prim = [p for p in supporting + decisive if p["role"] == "supporting"]
             reason = (
-                "sprzeczne identyfikatory jednoznaczne (weto): "
-                + "; ".join(
-                    p["text"].replace(" (identyfikator jednoznaczny, więc weto)", "") for p in against if p["veto"]
-                )
-                + (" (mimo że łączy je " + "; ".join(p["brief"] for p in prim[:2]) + ")" if prim else "")
+                "mają różne identyfikatory, które w jednej kampanii lub na jednym koncie są zawsze takie same (weto): "
+                + "; ".join(p["text"].replace(VETO_NOTE, "") for p in against if p["veto"])
+                + (". Weto ma pierwszeństwo, choć łączy je " + "; ".join(p["brief"] for p in prim[:2]) if prim else "")
             )
-            missing = "połączenie zablokowane, dopóki identyfikatory się różnią"
+            missing = "połączenie zablokowane, dopóki identyfikatory się różnią: to ślady dwóch różnych kampanii lub kont"
         elif raw >= thr and needs_backing(a, b, level, cfg, hits):
             status = "unbacked"
-            need = join_pl(sorted({self.fam_label(f) for f in cfg.requires[level]["any_of"]})[:6])
+            backing = cfg.requires[level]["any_of"]
+            need = sorted({self.fam_label(f) for f in backing})[:6]
+            need = ", ".join(need[:-1]) + " lub " + need[-1] if len(need) > 1 else "".join(need)
+            keys = join_pl([p["label"] for p in decisive + supporting if p["role"] != "corroborating"][:3])
             reason = (
-                f"waga {num(raw)} przekracza próg, ale na poziomie „{LEVEL_PL[level]}” mocny klucz "
-                f"(domena, strona reklamodawcy, nazwa oferty) musi potwierdzić niezależny sygnał: "
-                f"treść, kreacja, zestaw narzędzi lub backend; tutaj go brak"
+                f"waga {num(raw)} przekracza próg {num(thr)}, ale łączy je tylko {keys}. Obie reklamy są z "
+                f"Biblioteki reklam Meta, gdzie jeden reklamodawca prowadzi różne promocje pod tą samą stroną, "
+                f"domeną i marką, więc na poziomie „{LEVEL_PL[level]}” połączenie musi potwierdzić wspólna treść "
+                f"strony, te same obrazy, kit strony lub serwer; tutaj tego brak"
             )
-            missing = f"brak potwierdzenia, np.: {need}"
+            missing = f"potrzebny jeszcze jeden z tych dowodów: {need}"
         elif edge.primary <= 0 and edge.corroboration > 0:
             status = "corroboration_only"
             reason = (
-                f"wspólne są tylko dowody, które na poziomie „{LEVEL_PL[level]}” wyłącznie potwierdzają: "
-                + join_pl(sorted({self.fam_label(h.family) for h in positive}))
+                "wspólne są tylko dowody, które same nie tworzą połączenia, a jedynie wzmacniają istniejące "
+                f"(na poziomie „{LEVEL_PL[level]}”): " + join_pl(sorted({self.fam_label(h.family) for h in positive}))
             )
-            missing = "brak dowodu, który sam tworzy połączenie na tym poziomie"
+            missing = f"potrzebny dowód, który sam tworzy połączenie, np. {self._could_link(level, hits)}"
         elif edge.primary <= 0:
             status = "common_only" if ignored else "no_evidence"
-            reason = (
-                "wspólne są tylko wartości zbyt powszechne, żeby coś znaczyć" if ignored else "brak wspólnych dowodów"
-            )
-            missing = "brak wspólnej rzadkiej wartości"
+            if ignored:
+                ex = "; ".join(f"{v['text']} ({v['rarity']})" for v in ignored[:2])
+                reason = f"wspólne są tylko wartości zbyt powszechne, żeby coś znaczyć, np. {ex}"
+            else:
+                reason = "brak wspólnych dowodów"
+            missing = f"potrzebna wspólna rzadka wartość, np. {self._could_link(level, hits)}"
         elif against_h and raw + edge.conflict >= thr:
             status = "conflict"
             reason = (
                 f"bez dowodu przeciw waga wyniosłaby {num(raw + edge.conflict)}, ale "
                 + "; ".join(p["text"] for p in against)
-                + f" odejmuje {num(edge.conflict)}"
             )
             missing = f"brakuje {num(thr - raw)} do progu {num(thr)}"
         else:
             status = "below_threshold"
             prim = [p for p in supporting + decisive if p["role"] == "supporting"]
             reason = f"waga {num(raw)} jest poniżej progu {num(thr)}" + (
-                " (dowód główny: " + "; ".join(p["brief"] for p in prim[:2]) + ")" if prim else ""
+                "; łączy je tylko " + "; ".join(p["brief"] for p in prim[:2]) if prim else ""
             )
-            missing = f"brakuje {num(thr - raw)} do progu {num(thr)}"
+            missing = (
+                f"brakuje {num(thr - raw)} do progu {num(thr)}; wystarczyłby jeszcze jeden niezależny dowód, "
+                f"np. {self._could_link(level, hits)}"
+            )
         strength = self.strength(edge.weight if exists else 0.0, decisive + supporting, level)
         sentence = self._link_sentence(
             a_id, b_id, level, status, strength, edge, decisive, supporting, ignored, reason, other_levels, against
@@ -517,6 +595,20 @@ class Explainer:
             other_levels=other_levels,
         )
 
+    def _could_link(self, level: str, hits: list[Hit]) -> str:
+        """Examples of families that could create a link at this level and are not already shared (wording only)."""
+        rank, have = LEVEL_RANK[level], {h.family for h in hits}
+        fams = [
+            f
+            for f in self.cfg.families.values()
+            if not f.corroboration_only and LEVEL_RANK[f.tier] <= rank and f.name not in have and f.name != "llm_judge"
+        ]
+        fams.sort(key=lambda f: -f.weight)
+        names = [self.fam_label(f.name) for f in fams[:3]]
+        if not names:
+            return "inny wspólny dowód"
+        return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " lub " + names[-1]
+
     def strength(self, weight: float, parts: list[dict], level: str) -> str:
         if weight <= 0:
             return "brak"
@@ -532,16 +624,21 @@ class Explainer:
     def _link_sentence(
         self, a, b, level, status, strength, edge, decisive, supporting, ignored, reason, other_levels, against
     ) -> str:
-        head = f"{a} i {b}"
+        head = f"Materiały {a} i {b}"
         if status in ("linked", "cut_by_guard"):
             s = (
-                f"{head}: połączenie {strength} na poziomie „{LEVEL_PL[level]}” "
-                f"(waga {num(edge.weight)}, próg {num(self.cfg.thresholds[level])}). "
+                f"{head}: połączenie {strength} na poziomie „{LEVEL_PL[level]}” ({self._level_gloss(level, ';')}"
+                f"waga dowodów {num(edge.weight)} przy progu {num(self.cfg.thresholds[level])}). "
             )
             primary = [p for p in supporting if p["role"] == "supporting"]
             corrob = [p for p in supporting if p["role"] == "corroborating"]
             if decisive:
-                s += "Rozstrzyga " + "; ".join(p["text"] for p in decisive) + " (bez tego połączenia by nie było). "
+                k = len(decisive)
+                s += (
+                    "Rozstrzyga "
+                    + "; ".join(p["text"] for p in decisive)
+                    + f". Bez {plural(k, 'tego dowodu', 'tych dowodów', 'tych dowodów')} połączenia by nie było. "
+                )
                 if primary:
                     s += "Łączy je też: " + join_pl([p["label"] for p in primary[:3]]) + ". "
             else:
@@ -563,22 +660,32 @@ class Explainer:
                     s += "Żaden pojedynczy dowód nie jest konieczny, decyduje ich suma. "
             if corrob:
                 s += "Potwierdzają: " + join_pl([p["label"] for p in corrob[:3]])
-                s += (f" (i {len(corrob) - 3} innych)" if len(corrob) > 3 else "") + ". "
+                s += f" (i {len(corrob) - 3} {plural(len(corrob) - 3, 'inny dowód', 'inne dowody', 'innych dowodów')})" if len(corrob) > 3 else ""
+                s += "; te dowody same nie tworzą połączenia, tylko je wzmacniają. "
             if against:
                 s += "Przeciw: " + "; ".join(p["text"] for p in against) + ". "
             if ignored:
+                k = len(ignored)
                 s += (
-                    f"Pominięto {len(ignored)} {plural(len(ignored), 'wspólną wartość', 'wspólne wartości', 'wspólnych wartości')}"
-                    f" jako zbyt powszechne. "
+                    f"Pominięto {k} {plural(k, 'wspólną wartość', 'wspólne wartości', 'wspólnych wartości')}"
+                    f" jako zbyt powszechne, żeby coś znaczyć, np. {ignored[0]['text']} ({ignored[0]['rarity']}). "
                 )
             if status == "cut_by_guard":
                 s += "Połączenie jednak przecięto: " + reason + "."
             return s.strip()
-        s = f"{head}: brak połączenia na poziomie „{LEVEL_PL[level]}”, bo {reason}."
+        s = f"{head}: brak połączenia na poziomie „{LEVEL_PL[level]}”{self._level_gloss(level)}, bo {reason}."
         higher = [lv for lv in LEVELS if LEVEL_RANK[lv] > LEVEL_RANK[level] and other_levels.get(lv, 0) > 0]
         if higher:
             s += f" Na poziomie „{LEVEL_PL[higher[0]]}” te materiały są połączone."
         return s
+
+    def _level_gloss(self, level: str, sep: str = "") -> str:
+        """What a level claims, for the levels whose one-word name is not self-explanatory.
+        sep="" gives " (gloss)", sep=";" gives "gloss; " to open a parenthesis that continues."""
+        g = self.labels.get("levels", {}).get(level) if level != "campaign" else None
+        if not g:
+            return ""
+        return f"{g}{sep} " if sep else f" ({g})"
 
     # ------------------------------------------------------------ nearest misses
 
@@ -651,14 +758,22 @@ class Explainer:
                 missing=ex["missing"],
                 sentence=ex["sentence"],
             )
-        s = f"Grupa {gid} ({size} {plural(size, 'materiał', 'materiały', 'materiałów')}, pewność {CONFIDENCE_PL.get(confidence, confidence)}). "
+        s = (
+            f"Grupa {gid} ({size} {plural(size, 'materiał', 'materiały', 'materiałów')}, pewność "
+            f"{CONFIDENCE_PL.get(confidence, confidence)}, poziom „{LEVEL_PL[level]}”"
+            + (f": {self._level_gloss(level, ';')[:-2]}" if self._level_gloss(level) else "")
+            + "). "
+        )
         if common:
             top = common[:3]
-            s += "Wspólne: " + "; ".join(f"{v['text']} (w {v['members']} z {size})" for v in top) + ". "
+            s += "Wspólne: " + "; ".join(f"{v['text']} (u {v['members']} z {size})" for v in top) + ". "
+        n_sp = len(spanning)
         if decided_by:
             s += (
-                "Połączenia trzyma "
-                + join_pl([f"{d['label']} ({d['links']} z {d['of']})" for d in decided_by[:3]])
+                f"Grupę {plural(n_sp, 'spaja', 'spajają', 'spaja')} {n_sp} "
+                f"{plural(n_sp, 'połączenie', 'połączenia', 'połączeń')}. Dowody, bez których część z nich "
+                "by zniknęła: "
+                + join_pl([f"{d['label']} (w {d['links']} z {d['of']})" for d in decided_by[:3]])
                 + ". "
             )
         if redundant:
@@ -668,13 +783,20 @@ class Explainer:
                     for p in sp["supporting"]:
                         if p["role"] == "supporting":
                             weight[p["label"]] += p["contribution"]
+            if n_sp == 1:
+                lead = "Połączenie spajające grupę przetrwałoby"
+            elif redundant == n_sp:
+                lead = f"Każde z {n_sp} połączeń spajających grupę przetrwałoby"
+            else:
+                lead = f"{redundant} z {n_sp} połączeń spajających grupę przetrwałoby"
             s += (
-                f"{redundant} z {len(spanning)} {plural(len(spanning), 'połączenia', 'połączeń', 'połączeń')} "
-                f"ma nadmiarowe dowody, głównie: " + join_pl([k for k, _ in weight.most_common(3)]) + ". "
+                f"{lead} utratę dowolnego pojedynczego dowodu; najwięcej wnoszą: "
+                + join_pl([k for k, _ in weight.most_common(3)])
+                + ". "
             )
         if nearest:
             where = f"z grupy {nearest['group']}" if nearest["group"] else "bez grupy"
-            s += f"Najbliżej z zewnątrz jest {nearest['item']} ({where}); nie dołącza, bo {nearest['reason']}."
+            s += f"Najbliżej z zewnątrz jest {mat(nearest['item'])} ({where}); nie dołącza, bo {nearest['reason']}."
         else:
             s += "Żaden materiał spoza grupy nie dzieli z nią dowodów."
         return dict(
@@ -704,14 +826,20 @@ class Explainer:
             links = [self.link(e.a, e.b, level, e) for e in linked[:3]]
             best = links[0]
             other = best["b"] if best["a"] == item_id else best["a"]
-            why = (
-                "; ".join(p["text"] for p in best["decisive"])
-                if best["decisive"]
-                else "łącznie " + join_pl([p["label"] for p in best["supporting"]])
-            )
+            if best["decisive"]:
+                why = "; ".join(p["text"] for p in best["decisive"])
+            else:
+                labels = [p["label"] for p in best["supporting"]]
+                rest = len(labels) - 3
+                why = (
+                    ", ".join(labels[:3]) + f" i {rest} {plural(rest, 'inny dowód', 'inne dowody', 'innych dowodów')}"
+                    if rest > 0
+                    else join_pl(labels)
+                )
             s = (
-                f"{item_id} należy do grupy {gid} ({size} {plural(size, 'materiał', 'materiały', 'materiałów')}). "
-                f"Najsilniej łączy go z {other}: {why} (waga {num(best['weight'])})."
+                f"Materiał {item_id} należy do grupy {gid} ({size} {plural(size, 'materiał', 'materiały', 'materiałów')}"
+                f", poziom „{LEVEL_PL[level]}”). "
+                f"Najsilniej łączy go z materiałem {other}: {why} (waga dowodów {num(best['weight'])})."
             )
             if len(linked) == 1:
                 s += " W grupie trzyma go tylko to jedno połączenie."
@@ -739,13 +867,14 @@ class Explainer:
             n0 = nearest[0]
             where = f" (grupa {n0['group']})" if n0["group"] else ""
             s = (
-                f"{item_id} nie ma grupy na poziomie „{LEVEL_PL[level]}”. Najbliżej jest {n0['item']}{where}, "
-                f"ale {n0['reason']}; {n0['missing']}."
+                f"Materiał {item_id} nie ma grupy na poziomie „{LEVEL_PL[level]}”{self._level_gloss(level)}. "
+                f"Najbliżej jest {mat(n0['item'])}{where}, ale {n0['reason']}. "
+                f"{n0['missing'][:1].upper()}{n0['missing'][1:]}."
             )
         else:
             s = (
-                f"{item_id} nie ma grupy na poziomie „{LEVEL_PL[level]}”: nie dzieli z żadnym materiałem "
-                f"żadnej wartości ani podobieństwa."
+                f"Materiał {item_id} nie ma grupy na poziomie „{LEVEL_PL[level]}”{self._level_gloss(level)}: "
+                f"nie dzieli z żadnym materiałem rzadkiej wartości ani podobieństwa."
             )
         return dict(id=item_id, level=level, group=None, size=1, sentence=s, links=[], nearest=nearest)
 
@@ -773,7 +902,7 @@ class Explainer:
         runner = next((cnd for cnd in a.candidates[1:2]), None)
         runner_id = gname(runner["group"]) if runner else None
         if a.decision == "attach":
-            s = f"Dołączyć do {gname(a.group)}: najlepsze połączenie waży {num(a.score)} (próg {num(thr)}). "
+            s = f"Przypisanie: {gname(a.group)}. Najlepsze połączenie waży {num(a.score)} (próg {num(thr)}). "
             if best and best["decisive"]:
                 s += "Rozstrzyga " + "; ".join(p["text"] for p in best["decisive"]) + ". "
             if a.runner_up > 0:
@@ -789,7 +918,7 @@ class Explainer:
             if best and best_edge.hits:
                 s = (
                     f"Nowa grupa: żaden opublikowany materiał nie przekracza progu {num(thr)}. "
-                    f"Najbliżej jest {best['b'] if best['a'] == a.item else best['a']}"
+                    f"Najbliżej jest {mat(best['b'] if best['a'] == a.item else best['a'])}"
                     f" ({gname(best_group)}), ale {best['reason']}."
                 )
             else:

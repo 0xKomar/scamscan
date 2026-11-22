@@ -50,13 +50,12 @@ def test_offline_modules_open_no_connections(path: pathlib.Path) -> None:
 
 def test_network_calls_live_only_in_named_modules() -> None:
     """Outbound HTTP is allowed only where it is documented: enrichment (RDAP, CT), the ad library,
-    the optional judge, the X intake and the API itself."""
+    the X intake and the API itself."""
     allowed = {
         "ftf/enrich/rdap.py",
         "ftf/enrich/ct.py",
         "ftf/discover/meta_ads.py",
         "ftf/discover/to_records.py",  # downloads ad creatives from the Ad Library CDN, never landing pages
-        "ftf/judge.py",
         "ftf/intake/xposts.py",
         "ftf/api.py",
     }
