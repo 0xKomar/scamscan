@@ -9,7 +9,7 @@ Kryterium oceny (15%): „czytelność i interpretowalność prezentowanych powi
 - 10 grup (3 z materiałów organizatora, 7 z Meta, wszystkie poziomy) i 10 materiałów (3 bez grupy z materiałów organizatora, 7 z Meta).
 - Wybór losowy z ziarnem 7, ten sam przed poprawkami i po nich.
 
-Rodziny, których nie było w próbce (`kit_residue`, `kit_config`, `lead_sink`, `operator_secret`, `shared_certificate`, `cert_batch`, `same_audio`, `same_favicon`, `registration_batch`, `llm_judge`, wartości `person_face` i `brand_logo`), sprawdzono przez `Explainer.render` na wartościach w formacie z ekstraktorów.
+Rodziny, których nie było w próbce (`kit_residue`, `kit_config`, `lead_sink`, `operator_secret`, `shared_certificate`, `cert_batch`, `same_audio`, `same_favicon`, `registration_batch`, wartości `person_face` i `brand_logo`), sprawdzono przez `Explainer.render` na wartościach w formacie z ekstraktorów.
 
 ## Oceny
 
@@ -78,14 +78,13 @@ Każde wyjaśnienie oceniono w skali 0–2 w trzech kryteriach:
 - `cert_batch`: „pierwszy certyfikat: Let's Encrypt R10, 2026-10-08 12:10 (to samo okno 10 minut)”, wcześniej „wystawca i czas certyfikatu Let's Encrypt…” (ucięte).
 - `operator_secret`: „bot Telegrama (skrót 001122334455…)”; etykieta rodziny „ten sam bot, portfel lub token operatora” zamiast „ten sam sekret operatora”.
 - `lead_sink`: „ten sam odbiorca danych z formularza: adres odbierający dane z formularza g3g.run/titlepost.php”, wcześniej „odbiorca leadów”.
-- `llm_judge`: „ocena modelu językowego (druga opinia): model ocenił, że to ta sama kampania (pewność 0,73, wartość przykładowa); dodaje tylko tyle wagi, ile brakowało do progu”, wcześniej sama etykieta.
 - `person_face`, `brand_logo`, `person_ref`, `brand_impersonated`: „osoba z bazy referencyjnej: Rafał Brzoska”, „logo marki rozpoznane na obrazie: TVN24” (nazwy w `[values.person]`, `[values.brand]`).
 - `cut_by_guard`: „Połączenie jednak przecięto: dowody przekraczają próg (waga 0,87), ale to jedyne połączenie między dwiema większymi grupami, a jedno słabe ogniwo mogłoby skleić niezwiązane kampanie; takie połączenie (most) musi mieć wagę co najmniej 1,5.”
 
 ## Co zmieniono
 
-- `ftf/explain.py` (tylko sformułowania): rzadkość liczona w źródłach, a nie w materiałach, gdy źródeł jest mniej („u 1 z 1028 reklamodawców lub stron”; `Value.of` to teraz liczba źródeł); skróty oznaczone „(skrót …)”; polskie nazwy wartości wyliczeniowych; UUID skracane do 8 znaków, inne wartości do 48; „Materiał”/„Materiały” przed identyfikatorem; objaśnienie poziomu („strona”: ta sama strona wystawiona ponownie, „narzędzie”: ten sam kit lub platforma); „waga dowodów X przy progu Y”; przykład pominiętej powszechnej wartości; zdania „dlaczego nie” dla `unbacked`, `veto`, `cut_by_guard`, `corroboration_only`, `common_only`, `below_threshold` z przykładami rodzin, które mogłyby połączyć (`_could_link`, tylko opis); zdania grupy bez „trzyma”/„nadmiarowe”; materiał w grupie pokazuje 3 najważniejsze rodziny i liczbę pozostałych; TLSH i struktura w procentach; `llm_judge` z pewnością modelu; `cert_batch` czytelnie; poprawiona odmiana liczebników.
-- `config/labels_pl.toml`: nowe sekcje `[values.scam_category]`, `[values.persuasion_technique]`, `[values.person]`, `[values.brand]`; jaśniejsze etykiety (`kit_residue`, `lead_sink`, `operator_secret`, `llm_judge`, `page_structure`, `server_fingerprint`) i opisy (kit, cloaker, tracker, DOM, TLSH); etykiety cech bez żargonu („końcówka domeny”, „parametr w adresie”, „ikona strony (odcisk wyglądu)”).
+- `ftf/explain.py` (tylko sformułowania): rzadkość liczona w źródłach, a nie w materiałach, gdy źródeł jest mniej („u 1 z 1028 reklamodawców lub stron”; `Value.of` to teraz liczba źródeł); skróty oznaczone „(skrót …)”; polskie nazwy wartości wyliczeniowych; UUID skracane do 8 znaków, inne wartości do 48; „Materiał”/„Materiały” przed identyfikatorem; objaśnienie poziomu („strona”: ta sama strona wystawiona ponownie, „narzędzie”: ten sam kit lub platforma); „waga dowodów X przy progu Y”; przykład pominiętej powszechnej wartości; zdania „dlaczego nie” dla `unbacked`, `veto`, `cut_by_guard`, `corroboration_only`, `common_only`, `below_threshold` z przykładami rodzin, które mogłyby połączyć (`_could_link`, tylko opis); zdania grupy bez „trzyma”/„nadmiarowe”; materiał w grupie pokazuje 3 najważniejsze rodziny i liczbę pozostałych; TLSH i struktura w procentach; `cert_batch` czytelnie; poprawiona odmiana liczebników.
+- `config/labels_pl.toml`: nowe sekcje `[values.scam_category]`, `[values.persuasion_technique]`, `[values.person]`, `[values.brand]`; jaśniejsze etykiety (`kit_residue`, `lead_sink`, `operator_secret`, `page_structure`, `server_fingerprint`) i opisy (kit, cloaker, tracker, DOM, TLSH); etykiety cech bez żargonu („końcówka domeny”, „parametr w adresie”, „ikona strony (odcisk wyglądu)”).
 - `docs/API.md`: status `unbacked`, znaczenie `items`/`of`, nowe przykłady zdań.
 
 ## Co zostaje
@@ -94,3 +93,6 @@ Każde wyjaśnienie oceniono w skali 0–2 w trzech kryteriach:
 - Identyfikatory materiałów z Biblioteki Meta (`fb_…`) są długie; interfejs pokazuje miniatury, zdanie nie ma lepszej nazwy.
 - Połączenia na poziomie „narzędzie” bywają rozstrzygane przez tę samą stronę reklamodawcy. Zdanie opisuje to zgodnie z prawdą, ale objaśnienie poziomu („ten sam kit lub platforma”) brzmi wtedy dziwnie. To kwestia konfiguracji rodzin, nie sformułowań.
 - `same_audio` pokazuje liczbę wspólnych fragmentów odcisku audio jako „wspólne wartości”; czytelniejszy byłby udział wspólnego dźwięku w procentach, ale wymaga to danych, których `Hit` dziś nie niesie.
+
+
+Uwaga (2026-11-22): rodzina `llm_judge` i opcjonalny sędzia modelu językowego zostały później usunięte (narzędzie działa bez zdalnych modeli, METHODOLOGY 9.3a).
