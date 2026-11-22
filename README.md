@@ -64,7 +64,7 @@ Każdy z nich jest opcjonalny: gdy go brak, odpowiednia cecha jest pomijana, a a
 ### 4. Konfiguracja
 
 - `config/relations.toml`: rodziny dowodów, wagi, progi (jedno miejsce strojenia).
-- Zmienne środowiskowe: `FTF_RUNS_DIR` (przebiegi, domyślnie `./runs`), `FTF_ALLOWED_ROOTS` (foldery, z których API może czytać), `FTF_DATABASE_URL` (Postgres zamiast SQLite), `FTF_API_URL` (adres API dla Streamlit), `OPENAI_API_KEY` (tylko funkcje opcjonalne, niżej).
+- Zmienne środowiskowe: `FTF_RUNS_DIR` (przebiegi, domyślnie `./runs`), `FTF_ALLOWED_ROOTS` (foldery, z których API może czytać), `FTF_DATABASE_URL` (Postgres zamiast SQLite), `FTF_API_URL` (adres API dla Streamlit). Żadne klucze API nie są potrzebne.
 
 ## Uruchomienie
 
