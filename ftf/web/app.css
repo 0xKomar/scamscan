@@ -486,3 +486,21 @@ details.more .say { margin-top: 8px; }
 .sigrow b { display: inline-block; font-weight: 600; margin: 0 6px 4px 0; padding: 2px 10px; border-radius: 999px; background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1px #f0d9bd; font-size: 13.5px; }
 .sigrow b.hot { background: var(--veto-soft); color: var(--veto); box-shadow: none; }
 @media (max-width: 640px) { .sigrow { grid-template-columns: 1fr; } }
+
+/* run page motion: replay of a finished run, live progress of a running one */
+.pipe.anim li { transition: opacity .35s, background .35s; }
+.pipe.anim li:not(.lit) { opacity: .32; }
+.pipe.anim li:not(.lit)::before { background: var(--page); color: var(--muted); }
+.pipe.anim li.lit { background: linear-gradient(90deg, rgba(47,110,227,.06), transparent 40%); }
+.pipe.anim li:not(.lit)::after { background: var(--line); }
+.pipe.anim li.lit::before { animation: pop .4s cubic-bezier(.2,.8,.2,1); }
+@keyframes pop { 0% { transform: scale(.6); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+.funnel.anim .fstep { transition: opacity .4s, transform .4s; }
+.funnel.anim .fstep:not(.lit) { opacity: .35; transform: translateY(4px); }
+.pipe li.running::before { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(47,110,227,.45); } 50% { box-shadow: 0 0 0 8px rgba(47,110,227,0); } }
+.progress { margin-top: 10px; height: 6px; width: min(220px, 100%); border-radius: 3px; background: var(--field-soft); overflow: hidden; }
+.progress i { display: block; height: 100%; width: 40%; border-radius: 3px; background: var(--field); animation: slide 1.1s ease-in-out infinite; }
+@keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+.runsub .btn { margin-left: 4px; }
+@media (prefers-reduced-motion: reduce) { .pipe li.running::before, .progress i, .pipe.anim li.lit::before { animation: none; } }

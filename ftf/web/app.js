@@ -152,7 +152,7 @@ async function route() {
     if (view === "graf") return await renderGraph();
     if (view === "sprawdz") return renderCheck();
     if (view === "biblioteka") return renderLibrary();
-    if (view === "przebieg") return renderRunPage();
+    if (view === "przebieg") return renderRunPage(true);
     return await renderHome();
   } catch (err) {
     $("app").innerHTML = `<div class="wrap"><div class="emptystate"><h2>Nie udało się wczytać widoku</h2><p>${esc(err.message)}</p>
@@ -594,43 +594,47 @@ function stageHeadline(s) {
   const o = s.outputs || {};
   if (o.reason && s.name !== "extract") return ["", "Pominięte: wczytano gotowe rekordy cech."];
   switch (s.name) {
-    case "ingest": return [nf(o.items), "materiałów w folderze"];
-    case "extract": return [nf(o.records), o.feature_types ? `rekordów, ${nf(o.feature_types)} typów cech` : "rekordów cech"];
-    case "enrich": return [nf(o.items), "materiałów wzbogaconych"];
-    case "link": return [nf(o.campaign?.linked), `połączeń z ${nf(o.campaign?.pairs_with_evidence)} par z dowodami`];
-    case "group": return [nf(o.campaign?.groups), "kampanii"];
-    case "report": return [nf(o.explained?.campaign?.links ?? o.lines), "wyjaśnionych połączeń"];
+    case "ingest": return [o.items, "materiałów w folderze"];
+    case "extract": return [o.records, o.feature_types ? `rekordów, ${nf(o.feature_types)} typów cech` : "rekordów cech"];
+    case "enrich": return [o.items, "materiałów wzbogaconych"];
+    case "link": return [o.campaign?.linked, `połączeń z ${nf(o.campaign?.pairs_with_evidence)} par z dowodami`];
+    case "group": return [o.campaign?.groups, "kampanii"];
+    case "report": return [o.explained?.campaign?.links ?? o.lines, "wyjaśnionych połączeń"];
     default: return ["", ""];
   }
 }
-function renderRunPage() {
+function renderRunPage(animate = false) {
   const run = S.runData;
   const st = Object.fromEntries((run?.stages || []).map((s) => [s.name, s.outputs || {}]));
   const total = st.extract?.records ?? st.ingest?.items;
   const funnel = run?.status === "done" ? [
-    [total, isMeta() ? "reklam i stron" : "materiałów"],
-    [st.link?.campaign?.pairs_with_evidence, "par ze wspólnymi śladami"],
-    [st.link?.campaign?.linked, "połączeń ponad progiem"],
-    [st.group?.campaign?.groups, "kampanii"],
+    [total, isMeta() ? "reklam i stron" : "materiałów", "extract"],
+    [st.link?.campaign?.pairs_with_evidence, "par ze wspólnymi śladami", "link"],
+    [st.link?.campaign?.linked, "połączeń ponad progiem", "link"],
+    [st.group?.campaign?.groups, "kampanii", "group"],
   ].filter(([n]) => n != null) : [];
   const secs = (run?.stages || []).reduce((a, s) => a + (s.seconds || 0), 0);
   const src = run ? (/discover|features/.test(run.params?.features || "") ? "Biblioteka reklam Meta" : (run.params?.data || run.params?.features || "").replace(/\/$/, "").split("/").pop()) : "";
   $("app").innerHTML = `<div class="wrap">
     <div class="runhead">
       <div><h1>Przebieg analizy</h1>
-        ${run ? `<p class="runsub">${esc(src)}, ${esc(dayY(run.created_at))}${secs ? `, ${nf(secs, 0)} s` : ""} <span class="state ${esc(run.status)}">${esc(STATUS_PL[run.status] || run.status)}</span></p>` : ""}</div>
+        ${run ? `<p class="runsub">${esc(src)}, ${esc(dayY(run.created_at))}${secs ? `, ${nf(secs, 0)} s` : ""} <span class="state ${esc(run.status)}">${esc(STATUS_PL[run.status] || run.status)}</span>
+          ${run.status === "done" ? `<button type="button" class="btn line sm" id="replay">Odtwórz przebieg</button>` : ""}</p>` : ""}</div>
       <label class="field runsel"><span>Analiza</span><select id="runPick2">${runOptions()}</select></label>
     </div>
-    ${funnel.length ? `<div class="funnel">${funnel.map(([n, l], k) => `<div class="fstep"><b>${esc(nf(n))}</b><span>${esc(l)}</span></div>${k < funnel.length - 1 ? `<i aria-hidden="true"></i>` : ""}`).join("")}</div>` : ""}
+    ${funnel.length ? `<div class="funnel">${funnel.map(([n, l, after], k) => `<div class="fstep" data-after="${after}"><b data-n="${Number(n) || 0}">${esc(nf(n))}</b><span>${esc(l)}</span></div>${k < funnel.length - 1 ? `<i aria-hidden="true"></i>` : ""}`).join("")}</div>` : ""}
     ${run ? `<ol class="pipe">${run.stages.map((s) => {
       const [name, what] = STAGE[s.name] || [s.name, s.title];
       const [big, label] = stageHeadline(s);
       const rows = stageRows(s).filter(([k]) => k !== "powód");
       const arts = (s.artifacts || []).filter((a) => !a.endsWith("/"));
-      return `<li class="${esc(s.status)}">
+      const runningFor = s.status === "running" && s.started_at ? Math.max(0, Math.round((Date.now() - Date.parse(s.started_at)) / 1000)) : null;
+      return `<li class="${esc(s.status)}" data-stage="${esc(s.name)}">
         <div class="pname"><h3>${esc(name)}</h3><p>${esc(what)}</p></div>
-        <div class="pmain">${s.status === "done" || s.status === "skipped" ? `${big ? `<b>${esc(big)}</b>` : ""}<span>${esc(label)}</span>` : `<span class="state ${esc(s.status)}">${esc(STATUS_PL[s.status] || s.status)}</span>`}</div>
-        <div class="pmeta"><span class="time">${s.seconds != null && s.status === "done" ? `${nf(s.seconds, 1)} s` : ""}</span>
+        <div class="pmain">${s.status === "done" || s.status === "skipped" ? `${big != null && big !== "" ? `<b data-n="${Number(big) || 0}">${esc(nf(big))}</b>` : ""}<span>${esc(label)}</span>`
+          : s.status === "running" ? `<span class="state running">trwa${runningFor != null ? ` ${runningFor} s` : ""}</span><div class="progress"><i></i></div>`
+          : `<span class="state ${esc(s.status)}">${esc(STATUS_PL[s.status] || s.status)}</span>`}</div>
+        <div class="pmeta"><span class="time">${s.seconds != null && s.status === "done" ? (s.seconds < 0.05 ? "poniżej 0,1 s" : `${nf(s.seconds, 1)} s`) : ""}</span>
           ${rows.length || arts.length ? `<details><summary>Szczegóły</summary>
             ${rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(nf(v))}</dd>`).join("")}</dl>` : ""}
             ${arts.length ? `<div class="arts">${arts.map((a) => `<a href="${API}/runs/${enc(run.id)}/artifacts/${esc(a)}" target="_blank" rel="noopener" title="${esc(a)}">${esc(a.split("/").pop())}</a>`).join("")}</div>` : ""}
@@ -656,7 +660,33 @@ function renderRunPage() {
     startRun({ data, no_video: $("noVideo").checked });
   };
   $("exampleBtn").onclick = () => startRun({ data: S.health.examples, no_video: $("noVideo").checked, keep_registry: false });
-  $("runPick2").onchange = async (e) => { await setRun(e.target.value); renderRunPage(); };
+  $("runPick2").onchange = async (e) => { await setRun(e.target.value); renderRunPage(true); };
+  if ($("replay")) $("replay").onclick = () => playRun();
+  if (animate && run?.status === "done") playRun();
+}
+// the finished run replayed step by step: each step lights up, its numbers count up, the funnel fills
+let playTimers = [];
+function countUp(el, ms = 650) {
+  const to = Number(el.dataset.n) || 0, t0 = performance.now();
+  const tick = (t) => {
+    const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = nf(Math.round(to * e));
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+function playRun() {
+  playTimers.forEach(clearTimeout); playTimers = [];
+  const lis = [...document.querySelectorAll(".pipe li")], fs = [...document.querySelectorAll(".fstep")];
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  document.querySelector(".pipe")?.classList.add("anim");
+  document.querySelector(".funnel")?.classList.add("anim");
+  [...lis, ...fs].forEach((el) => { el.classList.remove("lit"); el.querySelectorAll("[data-n]").forEach((b) => { b.textContent = "0"; }); });
+  lis.forEach((li, i) => playTimers.push(setTimeout(() => {
+    li.classList.add("lit");
+    li.querySelectorAll("[data-n]").forEach((b) => countUp(b));
+    fs.filter((f) => f.dataset.after === li.dataset.stage).forEach((f) => { f.classList.add("lit"); f.querySelectorAll("[data-n]").forEach((b) => countUp(b, 900)); });
+  }, 300 + i * 650)));
 }
 async function startRun(body) {
   try {
