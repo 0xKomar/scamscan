@@ -30,6 +30,8 @@ class RunParams(BaseModel):
     data: str | None = None
     features: str | None = None
     rdap: str | None = None
+    rdap_live: bool = False       # look up domains missing from `rdap` over RDAP (cached under data/)
+    rdap_offline: bool = False    # registration data from that cache only
     config: str
     state: str | None = None
     no_video: bool = False

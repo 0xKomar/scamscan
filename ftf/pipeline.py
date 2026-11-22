@@ -1,6 +1,6 @@
 """The analysis pipeline as explicit stages, each leaving an artifact and counts.
 
-  python -m ftf.pipeline --data ROOT [--rdap FILE] [--no-video] [--runs DIR]
+  python -m ftf.pipeline --data ROOT [--rdap FILE] [--rdap-live|--rdap-offline] [--no-video] [--runs DIR]
   python -m ftf.pipeline --features DIR [--data ROOT]          # records already extracted
 
 A run lives in runs/<run_id>/ and every stage writes into its own numbered folder,
@@ -15,6 +15,7 @@ so the data flow can be followed on disk and through the API:
   05_group/state.json        campaign registry (stable ids across runs)
   06_report/report.md        analyst's note in Polish
   06_report/explanations.json  Polish explanations per link, group and item (ftf/explain.py)
+  06_report/dataset.jsonl|csv  enriched dataset: one row per material, main features, group per level
 
 run.json records each stage's status, timing, inputs, output counts and artifacts.
 It is rewritten after every stage, so a client can poll it while a run is in progress.
@@ -144,10 +145,11 @@ def stage_extract(run: Run, data: str | None, features_in: str | None, no_video:
     return out
 
 
-def stage_enrich(run: Run, features: str, data: str | None, rdap: str | None, config: str):
+def stage_enrich(run: Run, features: str, data: str | None, rdap: str | None, config: str,
+                 rdap_live: bool = False, rdap_offline: bool = False):
     from ftf.run import make_corpus
     with _stage(run, "enrich") as st:
-        corpus = make_corpus(features, config, rdap, data)
+        corpus = make_corpus(features, config, rdap, data, rdap_live, rdap_offline)
         per_item = {}
         for it in corpus.items.values():
             fam = collections.Counter()
@@ -161,10 +163,12 @@ def stage_enrich(run: Run, features: str, data: str | None, rdap: str | None, co
         _write_json(run.path("03_enrich", "corpus.json"), dict(
             items=per_item, common_limit=corpus.common_limit,
             common_values={t: v for t, v in common.items() if v}, not_scored_types=corpus.unmapped))
-        st.inputs = {"features": features, "rdap": rdap, "raw_data_for_generic_features": data, "config": config}
+        st.inputs = {"features": features, "rdap": rdap, "rdap_live": rdap_live, "rdap_offline": rdap_offline,
+                     "raw_data_for_generic_features": data, "config": config}
         st.outputs = {"items": corpus.n, "common_limit": corpus.common_limit,
                       "background_values": sum(len(v) for v in corpus.background.values()),
                       "items_with_registration_date": sum(1 for it in corpus.items.values() if it.registered),
+                      "items_with_registrar": sum(1 for it in corpus.items.values() if "registrar" in it.features),
                       "not_scored_types": len(corpus.unmapped)}
         st.artifacts = ["03_enrich/corpus.json"]
     return corpus
@@ -199,10 +203,13 @@ def stage_link_group_report(run: Run, corpus, state_path: str | None, data: str 
         with open(run.path("06_report", "report.md"), "w", encoding="utf-8") as fh:
             fh.write("\n".join(lines) + "\n")
         _write_json(run.path("06_report", "explanations.json"), explanations)
+        from ftf.results import dataset_rows, write_dataset
+        write_dataset(dataset_rows(corpus, export), run.path("06_report"))
         st.outputs = {"lines": len(lines),
                       "explained": {lvl: {k: len(v[k]) for k in ("links", "groups", "items")}
                                     for lvl, v in explanations["levels"].items()}}
-        st.artifacts = ["06_report/report.md", "06_report/explanations.json"]
+        st.artifacts = ["06_report/report.md", "06_report/explanations.json", "06_report/dataset.jsonl",
+                        "06_report/dataset.csv"]
     return export
 
 
@@ -226,7 +233,7 @@ def execute(run: Run) -> Run:
     try:
         stage_ingest(run, p.data, p.features)
         features = stage_extract(run, p.data, p.features, p.no_video, p.jobs)
-        corpus = stage_enrich(run, features, p.data, p.rdap, p.config)
+        corpus = stage_enrich(run, features, p.data, p.rdap, p.config, p.rdap_live, p.rdap_offline)
         export = stage_link_group_report(run, corpus, p.state, p.data)
         run.status = Status.done
         if p.database:
@@ -286,6 +293,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--data", help="folder of raw materials (read only)")
     ap.add_argument("--features", help="folder of feature records, instead of --data extraction")
     ap.add_argument("--rdap", help="saved RDAP results (domain -> registration data)")
+    ap.add_argument("--rdap-live", action="store_true",
+                    help="look up domains missing from --rdap over RDAP (only domain names leave; cached in data/)")
+    ap.add_argument("--rdap-offline", action="store_true", help="registration data from the RDAP cache only")
     ap.add_argument("--config", default=DEFAULT_CONFIG)
     ap.add_argument("--state", default=DEFAULT_STATE, help="campaign registry kept across runs")
     ap.add_argument("--runs", default=DEFAULT_RUNS)
@@ -300,7 +310,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(str(exc))
     run = new_run(a.runs, dict(data=a.data and os.path.abspath(a.data),
                                features=a.features and os.path.abspath(a.features),
-                               rdap=a.rdap, config=a.config, state=a.state, no_video=a.no_video, jobs=a.jobs,
+                               rdap=a.rdap, rdap_live=a.rdap_live, rdap_offline=a.rdap_offline,
+                               config=a.config, state=a.state, no_video=a.no_video, jobs=a.jobs,
                                database=_database_url(a.database)))
     execute(run)
     for st in run.stages:

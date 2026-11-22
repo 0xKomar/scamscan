@@ -121,6 +121,7 @@ class Record:
                                notes=[], collector={}, title="", headline=None, text="", tags=[], timestamps=[],
                                media=[])
         self.texts: list[str] = []
+        self.ocr: list[str] = []     # text read from screenshots, video captions and page images
 
     def add(self, ftype: str, value) -> None:
         if value not in (None, "", "None"):
@@ -144,5 +145,7 @@ class Record:
         out["timestamps"] = sorted(out["timestamps"], key=lambda ts: ts[0].startswith("ocr."))
         out["text"] = "\n".join(t for t in self.texts if t)[:40000]
         out["text_len"] = len(out["text"])
+        if self.ocr:
+            out["ocr_text"] = "\n".join(self.ocr)[:20000]
         out["features"] = {k: sorted(v) for k, v in sorted(self.features.items()) if v}
         return out

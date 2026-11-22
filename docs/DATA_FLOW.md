@@ -37,6 +37,8 @@ flowchart LR
 | 5 | `group` | krawędzie | Spójne składowe grafu to grupy. Rejestr nadaje stałe identyfikatory kampanii między przebiegami. | `05_group/graph.json`, `05_group/state.json` | grupy, materiały w grupach, niepołączone, zdarzenia rejestru |
 | 6 | `report` | graf | Opisuje każdą grupę i każde połączenie: co łączy, ile waży, co zostało pominięte, co blokuje. | `06_report/report.md` | liczba linii |
 
+**Tekst z obrazów i wideo w `extract`.** Tekst z OCR zrzutów ekranu, napisów wypalonych w wideo i do 8 największych obrazów z folderu `*_files` strony (krótszy bok co najmniej 200 px) trafia do `ocr_text` rekordu i do cechy `ocr_shingle` (rodzina `creative_text`). Shingle liczy ta sama funkcja co dla reklam z biblioteki Meta (`ftf.discover.to_records.creative_shingles`); wcześniej odrzucane są linie interfejsu platformy (karta biblioteki reklam, przyciski, formularz komentarza), bo powtarzają się przy każdej reklamie. Pliki SVG (najczęściej logotypy) są rasteryzowane przez `rsvg-convert` (lub `cairosvg`, jeśli jest; inaczej pomijane) i dostają pHash/dHash jak inne obrazy, z niższym progiem entropii. Ikona strony (nazwa `favicon`/`.ico`, plik z `<link rel=icon>` albo `data:` URI) dostaje poza hashem pliku także `favicon_phash`, więc ta sama ikona zapisana w innym formacie też się zgadza. Segmenty `.ts` wymienione w playliście `.m3u8` są łączone (ffmpeg concat, bez ponownego kodowania) i analizowane jako jedno wideo. Wyniki OCR i wideo są w cache `_cache/` według hasha treści.
+
 Jeśli przebieg dostaje gotowe rekordy (`features` zamiast `data`, np. z crawlera biblioteki Meta), etapy 1 i 2 mają status `skipped` z podanym powodem.
 
 ## Poziomy powiązania

@@ -14,7 +14,10 @@ Przykładowe odpowiedzi każdego endpointu leżą w `frontend/fixtures/`. Powsta
    - kliknięcie kampanii: `GET /api/runs/{id}/campaigns/{group_id}` (członkowie i każde połączenie z dowodami);
    - kliknięcie krawędzi: `GET /api/runs/{id}/links?a=..&b=..`, czyli „dlaczego połączone”;
    - kliknięcie materiału: `GET /api/runs/{id}/items/{item_id}`, czyli ślad materiału przez etapy.
-4. Nowy materiał: `POST /api/runs/{id}/assign` (multipart, pole `files`, może być kilka plików) zwraca decyzję dla każdego poziomu.
+4. Nowe materiały: `POST /api/runs/{id}/assign` (multipart) zwraca decyzję dla każdego materiału i poziomu oraz propozycje nowych kampanii (szczegóły niżej).
+   - `urls`: adres, domena albo nazwa produktu, po jednej w wierszu (pole może się powtarzać). **Adres nie jest otwierany**: rekord powstaje z samego napisu (`page_domain`, `page_reg_domain`, `page_tld`, `landing_path_pattern`, nazwy parametrów, liczbowe identyfikatory reklam); nazwa produktu trafia do `offer_name` i tekstu.
+   - `files`: pliki. Domyślnie wszystkie luźne pliki to jeden materiał; prefiks folderu w nazwie pliku (`matA/page.html`, tak wysyła folder przeglądarka) daje osobny materiał na folder; `?separate=true` robi z każdego luźnego pliku osobny materiał.
+   - `?no_video=true` pomija wideo (domyślnie wideo jest analizowane).
 
 ## Endpointy
 
@@ -27,8 +30,9 @@ Przykładowe odpowiedzi każdego endpointu leżą w `frontend/fixtures/`. Powsta
 | `GET /api/runs` | lista przebiegów, najnowsze najpierw | `runs.json` |
 | `GET /api/runs/{id}` | status i etapy przebiegu (przepływ danych) | `run.json` |
 | `GET /api/runs/{id}/artifacts/{path}` | surowy artefakt etapu, np. `06_report/report.md` | – |
-| `GET /api/runs/{id}/campaigns?level=` | grupy na poziomie, niepołączone materiały, zdarzenia rejestru, przecięte mosty | `campaigns.json` |
-| `GET /api/runs/{id}/campaigns/{group_id}?level=` | członkowie grupy i połączenia z dowodami | `campaign_detail.json` |
+| `GET /api/runs/{id}/campaigns?level=` | grupy na poziomie (z `representative`, `weakest_link`, `thumbnail`), niepołączone materiały, zdarzenia rejestru, przecięte mosty | `campaigns.json` |
+| `GET /api/runs/{id}/campaigns/{group_id}?level=` | członkowie grupy (z `first_seen`, `last_seen`, `registered`, `media`) i połączenia z dowodami; `timeline` grupy | `campaign_detail.json` |
+| `GET /api/runs/{id}/media?item=&n=` | n-ty obraz materiału (zrzut ekranu, kreacja reklamy) do miniatur; tylko obrazy, tylko spod folderu wejściowego przebiegu i `FTF_ALLOWED_ROOTS` | – |
 | `GET /api/runs/{id}/graph?level=&linked_only=` | węzły i krawędzie do wizualizacji | `graph.json` |
 | `GET /api/runs/{id}/links?a=&b=&level=` | rozpisanie jednej krawędzi | `link.json` |
 | `GET /api/runs/{id}/items` | wszystkie materiały | `items.json` |
@@ -36,7 +40,7 @@ Przykładowe odpowiedzi każdego endpointu leżą w `frontend/fixtures/`. Powsta
 | `GET /api/runs/{id}/explain/link?a=&b=&level=` | wyjaśnienie po polsku, dlaczego dwa materiały są (albo nie są) połączone | `explain_link.json`, `explain_link_unlinked.json` |
 | `GET /api/runs/{id}/explain/group/{group_id}?level=` | co łączy członków grupy, co ją trzyma, co odróżnia od najbliższego materiału z zewnątrz | `explain_group.json` |
 | `GET /api/runs/{id}/explain/item/{item_id}?level=` | dlaczego materiał jest w grupie albo dlaczego został sam; bez `level` wszystkie poziomy | `explain_item.json`, `explain_item_alone.json` |
-| `POST /api/runs/{id}/assign` | wgranie nowego materiału i przypisanie do opublikowanych grup; każdy poziom ma pole `explanation` | `assign.json` |
+| `POST /api/runs/{id}/assign` | nowe materiały (pliki i/lub `urls`) i przypisanie do opublikowanych grup; każdy poziom ma pole `explanation`; `batch_groups` to grupy wśród nowych materiałów | `assign.json` |
 | `GET /api/materials?source=` | materiały zebrane w bazie, z podziałem na źródła | – |
 | `GET /api/materials/{id}/history?level=` | do jakiej kampanii materiał należał w kolejnych przebiegach (najnowszy pierwszy) | – |
 | `POST /api/discover` | wyszukiwanie w bibliotece reklam Meta w tle (`keywords`, `country`, `days`, `max_total`) | – |
@@ -110,12 +114,29 @@ Suma `waterfall[].delta` (bez kroków `corroboration_unused`, które pokazują d
 
 Bez `level`: `{id, levels: {page, campaign, operator, tooling}}`, z `level`: jeden obiekt `{id, level, group, size, sentence, links: [Link], nearest: [{item, group, status, raw_weight, weight, reason, missing, sentence}]}`. `links` (do 3 najsilniejszych) jest wypełnione dla materiałów w grupie, `nearest` (do 3 kandydatów) dla materiałów bez grupy.
 
-### Nowy materiał (`assign` → `levels.<poziom>.explanation`)
+### Nowe materiały (`assign`)
+
+```json
+{
+  "batch": "3f2a…",
+  "items": [{"item": "upload__3f2a…__url00", "extracted_from": "https://x.example/a", "input": "url|name|files",
+             "feature_types": [...], "errors": [], "media": ["/api/runs/…/media?item=…&n=0"],
+             "levels": {"campaign": {"decision": "attach", "group_id": "C-001", "explanation": {...}}, ...}}],
+  "batch_groups": {"campaign": [{"members": [...], "size": 2, "score": 1.9, "confidence": "medium", "families": [...],
+                                 "representative": "...", "weakest_link": 1.2,
+                                 "decision": "new_campaign|joins_known", "known_groups": [], "links": [Link]}]},
+  "item": "...", "levels": {...}       // pierwszy materiał, jak przed obsługą wielu materiałów
+}
+```
+
+Każdy materiał jest przypisywany do opublikowanych grup osobno (`ftf.graph.assign`), a grupy wśród samych nowych materiałów liczy ten sam silnik (`build_graph` na korpusie przebiegu z dodanymi materiałami, ograniczony do nowych). `new_campaign`: materiały powiązane ze sobą, a z żadną znaną kampanią; `joins_known`: przynajmniej jeden z nich dołącza do znanej grupy (`known_groups`). `links` to pełne wyjaśnienia połączeń (jak `explain/link`).
+
+### Wyjaśnienie decyzji (`assign` → `levels.<poziom>.explanation`)
 
 `{decision, group_id, score, runner_up, runner_up_group, margin, ambiguity_margin, threshold, sentence, best_link: Link | null}`. `best_link` to wyjaśnienie najlepszej krawędzi nowego materiału do opublikowanego materiału (dla decyzji `new`: najbliższej odrzuconej).
 
 ## Ustawienia przez zmienne środowiskowe
 
 - `FTF_RUNS_DIR`: gdzie zapisywać przebiegi (domyślnie `./runs`).
-- `FTF_ALLOWED_ROOTS`: lista folderów rozdzielona dwukropkami, z których przebieg może czytać. Brak ustawienia oznacza dowolny folder, co jest w porządku tylko lokalnie.
+- `FTF_ALLOWED_ROOTS`: lista folderów rozdzielona dwukropkami, z których przebieg może czytać i z których `media` serwuje obrazy. Brak ustawienia oznacza dowolny folder, co jest w porządku tylko lokalnie.
 - `FTF_CORS_ORIGINS`: lista originów rozdzielona przecinkami (domyślnie `*`).

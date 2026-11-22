@@ -28,7 +28,34 @@ uv pip install --python .venv/bin/python -e ".[dev]"
 .venv/bin/python -m pytest
 ```
 
-Docker: `MATERIALS=/ścieżka/do/materiałów docker compose up --build`. API wystawia się na porcie 8000, a materiały są montowane tylko do odczytu pod `/materials`.
+### Docker
+
+```bash
+MATERIALS=/ścieżka/do/materiałów docker compose up --build -d
+curl -s localhost:8000/api/health
+```
+
+- `api`: API i interfejs na porcie 8000. Materiały są montowane tylko do odczytu pod `/materials`, przebiegi w wolumenie `runs`, baza i wyniki wyszukiwania w wolumenie `data` (`/app/data`).
+- `scheduler`: co 6 godzin (`DISCOVER_EVERY`, z losowym przesunięciem) przeszukuje bibliotekę reklam Meta (`python -m ftf.discover.run_once --every 6h`) w headless Chromium z obrazu. Gdy Meta zablokuje sesję, kończy pracę zamiast ponawiać. Znalezione reklamy analizuje się przyciskiem „Analizuj znalezione reklamy” albo przebiegiem na `/app/data/discover/features`.
+- Bez harmonogramu: `docker compose up api`.
+
+### Demo dla jury (5 minut)
+
+1. „Dane przykładowe” uruchamia analizę 5 syntetycznych stron; widać przepływ przez 6 etapów (wideo jest domyślnie analizowane, „bez wideo” przyspiesza).
+2. Kampanie: kliknięcie kampanii pokazuje materiał reprezentatywny, najsłabsze połączenie, oś czasu (przechwycenia i rejestracja domen), miniatury zrzutów i kreacji oraz to, co łączy członków.
+3. „Nowe materiały”: wklej podejrzany adres, domenę albo nazwę produktu (adres **nie jest otwierany**; liczy się domena, ścieżka i parametry), np. `https://zysk-alpha.example/oferta` dla danych przykładowych, albo wgraj folder z kilkoma materiałami. Każdy materiał dostaje decyzję (dołącz / niejednoznaczne / nowa kampania), a nowe materiały powiązane tylko ze sobą wracają jako proponowana nowa kampania z dowodami.
+
+To samo z linii poleceń (`RUN` to identyfikator przebiegu z `GET /api/runs`):
+
+```bash
+curl -s -XPOST localhost:8000/api/runs -H 'content-type: application/json' \
+     -d '{"data": "/app/tests/fixtures/materials", "keep_registry": false}'
+curl -s -XPOST "localhost:8000/api/runs/$RUN/assign" \
+     --form-string 'urls=https://zysk-alpha.example/oferta
+nowa-domena.example'
+curl -s -XPOST "localhost:8000/api/runs/$RUN/assign" \
+     -F 'files=@a/page.html;filename=a/page.html' -F 'files=@b/page.html;filename=b/page.html'
+```
 
 ## Struktura
 

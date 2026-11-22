@@ -241,3 +241,83 @@ def domain_shape(domain: str | None) -> str | None:
     band = "long" if len(label) >= 15 else "medium" if len(label) >= 9 else "short"
     marks = ("digit-" if any(c.isdigit() for c in label) else "") + ("hyphen-" if "-" in label else "")
     return f"{style}-{band}-{marks}.{tld}"
+
+
+# ---------------------------------------------------------------- domain stem (RDGA siblings)
+# Infoblox (2025-04, "Actor TTP patterns ... investment scams") saw one brand stem registered
+# on many TLDs and with affixes: aportunex-app.shop, aportunexapp.trade. The stem of the
+# registered label, with those affixes removed, links such siblings without any network call.
+
+# Second-level public suffixes seen in our material; the registrable label sits one further left.
+_SECOND_LEVEL = {"com", "net", "org", "co", "gov", "edu", "ac", "biz", "info", "waw", "krakow", "wroclaw", "gda",
+                 "poznan", "lodz", "katowice", "szczecin", "lublin", "sklep", "shop", "nom", "ltd", "plc", "me"}
+# Affixes removed when they stand as a separate hyphen-joined token ("aportunex-app").
+_HYPHEN_AFFIXES = {"app", "apps", "platform", "pl", "official", "ai", "online", "pro", "web", "site", "hub", "eu",
+                   "io", "login", "portal", "polska", "poland", "invest", "trade", "trading", "group", "global",
+                   "my", "the", "get", "go", "new", "best", "top", "www"}
+# Affixes removed when glued to the stem ("aportunexapp"), only if at least _STEM_MIN letters remain.
+_GLUED_SUFFIXES = ("platform", "official", "online", "app", "pl")
+_STEM_MIN = 6
+# Dictionary words and real brands that unrelated (and legitimate) sites share as a whole stem.
+_STEM_STOP = {
+    "bitcoin", "crypto", "kryptowaluty", "invest", "investment", "investments", "inwestycje", "inwestuj",
+    "trading", "trader", "traders", "finance", "finanse", "financial", "capital", "profit", "profits", "wealth",
+    "money", "market", "markets", "forex", "exchange", "wallet", "broker", "income", "zarobki", "dochod",
+    "polska", "poland", "polskie", "official", "online", "platform", "global", "news", "wiadomosci", "informacje",
+    "portal", "health", "zdrowie", "energy", "energia", "google", "facebook", "instagram", "youtube", "tiktok",
+    "twitter", "whatsapp", "telegram", "netlify", "vercel", "github", "blogspot", "wordpress", "cloudflare",
+    "amazon", "microsoft", "binance", "coinbase", "revolut", "paypal", "allegro", "orlen", "pkobp", "mbank",
+    "santander", "pekao", "inpost", "interia", "gazeta", "polsat", "tvn24", "tvpinfo", "biznes", "business",
+    "solutions", "services", "digital", "media", "studio", "system", "systems", "academy", "akademia",
+}
+
+
+def _registrable_label(domain: str) -> str | None:
+    labels = [x for x in domain.lower().strip(".").split(":")[0].split(".") if x]
+    if len(labels) < 2:
+        return None
+    if MULTI_TENANT_APEX.match(".".join(labels[-2:])):      # tenant.netlify.app: the tenant is the name
+        return labels[-3] if len(labels) >= 3 else None
+    if len(labels) >= 3 and labels[-2] in _SECOND_LEVEL and len(labels[-1]) == 2:
+        return labels[-3]                                    # name.com.pl, name.co.uk
+    return labels[-2]
+
+
+def domain_stem(domain: str | None) -> str | None:
+    """Brand stem of a registered domain: TLD, affixes, digits and hyphens removed.
+
+    aportunex-app.shop, aportunexapp.trade -> "aportunex"; polkavirexuno-pl.live -> "polkavirexuno".
+    None when the stem is shorter than 6 letters or a shared dictionary/brand word.
+    """
+    if not domain:
+        return None
+    label = _registrable_label(domain)
+    if not label:
+        return None
+    if label.startswith("xn--"):                            # punycode: keep the encoded label whole
+        stem = label[4:].replace("-", "")
+    else:
+        tokens = [t for t in re.split(r"[-_]+", label) if t]
+        kept = [t for t in tokens if t not in _HYPHEN_AFFIXES and not t.isdigit()]
+        stem = re.sub(r"[^a-z]", "", "".join(kept or tokens))
+        changed = True
+        while changed:
+            changed = False
+            for suf in _GLUED_SUFFIXES:
+                if stem.endswith(suf) and len(stem) - len(suf) >= _STEM_MIN:
+                    stem, changed = stem[:-len(suf)], True
+    if len(stem) < _STEM_MIN or stem in _STEM_STOP:
+        return None
+    return stem
+
+
+def add_domain_stems(items) -> int:
+    """Add `domain_stem` to items from their registered landing domains; returns how many got one."""
+    hit = 0
+    for it in items:
+        domains = set(it.features.get("page_reg_domain") or ()) | ({it.domain} if it.domain else set())
+        stems = {s for s in map(domain_stem, domains) if s}
+        if stems:
+            it.features.setdefault("domain_stem", set()).update(stems)
+            hit += 1
+    return hit

@@ -3,6 +3,8 @@
   python -m ftf.run build  --features DIR [--rdap FILE] [--out DIR] [--state FILE]
   python -m ftf.run eval   --features DIR [--rdap FILE] --truth FILE [--out DIR]
   python -m ftf.run assign --features DIR --item ID [--rdap FILE]
+  add --rdap-live to look up domains missing from --rdap over RDAP (cached in data/rdap_cache.json),
+  or --rdap-offline to use only that cache; --ct-live / --ct-offline likewise for crt.sh (data/ct_cache.json)
 
 Run from the project root. Paths to organizer data are always arguments.
 """
@@ -14,25 +16,38 @@ import json
 import os
 import sys
 
-from ftf.graph import (LEVELS, Config, Corpus, assign, build_graph, enrich_generic, enrich_with_rdap, load_items,
+from ftf.graph import (LEVELS, Config, Corpus, assign, build_graph, enrich_generic, load_items,
                        merge_visual_hashes)
 from ftf.results import build_outputs
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def make_corpus(features: str, config: str, rdap: str | None = None, data: str | None = None) -> Corpus:
-    """Load feature records, enrich them and index them for scoring."""
+def make_corpus(features: str, config: str, rdap: str | None = None, data: str | None = None,
+                rdap_live: bool = False, rdap_offline: bool = False,
+                ct_live: bool = False, ct_offline: bool = False) -> Corpus:
+    """Load feature records, enrich them and index them for scoring.
+
+    rdap: saved RDAP summary file; rdap_live: also look up missing domains (cache, then RDAP);
+    rdap_offline: like rdap_live but from the cache only.
+    ct_live / ct_offline: certificate features from crt.sh (cached) / from the cache only.
+    """
+    from ftf.enrich import rdap as rdap_enrich
     cfg = Config.load(config)
     items = load_items(features)
-    enrich_with_rdap(items, rdap)
+    rdap_enrich.enrich(items, rdap, live=rdap_live or rdap_offline, offline=rdap_offline)
     enrich_generic(items, data)
+    from ftf import generic
+    from ftf.enrich import ct as ct_enrich
+    generic.add_domain_stems(items)
+    ct_enrich.enrich(items, live=ct_live or ct_offline, offline=ct_offline)
     merge_visual_hashes(items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12))
     return Corpus(items, cfg)
 
 
 def load_corpus(args) -> Corpus:
-    return make_corpus(args.features, args.config, args.rdap, args.data)
+    return make_corpus(args.features, args.config, args.rdap, args.data, args.rdap_live, args.rdap_offline,
+                       getattr(args, "ct_live", False), getattr(args, "ct_offline", False))
 
 
 def cmd_build(args) -> None:
@@ -47,6 +62,8 @@ def cmd_build(args) -> None:
         json.dump(export, fh, ensure_ascii=False, indent=1)
     with open(os.path.join(args.out, "report.md"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
+    from ftf.results import dataset_rows, write_dataset
+    write_dataset(dataset_rows(corpus, export), args.out)
     if args.state:
         os.makedirs(os.path.dirname(os.path.abspath(args.state)), exist_ok=True)
         with open(args.state, "w", encoding="utf-8") as fh:
@@ -136,6 +153,10 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("command", choices=["build", "eval", "assign"])
     p.add_argument("--features", required=True)
     p.add_argument("--rdap")
+    p.add_argument("--rdap-live", action="store_true", help="look up domains missing from --rdap over RDAP (cached)")
+    p.add_argument("--rdap-offline", action="store_true", help="registration data from the RDAP cache only")
+    p.add_argument("--ct-live", action="store_true", help="certificate features from crt.sh (only domain names leave; cached)")
+    p.add_argument("--ct-offline", action="store_true", help="certificate features from the crt.sh cache only")
     p.add_argument("--data", help="root of the raw materials the feature records point to")
     p.add_argument("--config", default=os.path.join(HERE, "config", "relations.toml"))
     p.add_argument("--out", default=os.path.join(HERE, "out"))

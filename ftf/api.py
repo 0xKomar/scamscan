@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -25,8 +26,9 @@ import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
+from urllib.parse import quote
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -108,14 +110,16 @@ class DiscoverRequest(BaseModel):
     country: str = "PL"
     days: int = 14
     max_total: int = 100
-    no_video: bool = True
+    no_video: bool = False
+    base_run: str | None = Field(None, description="run id whose materials new ads are matched against "
+                                                   "(e.g. the organizer dataset), so they can join its campaigns")
 
 
 # ---------------------------------------------------------------- meta
 
 @app.get("/api/health", tags=["meta"])
 def health() -> dict:
-    return {"status": "ok", "runs_dir": RUNS_DIR,
+    return {"status": "ok", "runs_dir": RUNS_DIR, "allowed_roots": ALLOWED_ROOTS or None,
             "examples": os.path.join(HERE, "tests", "fixtures", "materials"),
             "discover_features": os.path.join(HERE, "data", "discover", "features")}
 
@@ -244,9 +248,12 @@ def campaigns(run_id: str, level: Level = "campaign") -> dict:
     g = _graph(run_id)
     nodes = _nodes(g)
     lv = g["levels"][level]
+    d = _run_dir(run_id)
+    run = _json(os.path.join(d, "run.json"))
+    thumb = lambda m: _media_url(run_id, m, 0) if m and _item_media(d, run, m) else None
     groups = [dict(id=gr["id"], size=len(gr["members"]), confidence=gr["confidence"], score=gr["score"],
                    families=gr["families"], representative=gr.get("representative"),
-                   weakest_link=gr.get("weakest_link"),
+                   weakest_link=gr.get("weakest_link"), thumbnail=thumb(gr.get("representative") or gr["members"][0]),
                    members=[dict(id=m, title=nodes[m]["title"], domain=nodes[m]["domain"]) for m in gr["members"]])
               for gr in lv["groups"]]
     return {"level": level, "groups": groups,
@@ -265,7 +272,9 @@ def campaign(run_id: str, group_id: str, level: Level = "campaign") -> dict:
     ms = set(gr["members"])
     nodes = _nodes(g)
     links = [e for e in lv["edges"] if e["linked"] and e["a"] in ms and e["b"] in ms]
-    return {**gr, "level": level, "members": [nodes[m] for m in gr["members"]], "links": links}
+    per, timeline = _evidence(run_id, _run_dir(run_id), gr["members"])
+    return {**gr, "level": level, "members": [{**nodes[m], **per[m]} for m in gr["members"]], "links": links,
+            "timeline": timeline}
 
 
 @app.get("/api/runs/{run_id}/graph", tags=["results"], summary="Nodes and edges for a graph view")
@@ -395,71 +404,272 @@ def explain_item(run_id: str, item_id: str, level: Level | None = None) -> dict:
 
 # ---------------------------------------------------------------- new material
 
+_UNSAFE = re.compile(r"[^\w.\- ]+")
+_SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*://", re.I)
+_HOSTLIKE = re.compile(r"^[\w-]+(\.[\w-]+)+(:\d+)?([/?#].*)?$")
+
+
+def _safe_part(s: str) -> str:
+    return _UNSAFE.sub("_", s).strip(" .")[:80] or "_"
+
+
+def _upload_rel(filename: str | None, k: int, separate: bool) -> list[str]:
+    """Where an uploaded file goes under input/: its folder prefix (a folder upload) names the material;
+    loose files form one material `new`, or one material each with `separate`."""
+    parts = [_safe_part(p) for p in re.split(r"[\\/]+", filename or "") if p not in ("", ".", "..")] or ["file"]
+    if len(parts) > 1:
+        return parts
+    if separate:
+        return [f"m{k:02d}_{os.path.splitext(parts[0])[0][:40]}", parts[0]]
+    return ["new", parts[0]]
+
+
+def _url_record(text: str, uid: str) -> dict:
+    """A minimal feature record from a pasted URL, domain or product name. Nothing is fetched:
+    the record holds only what the string itself says (domain, registered domain, TLD, path
+    pattern, parameter names and numeric ad ids, via the extractor's URL helper)."""
+    from urllib.parse import urlparse
+    from ftf.extractor.common import Record
+    from ftf.extractor.urls import url_features
+    s = text.strip()
+    rec = Record(uid, uid)
+    if _SCHEME.match(s) or _HOSTLIKE.match(s):
+        url = s if _SCHEME.match(s) else "https://" + s
+        url_features(rec, [url])
+        host = urlparse(url).netloc.lower().split(":")[0]
+        rec.info["title"] = host
+        rec.texts.append(host)
+        rec.source("url", urlparse(url)._replace(query="", fragment="").geturl())
+        rec.info["notes"].append("record built from a pasted URL; the page was not opened")
+    else:
+        rec.info["title"] = s[:200]
+        rec.texts.append(s)
+        rec.add("offer_name", s)
+        rec.source("text", s[:200])
+        rec.info["notes"].append("record built from a pasted product or offer name")
+    out = rec.to_json()
+    out["features"] = {t: sorted(v) for t, v in rec.features.items()}
+    return out
+
+
 @app.post("/api/runs/{run_id}/assign", tags=["new material"],
-          summary="Upload a new material (HTML, HAR, screenshots, video) and match it against a finished run")
-async def assign_upload(run_id: str, files: list[UploadFile] = File(...), no_video: bool = True) -> dict:
+          summary="Upload new materials (files and/or pasted URLs, domains or product names) and match them "
+                  "against a finished run; new materials linked only to each other come back as a proposed campaign")
+async def assign_upload(run_id: str, files: list[UploadFile] | None = File(None),
+                        urls: list[str] | None = Form(None), separate: bool = False,
+                        no_video: bool = False) -> dict:
+    """`files`: one material by default; a folder prefix in the file name (`matA/page.html`, as a folder upload
+    sends it) makes one material per folder; `separate=true` makes every loose file its own material.
+    `urls`: each line is one more material built from the string alone (the URL is never opened)."""
     d = _run_dir(run_id)
     run = _json(os.path.join(d, "run.json"))
     if run["status"] != "done":
         raise HTTPException(409, "run is not finished")
+    lines = [u.strip() for text in (urls or []) for u in text.splitlines() if u.strip()][:200]
+    if not files and not lines:
+        raise HTTPException(400, "send files or urls")
     up = os.path.join(d, "uploads", uuid.uuid4().hex[:10])
-    item_dir = os.path.join(up, "input", "new")
-    os.makedirs(item_dir)
+    os.makedirs(os.path.join(up, "input"))
     total = 0
-    for f in files:
-        name = os.path.basename(f.filename or "file")
+    for k, f in enumerate(files or []):
         body = await f.read()
         total += len(body)
         if total > MAX_UPLOAD_BYTES:
             shutil.rmtree(up, ignore_errors=True)
             raise HTTPException(413, "upload too large")
-        with open(os.path.join(item_dir, name), "wb") as fh:
+        dest = os.path.realpath(os.path.join(up, "input", *_upload_rel(f.filename, k, separate)))
+        if not dest.startswith(os.path.realpath(up) + os.sep):
+            continue
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest, "wb") as fh:
             fh.write(body)
-    return _assign_new(run, d, up, no_video)
+    return _assign_new(run, d, up, no_video, lines)
 
 
-def _assign_new(run: dict, run_dir: str, up: str, no_video: bool) -> dict:
+def _assign_new(run: dict, run_dir: str, up: str, no_video: bool, lines: list[str] | None = None) -> dict:
     from ftf import extract
-    from ftf.graph import Graph, assign
+    from ftf.explain import Explainer
+    from ftf.graph import Graph, assign, build_graph, confidence_label, group_shape, score_group
     from ftf.results import assignment_json
     from ftf.run import make_corpus
-    new_feats = os.path.join(up, "features")
-    records = extract.run(extract.Context(os.path.join(up, "input"), new_feats, not no_video), 1)
+    tag = os.path.basename(up)
+    records = []
+    if any(os.scandir(os.path.join(up, "input"))):
+        for r in extract.run(extract.Context(os.path.join(up, "input"), os.path.join(up, "features"), not no_video), 2):
+            uid = f"upload__{tag}__{_safe_part(r['id'].replace('/', '__'))}"
+            records.append((dict(r, id=uid, parent=uid), r["id"], "files"))
+    for k, line in enumerate(lines or []):
+        uid = f"upload__{tag}__url{k:02d}"
+        records.append((_url_record(line, uid), line,
+                        "url" if _SCHEME.match(line) or _HOSTLIKE.match(line) else "name"))
     if not records:
+        shutil.rmtree(up, ignore_errors=True)
         raise HTTPException(422, "no usable material found in the upload")
-    new_id = records[0]["id"]
     merged = os.path.join(up, "merged")
     os.makedirs(merged)
     base = run["params"].get("features") or os.path.join(run_dir, "02_extract", "features")
     for f in os.listdir(base):
         if f.endswith(".json"):
             os.symlink(os.path.join(base, f), os.path.join(merged, f))
-    uid = "upload__" + os.path.basename(up)
-    rec = dict(records[0], id=uid, parent=uid)
-    with open(os.path.join(merged, uid + ".json"), "w", encoding="utf-8") as fh:
-        json.dump(rec, fh, ensure_ascii=False)
+    for rec, _, _ in records:
+        with open(os.path.join(merged, rec["id"] + ".json"), "w", encoding="utf-8") as fh:
+            json.dump(rec, fh, ensure_ascii=False)
     corpus = make_corpus(merged, run["params"].get("config") or pipeline.DEFAULT_CONFIG, run["params"].get("rdap"),
                          run["params"].get("data"))
+    new_ids = [rec["id"] for rec, _, _ in records if rec["id"] in corpus.items]
     # Match against the groups the run already published (what the front end shows), not a rebuild:
-    # adding the new item to the corpus must not reshuffle the existing campaigns.
-    from ftf.explain import Explainer
+    # adding the new items to the corpus must not reshuffle the existing campaigns.
     explainer = Explainer(corpus, None)
     stored = _json(os.path.join(run_dir, "05_group", "graph.json"))["levels"]
-    result = {"item": uid, "extracted_from": new_id, "feature_types": sorted(rec.get("features", {})),
-              "errors": rec.get("errors", []), "levels": {}}
+    items_out = []
+    for rec, source_id, kind in records:
+        items_out.append({"item": rec["id"], "extracted_from": source_id, "input": kind,
+                          "title": rec.get("title", ""), "feature_types": sorted(rec.get("features", {})),
+                          "errors": rec.get("errors", []),
+                          "media": [_media_url(run["id"], rec["id"], n)
+                                    for n in range(len(_item_media(run_dir, run, rec["id"])))],
+                          "levels": {}})
+    batch_groups: dict[str, list] = {}
     for level in LEVELS:
         groups = [g["members"] for g in stored[level]["groups"]] + [[m] for m in stored[level]["singletons"]]
-        groups = [[m for m in g if m in corpus.items] for g in groups]
-        published = Graph(level, corpus, [], [g for g in groups if g])
-        a = assign(uid, published)
-        out = assignment_json(a)
+        groups = [g for g in ([m for m in g if m in corpus.items] for g in groups) if g]
+        published = Graph(level, corpus, [], groups)
         ids = {tuple(g["members"]): g["id"] for g in stored[level]["groups"]}
-        out["group_id"] = ids.get(tuple(a.group)) if a.group else None
-        out["explanation"] = explainer.assignment(a, published.groups, ids)
-        result["levels"][level] = out
+        decided = {}
+        for out_item in items_out:
+            uid = out_item["item"]
+            if uid not in corpus.items:
+                continue
+            a = assign(uid, published)
+            out = assignment_json(a)
+            out["group_id"] = ids.get(tuple(a.group)) if a.group else None
+            out["explanation"] = explainer.assignment(a, published.groups, ids)
+            out_item["levels"][level] = out
+            decided[uid] = out
+        # the new materials among themselves: the engine's own graph over the new items only
+        batch_groups[level] = []
+        if len(new_ids) > 1:
+            g = build_graph(corpus, level, new_ids)
+            for members in g.groups:
+                if len(members) < 2:
+                    continue
+                score, fams = score_group(members, g.edges)
+                known = sorted({decided[m]["group_id"] or "?" for m in members
+                                if decided[m]["decision"] != "new"})
+                ms = set(members)
+                links = [explainer.link(e.a, e.b, level, e) for e in g.edges
+                         if e.linked and e.a in ms and e.b in ms]
+                batch_groups[level].append(dict(
+                    members=members, size=len(members), score=score, confidence=confidence_label(score),
+                    families=fams, **group_shape(members, g.edges, corpus),
+                    decision="joins_known" if known else "new_campaign", known_groups=known, links=links))
+    first = items_out[0]
+    result = {"batch": tag, "items": items_out, "batch_groups": batch_groups,
+              # first material at the top level, as before batch uploads existed
+              "item": first["item"], "extracted_from": first["extracted_from"],
+              "feature_types": first["feature_types"], "errors": first["errors"], "levels": first["levels"]}
     with open(os.path.join(up, "assignment.json"), "w", encoding="utf-8") as fh:
         json.dump(result, fh, ensure_ascii=False, indent=1)
     return result
+
+
+# ---------------------------------------------------------------- evidence: media and timeline
+
+IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+               ".webp": "image/webp"}
+
+
+def _media_url(run_id: str, item_id: str, n: int) -> str:
+    return f"/api/runs/{run_id}/media?item={quote(item_id, safe='')}&n={n}"
+
+
+def _allowed(real: str) -> bool:
+    return not ALLOWED_ROOTS or any(real == r or real.startswith(r + os.sep) for r in ALLOWED_ROOTS)
+
+
+def _record(run_dir: str, run: dict, item_id: str) -> tuple[dict, list[str]]:
+    """The item's feature record and the folders its `sources` paths are relative to."""
+    if item_id.startswith("upload__"):
+        tag = item_id.split("__")[1]
+        up = os.path.join(run_dir, "uploads", _safe_part(tag))
+        path = os.path.join(up, "merged", item_id + ".json")
+        bases = [os.path.join(up, "input")]
+    else:
+        features = run["params"].get("features") or os.path.join(run_dir, "02_extract", "features")
+        path = os.path.join(features, item_id.replace("/", "__") + ".json")
+        bases = [b for b in (run["params"].get("data"),
+                             run["params"].get("features") and os.path.dirname(run["params"]["features"])) if b]
+    if not os.path.isfile(path):
+        return {}, bases
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh), bases
+
+
+def _item_media(run_dir: str, run: dict, item_id: str) -> list[str]:
+    """Image files of an item, resolved under the run's input folders and FTF_ALLOWED_ROOTS only."""
+    rec, bases = _record(run_dir, run, item_id)
+    out = []
+    for rel in (rec.get("sources") or {}).get("media") or []:
+        if not isinstance(rel, str) or os.path.splitext(rel)[1].lower() not in IMAGE_TYPES:
+            continue
+        for b in bases:
+            base = os.path.realpath(b)
+            real = os.path.realpath(os.path.join(base, rel))
+            own = os.path.realpath(run_dir)
+            if (real.startswith(base + os.sep) and os.path.isfile(real)
+                    and (real.startswith(own + os.sep) or _allowed(real))):
+                out.append(real)
+                break
+    return out
+
+
+@app.get("/api/runs/{run_id}/media", tags=["results"],
+         summary="One image of an item (screenshot or ad creative), for thumbnails; only from allowed folders")
+def item_media(run_id: str, item: str, n: int = 0):
+    d = _run_dir(run_id)
+    files = _item_media(d, _json(os.path.join(d, "run.json")), item)
+    if not 0 <= n < len(files):
+        raise HTTPException(404, "no such image")
+    return FileResponse(files[n], media_type=IMAGE_TYPES[os.path.splitext(files[n])[1].lower()],
+                        headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'",
+                                 "Cache-Control": "private, max-age=3600"})
+
+
+def _seen(rec: dict) -> tuple[str | None, str | None]:
+    """First and last capture time from a record's timestamps (dates read by OCR are left out)."""
+    import datetime as dt
+    times = []
+    for label, stamp in rec.get("timestamps") or []:
+        if "ambiguous" in stamp or str(label).startswith("ocr."):
+            continue
+        try:
+            t = dt.datetime.fromisoformat(stamp.strip().replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        times.append(t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc))
+    if not times:
+        return None, None
+    return min(times).isoformat(), max(times).isoformat()
+
+
+def _evidence(run_id: str, run_dir: str, member_ids: list[str]) -> tuple[dict, dict]:
+    """Per member: thumbnails and timeline; for the group: the overall timeline."""
+    run = _json(os.path.join(run_dir, "run.json"))
+    enrich = {}
+    p = os.path.join(run_dir, "03_enrich", "corpus.json")
+    if os.path.exists(p):
+        enrich = _json(p)["items"]
+    per = {}
+    for m in member_ids:
+        rec, _ = _record(run_dir, run, m)
+        first, last = _seen(rec)
+        n = len(_item_media(run_dir, run, m))
+        per[m] = dict(first_seen=first, last_seen=last, registered=(enrich.get(m) or {}).get("registered"),
+                      media=[_media_url(run_id, m, i) for i in range(min(n, 6))])
+    pick = lambda key, f: f([v[key] for v in per.values() if v[key]], default=None)
+    timeline = dict(first_seen=pick("first_seen", min), last_seen=pick("last_seen", max),
+                    first_registered=pick("registered", min), last_registered=pick("registered", max))
+    return per, timeline
 
 
 # ---------------------------------------------------------------- discovery (Meta Ad Library)
@@ -478,6 +688,11 @@ def start_discover(req: DiscoverRequest) -> dict:
            "--max-total", str(req.max_total)] + (["--no-video"] if req.no_video else [])
     for k in req.keywords:
         cmd += ["--keyword", k]
+    if req.base_run:
+        base = os.path.join(RUNS_DIR, os.path.basename(req.base_run), "02_extract", "features")
+        if not os.path.isdir(base):
+            raise HTTPException(404, f"run {req.base_run} has no extracted features")
+        cmd += ["--base-features", base]
     with _lock:
         fh = open(log, "w", encoding="utf-8")
         proc = subprocess.Popen(cmd, cwd=HERE, stdout=fh, stderr=subprocess.STDOUT)
@@ -492,6 +707,13 @@ def discover_status(job_id: str) -> dict:
     if job is None:
         raise HTTPException(404, "job not found (jobs are kept in memory only)")
     code = job["proc"].poll()
-    tail = open(job["log"], encoding="utf-8", errors="replace").read()[-4000:]
+    log = open(job["log"], encoding="utf-8", errors="replace").read()
+    summary = None
+    for line in log.splitlines():
+        if line.startswith("[run_once] summary: "):
+            path = line.split(": ", 1)[1].strip()
+            if os.path.exists(path):
+                with open(path, encoding="utf-8") as fh:
+                    summary = json.load(fh)
     return {"id": job_id, "status": "running" if code is None else ("done" if code == 0 else "failed"),
-            "exit_code": code, "keywords": job["keywords"], "log_tail": tail}
+            "exit_code": code, "keywords": job["keywords"], "summary": summary, "log_tail": log[-4000:]}

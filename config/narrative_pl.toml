@@ -2,7 +2,8 @@
 # OCR of screenshots and video subtitles, titles and image alt texts.
 #
 # The challenge allows a small reference base of the people most often used in the
-# materials. People are recognised by name and caption only (no face matching).
+# materials. Here people are recognised by name and caption; faces and logos are
+# matched separately (ftf/extractor/identify.py: person_face, brand_logo, same keys).
 # Patterns are case-insensitive regular expressions on accent-folded text, written
 # to catch Polish inflection (Brzoska / Brzoski / Brzoskę ...).
 

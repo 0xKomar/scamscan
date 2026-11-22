@@ -57,9 +57,9 @@ def _matches(text: str, section: str, min_hits: int = 1) -> set[str]:
 
 
 def keywords(text: str, n: int = 8) -> list[str]:
-    """Most frequent content words (6-letter stems), a cheap, explainable keyword list."""
+    """Most frequent content words (light Polish stems), a cheap, explainable keyword list."""
     words = re.findall(r"[a-z]{5,}", text)
-    stems = collections.Counter(w[:6] for w in words if w not in _STOP)
+    stems = collections.Counter(stem(w) for w in words if w not in _STOP)
     return [s for s, c in stems.most_common(n) if c >= 2]
 
 
@@ -74,3 +74,17 @@ def narrative_features(title: str, text: str) -> dict[str, set[str]]:
         "keyword": set(keywords(folded)),
     }
     return {k: v for k, v in out.items() if v}
+
+# Light Polish stemmer: strips common inflectional endings from accent-folded words, keeping a
+# stem of at least 4 letters ("inwestycji", "inwestycja" -> "inwestycj"; "zarabiac", "zarabiaj"
+# kept apart from "zarobek"). Rule based, no dictionary or model.
+_SUFFIXES = sorted("""
+owania owanie owaniu owaniem ościami ościach osciami osciach ości osci ach ami owi ego emu ymi imi ych ich
+iej ej om ow owie ie ia ii iu io y a e i o u em am cie ac ow""".split(), key=len, reverse=True)
+
+
+def stem(word: str) -> str:
+    for suf in _SUFFIXES:
+        if word.endswith(suf) and len(word) - len(suf) >= 4:
+            return word[:-len(suf)]
+    return word

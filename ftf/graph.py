@@ -306,9 +306,12 @@ def _shingles(tags: list[str], k: int = 8) -> set[int]:
 class Similarities:
     """Corpus-level text (TF-IDF cosine) and DOM-structure (tag shingles) similarity."""
 
-    def __init__(self, items: list[Item], containment_min_words: int = 0):
+    def __init__(self, items: list[Item], containment_min_words: int = 0, stemming: bool = False):
         self.items = {it.id: it for it in items}
         docs = {it.id: _WORD.findall(it.text.lower()) for it in items if len(it.text) > 50}
+        if stemming:
+            from ftf.narrative import fold, stem
+            docs = {iid: [stem(fold(w)) for w in words] for iid, words in docs.items()}
         df = collections.Counter()
         grams = {}
         for iid, words in docs.items():
@@ -385,17 +388,33 @@ class Corpus:
                 it.features[t] = {v for v in it.features[t] if not _PLACEHOLDER.match(v.split("=", 1)[-1])}
                 if not it.features[t]:
                     del it.features[t]
+        # Name-like values compared in a compact form (accents, case, spaces and punctuation removed),
+        # so "Pio tr Kuczynski" and "Piotr Kuczyński" are one value.
+        compact = set(cfg.scoring.get("compact_values", ()))
+        if compact:
+            from ftf.narrative import fold
+            for it in items:
+                for t in compact & set(it.features):
+                    it.features[t] = {re.sub(r"[^0-9a-z]", "", fold(v)) or v for v in it.features[t]}
         # How widely a value is used, counted in independent sources (advertiser page, posting
         # account, else site) when scoring.source_keys is set, else in items. One prolific
         # campaign with 40 ads on its own domain does not make that domain "common"; a URL
         # shortener used by 40 unrelated advertisers does.
         source_keys = cfg.scoring.get("source_keys") or []
 
+        dedup = bool(cfg.scoring.get("dedup_sources"))
+
         def source(it: Item) -> str:
             for k in source_keys:
                 vals = it.features.get(k)
                 if vals:
                     return f"{k}={min(vals)}"
+            # re-captures of one page (same site, same title) are one source, so a duplicate does not
+            # double the frequency of everything it carries
+            site = sorted(it.features.get("page_reg_domain", ()))
+            title = " ".join(it.title.lower().split())
+            if dedup and site and len(title) >= 8:
+                return f"dup={site[0]}|{title[:120]}"
             return f"item={it.id}"
 
         df_sets: dict[str, dict[str, set]] = collections.defaultdict(lambda: collections.defaultdict(set))
@@ -415,7 +434,8 @@ class Corpus:
         self.n_sources = len(sources) or 1
         self.common_limit = min(max(min_items, math.ceil(share * self.n_sources)),
                                 cfg.scoring.get("over_correlation_max_items", 10 ** 9))
-        self.sim = Similarities(items, int(cfg.scoring.get("text_containment_min_words", 0)))
+        self.sim = Similarities(items, int(cfg.scoring.get("text_containment_min_words", 0)),
+                                bool(cfg.scoring.get("text_stemming", False)))
         self.background: dict[str, set[str]] = {}
         bg = cfg.scoring.get("background_common")
         if bg:

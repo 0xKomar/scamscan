@@ -169,3 +169,62 @@ def analyst_note(corpus: Corpus, export: dict, stats: dict, max_links: int = 60,
     if corpus.unmapped:
         lines += [f"Typy cech nieprzypisane do żadnej rodziny (nie liczą się): {', '.join(corpus.unmapped)}", ""]
     return lines
+
+
+# ---------------------------------------------------------------- enriched dataset (one row per material)
+
+DATASET_FEATURES = {
+    "persons": ["person_ref", "person_face"], "brands": ["brand_impersonated", "brand_logo"],
+    "scam_category": ["scam_category"], "techniques": ["persuasion_technique"], "keywords": ["keyword"],
+    "domains": ["page_domain"], "registered_domains": ["page_reg_domain"], "redirect_hosts": ["redirect_host"],
+    "backend_hosts": ["har_host", "third_party_host"], "registrar": ["registrar"],
+    "registration_day": ["registration_day"], "nameservers": ["nameserver_set"],
+    "advertiser_page": ["ad_library_page_name"], "advertiser_page_id": ["ad_library_page_id"],
+    "posting_account": ["social_account"],
+    "tracker_ids": ["aio_campaign_uuid", "aio_owner_uuid", "fb_pixel", "google_ads_id", "fb_campaign_id",
+                    "binom_trk_camp", "tracking_id"],
+}
+
+
+def dataset_rows(corpus: Corpus, export: dict) -> list[dict]:
+    """The enriched, ordered dataset: per material its main features and its group at every level.
+    `duplicate_of` names the representative of the material's page-level group (re-captures, copies)."""
+    group_of, rep_of = {}, {}
+    for level, body in export["levels"].items():
+        for g in body["groups"]:
+            for m in g["members"]:
+                group_of[(level, m)] = g["id"]
+                rep_of[(level, m)] = g.get("representative")
+    rows = []
+    for it in sorted(corpus.items.values(), key=lambda x: x.id):
+        row = dict(id=it.id, parent=it.parent, title=it.title[:200], domain=it.domain,
+                   observed=it.observed.isoformat() if it.observed else None,
+                   registered=it.registered.isoformat() if it.registered else None)
+        for col, types in DATASET_FEATURES.items():
+            row[col] = sorted({v for t in types for v in it.features.get(t, ())})[:25]
+        for level in LEVELS:
+            row[f"{level}_group"] = group_of.get((level, it.id))
+        rep = rep_of.get(("page", it.id))
+        row["duplicate_of"] = rep if rep and rep != it.id else None
+        row["n_feature_types"] = len(it.features)
+        rows.append(row)
+    return rows
+
+
+def write_dataset(rows: list[dict], out_dir: str) -> list[str]:
+    """dataset.jsonl (lists kept) and dataset.csv (lists joined with ' | ')."""
+    import csv
+    import json
+    import os
+    os.makedirs(out_dir, exist_ok=True)
+    jl, cs = os.path.join(out_dir, "dataset.jsonl"), os.path.join(out_dir, "dataset.csv")
+    with open(jl, "w", encoding="utf-8") as fh:
+        for r in rows:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    if rows:
+        with open(cs, "w", encoding="utf-8", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+            w.writeheader()
+            for r in rows:
+                w.writerow({k: " | ".join(v) if isinstance(v, list) else v for k, v in r.items()})
+    return [jl, cs]

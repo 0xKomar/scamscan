@@ -67,6 +67,12 @@ describe = "Ten sam klucz afiliacyjny, strumień cloakera lub instalacja tracker
 [families.registrar_ns]
 label = "ten sam rejestrator i serwery DNS"
 describe = "Ta sama para rejestrator i serwery nazw (częsty zbieg okoliczności, tylko potwierdza)."
+[families.same_favicon]
+label = "ta sama ikona strony"
+describe = "Ta sama ikona strony (favicon), także po przekodowaniu; klony serwisów kopiują ikonę podrabianego portalu, więc wskazuje szablon, nie kampanię. Tylko potwierdza."
+[families.shared_nameservers]
+label = "te same serwery DNS"
+describe = "Ten sam rzadki zestaw serwerów nazw (Cloudflare przydziela parę serwerów na konto) albo rejestrator z serwerami; tylko potwierdza."
 [families.registration_batch]
 label = "domeny zarejestrowane razem"
 describe = "Domeny zarejestrowane w ciągu doby (pełna waga w ciągu godziny); tylko potwierdza."
@@ -88,6 +94,9 @@ describe = "Ten sam rzadki obraz użyty ponownie (także edytowane lub przekompr
 [families.creative_text]
 label = "ten sam tekst w kreacji"
 describe = "Ten sam tekst wewnątrz kreacji reklamowej (OCR, 4-wyrazowe fragmenty)."
+[families.same_audio]
+label = "ten sam podkład dźwiękowy"
+describe = "Ten sam lektor lub ta sama muzyka (odcisk audio), także pod innym obrazem."
 [families.page_structure]
 label = "ten sam słownik klas CSS"
 describe = "Ten sam zestaw klas CSS (ważony rzadkością)."
@@ -155,8 +164,14 @@ label = "ten sam schemat przekierowań"
 describe = "Ten sam układ przekierowań między domenami."
 
 [features]
+favicon_phash = "ikona strony (hash percepcyjny)"
+nameserver_set = "zestaw serwerów nazw (DNS)"
+registrar = "rejestrator domeny"
+registration_day = "dzień rejestracji domeny"
 person_ref = "osoba z bazy referencyjnej"
 brand_impersonated = "marka użyta jako przykrywka"
+person_face = "twarz podobna do osoby z bazy referencyjnej"
+brand_logo = "logo marki rozpoznane na obrazie"
 scam_category = "kategoria oszustwa"
 persuasion_technique = "technika perswazji"
 keyword = "słowo kluczowe"
@@ -231,6 +246,8 @@ landing_path_pattern = "wzorzec ścieżki landingu"
 window_var = "zmienna globalna JS"
 cookie_name = "ciasteczko"
 ocr_shingle = "fragment tekstu z kreacji"
+audio_segment = "fragment odcisku audio (lektor lub muzyka)"
+audio_silent = "wideo bez dźwięku"
 css_class = "klasa CSS"
 person_name = "osoba"
 price = "cena"

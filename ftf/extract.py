@@ -11,17 +11,18 @@ IPs, sessions and click tokens found in the data are stored only as hashes.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urlparse
+from urllib.parse import unquote_to_bytes, urlparse
 
 from ftf.extractor import assets as assets_mod
 from ftf.extractor import coverage, media
-from ftf.extractor.common import Record
+from ftf.extractor.common import Record, norm_asset_name
 from ftf.extractor.har import Har, har_features, main_document, parse_har
 from ftf.extractor.items import Item, discover, file_kind
 from ftf.extractor.page import page_features, parse_html
@@ -151,6 +152,48 @@ def asset_videos(item: Item) -> list[str]:
     return out
 
 
+def icon_names(pages) -> set[str]:
+    """Normalised file names of the icons the pages declare (<link rel=icon>), to recognise them among the assets."""
+    return {norm_asset_name(h) for p in pages for h in p.icons if not h.startswith("data:")} - {"", "index"}
+
+
+def inline_icons(rec: Record, pages) -> None:
+    """Icons embedded in the page as data: URIs (base64 or URL-encoded)."""
+    for p in pages:
+        for h in p.icons:
+            m = re.match(r"data:[^,;]*(;base64)?,(.*)", h, re.S)
+            if not m:
+                continue
+            try:
+                body = base64.b64decode(m.group(2)) if m.group(1) else unquote_to_bytes(m.group(2))
+            except ValueError:
+                continue
+            if len(body) >= 32:
+                assets_mod.favicon(rec, body)
+
+
+def identities(rec: Record, item: Item, files: list, loose_videos: list[str], ctx: Context) -> None:
+    """Faces and logos from the reference base (ftf.extractor.identify) in screenshots, page images
+    and sampled video frames (videos only without --no-video). No-op without OpenCV contrib or base."""
+    from ftf.extractor import identify
+    if not identify.available():
+        return
+    targets = [(p, None) for p in item.media if file_kind(os.path.basename(p)) == "image"]
+    targets += media.page_image_candidates([a for a in files if a.origin == "files"])
+    for path, digest in targets:
+        try:
+            identify.image_identities(rec, path, ctx.rel(path), ctx.cache, digest)
+        except Exception as exc:
+            rec.error("identify", ctx.rel(path), exc)
+    if ctx.run_video:
+        # HLS segments (.ts) are skipped: each is a few seconds of a video already sampled elsewhere or not at all
+        for path in loose_videos + [p for p in asset_videos(item) if not p.lower().endswith(".ts")]:
+            try:
+                identify.video_identities(rec, path, ctx.rel(path), ctx.cache)
+            except Exception as exc:
+                rec.error("identify", ctx.rel(path), exc)
+
+
 def extract_item(item: Item, hars: list[Har], har_errors: list[str], ctx: Context) -> dict:
     rec = Record(item.id, item.parent)
     rec.info["notes"] += item.notes
@@ -169,28 +212,40 @@ def extract_item(item: Item, hars: list[Har], har_errors: list[str], ctx: Contex
             har_features(rec, har, page_urls)
         except Exception as exc:
             rec.error("har features", har.rel, exc)
+    files: list[assets_mod.Asset] = []
     try:
         files = [a for d in item.asset_dirs for a in assets_mod.files_in(d, "files")] + mhtml_parts
         files += [assets_mod.Asset(urlparse(b["url"]).path.rsplit("/", 1)[-1] or "index", b["body"], b["host"], "har", None)
                   for h in hars for b in h.bodies if b["rtype"] != "document"]
-        css, js = assets_mod.asset_features(rec, files, ctx.rel)
+        css, js = assets_mod.asset_features(rec, files, ctx.rel, icon_names(pages))
+        inline_icons(rec, pages)
         rec.info["fuzzy"] = assets_mod.fuzzy_hashes(pages[0].txt if pages else None, css, js)
     except Exception as exc:
         rec.error("assets", item.id, exc)
+    try:
+        media.page_image_features(rec, [a for a in files if a.origin == "files"], ctx.cache, ctx.rel)
+    except Exception as exc:
+        rec.error("page images", item.id, exc)
     for path in item.media:
-        kind = file_kind(os.path.basename(path))
-        try:
-            if kind == "image":
+        if file_kind(os.path.basename(path)) == "image":
+            try:
                 media.screenshot_features(rec, path, ctx.rel(path), ctx.cache, page_urls)
-            else:
-                media.video_features(rec, path, ctx.rel(path), ctx.cache, page_urls, ctx.run_video)
-        except Exception as exc:
-            rec.error(kind or "media", ctx.rel(path), exc)
-    for path in asset_videos(item):
-        try:
-            media.video_features(rec, path, ctx.rel(path), ctx.cache, page_urls, ctx.run_video, kind="page_video")
-        except Exception as exc:
-            rec.error("page video", ctx.rel(path), exc)
+            except Exception as exc:
+                rec.error("image", ctx.rel(path), exc)
+    loose_videos = [p for p in item.media if file_kind(os.path.basename(p)) == "video"]
+    for videos, kind in ((loose_videos, "video"), (asset_videos(item), "page_video")):
+        for label, parts in media.group_playlists(videos):
+            try:
+                if len(parts) == 1 and parts[0] == label:
+                    media.video_features(rec, label, ctx.rel(label), ctx.cache, page_urls, ctx.run_video, kind=kind)
+                else:
+                    media.playlist_features(rec, label, parts, ctx.rel, ctx.cache, page_urls, ctx.run_video, kind=kind)
+            except Exception as exc:
+                rec.error(kind.replace("_", " "), ctx.rel(label), exc)
+    try:
+        identities(rec, item, files, loose_videos, ctx)
+    except Exception as exc:
+        rec.error("identify", item.id, exc)
     for path in item.info:
         try:
             media.ytdlp_features(rec, path, ctx.rel(path))

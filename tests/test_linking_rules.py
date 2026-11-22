@@ -66,3 +66,31 @@ def test_group_representative_is_the_best_connected_member():
     shape = group_shape(members, g.edges, c)
     assert shape["representative"] in members
     assert shape["weakest_link"] > 0
+
+
+def test_duplicates_do_not_change_rarity():
+    def page(iid, title, domain, tracker):
+        f = {"page_domain": {domain}, "page_reg_domain": {domain}, "har_host": {tracker}}
+        return Item(id=iid, parent=iid, title=title, domain=domain, observed=None, features=f, text="")
+    base = [page("a", "Fakty dnia wiadomości", "one.example", "cdn.rare.example"),
+            page("b", "Inna strona z ofertą", "two.example", "cdn.rare.example"),
+            page("c", "Trzecia strona", "three.example", "other.example")]
+    # five re-captures of page "a": same site, same title
+    copies = [page(f"a{i}", "Fakty dnia wiadomości", "one.example", "cdn.rare.example") for i in range(5)]
+    cfg = Config.load(CFG)
+    alone, with_copies = Corpus(base, cfg), Corpus(base + copies, cfg)
+    assert alone.rarity("har_host", "cdn.rare.example") == with_copies.rarity("har_host", "cdn.rare.example") > 0
+
+
+def test_page_names_compare_in_compact_form():
+    items = [ad("a", "p1", text="x"), ad("b", "p2", text="y")]
+    items[0].features["ad_library_page_name"] = {"Piotr Kuczyński"}
+    items[1].features["ad_library_page_name"] = {"Pio tr Kuczynski"}
+    c = Corpus(items, Config.load(CFG))
+    assert c.items["a"].features["ad_library_page_name"] == c.items["b"].features["ad_library_page_name"]
+
+
+def test_light_polish_stemmer():
+    from ftf.narrative import fold, stem
+    assert stem(fold("inwestycja")) == stem(fold("inwestycjami")) == stem(fold("inwestycji"))
+    assert stem("brzoski") == stem("brzoska")

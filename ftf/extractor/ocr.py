@@ -135,6 +135,22 @@ TLDS = ("com|net|org|info|biz|pl|eu|de|uk|fr|it|es|cz|sk|ua|ru|lt|lv|ee|ro|hu|at
         "me|shop|site|online|store|click|link|club|fun|space|website|cc|io|co|app|news|today|world|blog|media|digital|"
         "cfd|sbs|bond|cyou|buzz|quest|rest|monster|work|tech|vip|win|bet|casino|ltd|group|agency|best|lol|homes|tv")
 DOMAIN = re.compile(rf"\b((?:[a-z0-9](?:[a-z0-9-]{{0,61}}[a-z0-9])?\.)+(?:{TLDS}))\b", re.I)
+# Lines of platform / browser / comment-form chrome (folded text). They repeat on every screenshot of the
+# Ad Library or a feed whatever the ad, so they are kept out of the creative-text shingles.
+UI_LINE = re.compile(
+    r"identyfikator biblioteki|id biblioteki|library id|data zamieszczenia|started running|"
+    r"transparentnosc|szczegoly reklamy|see ad details|ad details|kilka wersji|multiple versions|"
+    r"reklama pochodzi|pochodzi z linku|adresem url|this ad has|sponsorowan|sponsored|zobacz tlumaczenie|"
+    r"see translation|wiecej$|lubie to|udostepnij|odpowiedz|komentarz|imie i nazwisko|twoje imie|"
+    r"most relevant|najtrafniejsze|napisz komentarz|write a comment|biblioteka reklam|ad library|"
+    r"zgloszenie reklamy|report ad|zamknij")
+
+
+def creative_lines(lines: list[str]) -> list[str]:
+    """OCR lines minus platform/browser chrome (see UI_LINE)."""
+    return [ln for ln in lines if not UI_LINE.search(fold(ln))]
+
+
 PLATFORM_DOMAINS = re.compile(r"(^|\.)(facebook\.com|fb\.me|fb\.com|instagram\.com|messenger\.com|whatsapp\.com|"
                               r"meta\.com|google\.com|apple\.com|youtube\.com|tiktok\.com)$")
 

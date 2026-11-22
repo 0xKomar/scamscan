@@ -1,13 +1,42 @@
 services:
   api:
-    build: .
+    build:
+      context: .
+      args:
+        DEBIAN_MIRROR: ${DEBIAN_MIRROR:-deb.debian.org}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+    image: follow-the-fake
     ports:
       - "8000:8000"
     volumes:
       # organizer materials, read only (set MATERIALS to the folder on the host)
       - ${MATERIALS:-./tests/fixtures/materials}:/materials:ro
       - runs:/app/runs
+      - data:/app/data          # database and Ad Library discovery output, shared with the scheduler
     environment:
-      FTF_ALLOWED_ROOTS: /materials:/app/tests/fixtures
+      FTF_ALLOWED_ROOTS: /materials:/app/tests/fixtures:/app/data/discover
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Ad Library discovery every 6 hours (with jitter); exits if Meta blocks the session.
+  # Results land in /app/data/discover; start a run on /app/data/discover/features from the UI.
+  scheduler:
+    build:
+      context: .
+      args:
+        DEBIAN_MIRROR: ${DEBIAN_MIRROR:-deb.debian.org}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+    image: follow-the-fake
+    depends_on:
+      - api
+    command: ["python", "-m", "ftf.discover.run_once", "--every", "${DISCOVER_EVERY:-6h}"]
+    volumes:
+      - data:/app/data
+    restart: "no"               # a block by Meta must not turn into a retry loop
+
 volumes:
   runs:
+  data:

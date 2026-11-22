@@ -87,8 +87,9 @@ def _is_js(name: str, body: bytes) -> bool:
         and not head.startswith(b"<")
 
 
-def asset_features(rec: Record, assets: list[Asset], rel) -> tuple[list[str], list[str]]:
-    """Asset hashes, favicon hash, filtered image pHash, provenance. Returns (css texts, js texts)."""
+def asset_features(rec: Record, assets: list[Asset], rel, icon_names: set[str] = frozenset()) -> tuple[list[str], list[str]]:
+    """Asset hashes, favicon hash + pHash, filtered image pHash (SVGs rasterized), provenance.
+    `icon_names` are normalised file names the page declares as <link rel=icon>. Returns (css texts, js texts)."""
     css, js, seen, n_lib = [], [], set(), 0
     rec.info["n_asset_files"] = len(assets)
     for a in assets:
@@ -108,13 +109,31 @@ def asset_features(rec: Record, assets: list[Asset], rel) -> tuple[list[str], li
             css.append(a.body.decode("utf-8", "replace"))
         elif _is_js(name, a.body):
             js.append(a.body.decode("utf-8", "replace"))
-        if images.is_image_bytes(name, a.body):
-            label = rel(a.path) if a.path else f"{a.origin}:{a.name}"
+        label = rel(a.path) if a.path else f"{a.origin}:{a.name}"
+        if images.is_svg(name, a.body):
+            svg_asset(rec, a.body, label)
+        elif images.is_image_bytes(name, a.body):
             image_asset(rec, a.body, label)
-        if re.search(r"favicon|\.ico$", name.lower()):
-            rec.add("favicon_sha256", digest[:20])
+        if re.search(r"favicon|\.ico$", name.lower()) or name in icon_names:
+            favicon(rec, a.body, digest)
     rec.info["n_library_assets"] = n_lib
     return css, js
+
+
+def favicon(rec: Record, body: bytes, digest: str | None = None) -> None:
+    """Exact hash and perceptual hash (survives re-encoding, ICO <-> PNG, resizing) of a page icon."""
+    rec.add("favicon_sha256", (digest or sha256(body))[:20])
+    rec.add("favicon_phash", images.icon_phash(body))
+
+
+def svg_asset(rec: Record, body: bytes, label: str) -> None:
+    """pHash/dHash of a rasterized SVG (often a brand logo); one-colour UI icons are filtered out by entropy."""
+    im = images.rasterize_svg(body)
+    vh = images.visual_hash(im, images.SVG_MIN_ENTROPY) if im is not None else None
+    if vh:
+        rec.add("image_phash", vh.phash)
+        rec.info.setdefault("visual_hashes", []).append(dict(kind="image", source=label, phash=vh.phash,
+                                                             dhash=vh.dhash, size=[vh.width, vh.height]))
 
 
 def image_asset(rec: Record, body: bytes, label: str) -> None:
@@ -124,7 +143,7 @@ def image_asset(rec: Record, body: bytes, label: str) -> None:
         add_provenance(rec, images.provenance(body, im), label)
         vh = images.visual_hash(images.to_rgb(im))
     except Exception:
-        return  # SVG, truncated or exotic formats: no visual features, not an error worth reporting
+        return  # truncated or exotic formats: no visual features, not an error worth reporting
     if vh:
         rec.add("image_phash", vh.phash)
         rec.info.setdefault("visual_hashes", []).append(dict(kind="image", source=label, phash=vh.phash,

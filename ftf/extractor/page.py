@@ -13,7 +13,7 @@ import collections
 import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
@@ -47,6 +47,7 @@ class Page:
     inline: list
     links: list
     imgs: list
+    icons: list = field(default_factory=list)   # href of <link rel=icon / shortcut icon / apple-touch-icon>
 
 
 # ---------------------------------------------------------------- parsing
@@ -108,7 +109,9 @@ def parse_html(raw: bytes, label: str) -> Page:
         scripts_src=[s.get("src") for s in scripts if s.get("src")],
         inline=[s.string or s.get_text() for s in scripts if not s.get("src")],
         links=[ln.get("href") for ln in soup.find_all("link") if ln.get("href")],
-        imgs=[(i.get("src") or i.get("data-src") or "", i.get("alt") or "") for i in soup.find_all("img")])
+        imgs=[(i.get("src") or i.get("data-src") or "", i.get("alt") or "") for i in soup.find_all("img")],
+        icons=[ln.get("href") for ln in soup.find_all("link")
+               if ln.get("href") and "icon" in " ".join(ln.get("rel") or []).lower()])
 
 
 # ---------------------------------------------------------------- text-level features

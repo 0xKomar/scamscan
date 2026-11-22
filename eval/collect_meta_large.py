@@ -177,11 +177,29 @@ def lang_pl(text: str) -> bool:
     return pl >= 3 and pl > en
 
 
+def write_nopage(root: str) -> None:
+    """features_nopage/: the same records without the advertiser page id and name (and the page fields
+    of the stored ad block), for scoring the collation label without the page-id shortcut."""
+    src, dst = os.path.join(root, "features"), os.path.join(root, "features_nopage")
+    os.makedirs(dst, exist_ok=True)
+    for f in os.listdir(dst):
+        os.remove(os.path.join(dst, f))
+    for f in os.listdir(src):
+        rec = json.load(open(os.path.join(src, f), encoding="utf-8"))
+        for k in ("ad_library_page_id", "ad_library_page_name"):
+            rec["features"].pop(k, None)
+        for k in ("page_id", "page_name", "page_profile_uri"):
+            rec.get("ad", {}).pop(k, None)
+        with open(os.path.join(dst, f), "w", encoding="utf-8") as fh:
+            json.dump(rec, fh, ensure_ascii=False, indent=1)
+
+
 def labels(a) -> None:
     root = os.path.abspath(a.root)
     feats = os.path.join(root, "features")
     dropped_dir = os.path.join(root, "features_dropped")
     drop = set(a.drop or [])
+    hard = set(a.as_control or [])      # lure keywords that returned mostly brand ads: kept as hard negatives
     if os.path.isdir(dropped_dir):           # re-runs start from the full set
         for f in os.listdir(dropped_dir):
             os.replace(os.path.join(dropped_dir, f), os.path.join(feats, f))
@@ -201,12 +219,12 @@ def labels(a) -> None:
         flags = rec.get("triage") or []
         strong = [f for f in flags if not f.startswith("page has")]
         text = " ".join(ad["body"] + ad["titles"] + ad["link_descriptions"]) + " " + (rec.get("ocr_text") or "")
-        cat = ad.get("category")
+        cat = "control-hard" if ad.get("query") in hard else ad.get("category")
         items[rid] = dict(collation=f"c:{ad['collation_id']}" if ad.get("collation_id") else None,
                           collation_count_reported=ad.get("versions"),
                           page=f"p:{ad['page_id']}" if ad.get("page_id") else None,
                           query=ad.get("query"), category=cat,
-                          domain="control" if cat == "control" else "on-topic",
+                          domain="control" if cat.startswith("control") else "on-topic",
                           red_flags=flags, lang_pl=lang_pl(text))
         info[rid] = dict(flag=bool(flags), strong=bool(strong), pl=items[rid]["lang_pl"],
                          media=bool(rec.get("visual_hashes")))
@@ -222,16 +240,21 @@ def labels(a) -> None:
                        "null = Meta gave no collation id (treat as unlabelled, not as singleton)."),
             page=("Advertiser page id from the Ad Library. Weak campaign proxy and CIRCULAR: the records "
                   "carry it as the ad_library_page_id feature (campaign_id family, identifier). Drop that "
-                  "feature (and ad_library_page_name) before scoring against this label."),
+                  "feature (and ad_library_page_name) before scoring against this label. Collation is nested in page "
+                  "(no collation group spans two pages), so the page id also links every same-collation pair: "
+                  "score collation on features_nopage/ (page id, page name removed) as well."),
             query="Search keyword that returned the ad (our choice, not a label of campaign identity).",
             category="Coarse theme of the keyword (investment, crypto, gambling, health, shop, loan, giveaway, "
-                     "control). Not a scam label: Meta's keyword search returns benign ads too.",
+                     "control; control-hard = lure keywords that returned mostly "
+                     "legitimate brand ads, kept as hard negatives). Not a scam label: Meta's keyword search returns benign ads too.",
             red_flags="ftf.discover.to_records.triage heuristics (regex on ad text, page likes). Not ground truth.",
             lang_pl="crude Polish-language check on ad text + OCR (diacritics / function words)."),
         dropped_keywords=sorted(drop),
+        hard_negative_keywords=sorted(hard),
         items=items)
     with open(os.path.join(root, "labels.json"), "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, indent=1)
+    write_nopage(root)
     for key in ("collation", "page"):
         groups = collections.Counter(v[key] for v in items.values() if v[key])
         sizes = collections.Counter(groups.values())
@@ -275,6 +298,7 @@ def main():
     ap.add_argument("--pause", type=float, default=5.3)
     ap.add_argument("--days", type=int, default=180)
     ap.add_argument("--only", nargs="*")
+    ap.add_argument("--as-control", nargs="*", help="labels: keywords relabelled as control-hard")
     ap.add_argument("--follow-pages", type=int, default=30)
     ap.add_argument("--follow-cap", type=int, default=40)
     ap.add_argument("--drop", nargs="*", help="labels: keywords whose records move to features_dropped/")

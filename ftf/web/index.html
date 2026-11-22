@@ -63,6 +63,21 @@
   .decision { font-size: 16px; font-weight: 600; }
   .d-attach { color: var(--ok); } .d-ambiguous { color: var(--warn); } .d-new { color: var(--accent); }
   pre.log { background: #0f172a; color: #e2e8f0; padding: 8px; border-radius: 6px; max-height: 220px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
+  textarea { width: 100%; min-height: 64px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: 13px/1.4 ui-monospace, monospace; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+  .thumbs img { width: 96px; height: 72px; object-fit: cover; border: 1px solid var(--line); border-radius: 4px; background: #f3f4f6; cursor: zoom-in; }
+  .card img.rep { float: right; width: 56px; height: 42px; object-fit: cover; border-radius: 4px; margin-left: 6px; border: 1px solid var(--line); }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 6px 0 12px; }
+  .fact { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+  .fact b { display: block; font-size: 14px; }
+  .tl { margin: 6px 0 12px; }
+  .tl-row { display: grid; grid-template-columns: 200px 1fr; gap: 8px; align-items: center; font-size: 12px; margin: 3px 0; }
+  .tl-track { position: relative; height: 12px; background: #f3f4f6; border-radius: 3px; }
+  .tl-seen { position: absolute; top: 2px; height: 8px; min-width: 4px; background: var(--accent); border-radius: 4px; }
+  .tl-reg { position: absolute; top: -2px; width: 10px; height: 16px; margin-left: -5px; background: var(--warn); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+  .proposal { border: 2px solid var(--accent); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+  #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; align-items: center; justify-content: center; z-index: 10; }
+  #lightbox img { max-width: 92vw; max-height: 92vh; }
   @media (max-width: 1100px) { .flow { grid-template-columns: repeat(3, 1fr); } .results, .grid2 { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -71,7 +86,7 @@
   <h1>Follow the Fake</h1>
   <div class="row">
     <input id="dataPath" type="text" placeholder="folder z materiałami, np. /ścieżka/do/materiałów">
-    <label class="muted"><input id="noVideo" type="checkbox" checked> bez wideo (szybciej)</label>
+    <label class="muted" title="Wideo jest analizowane domyślnie (klatki, dźwięk); zaznacz, żeby przyspieszyć"><input id="noVideo" type="checkbox"> bez wideo (szybciej)</label>
     <button id="startBtn">Uruchom analizę</button>
     <button id="exampleBtn" class="secondary" title="5 syntetycznych stron z repozytorium">Dane przykładowe</button>
   </div>
@@ -108,10 +123,14 @@
 
   <div class="grid2">
     <section>
-      <h2>4. Nowy materiał</h2>
-      <p class="muted" style="margin-top:0">Wgraj pliki jednego materiału (HTML, HAR, zrzut ekranu, wideo). Zostaną porównane z kampaniami wybranego przebiegu.</p>
+      <h2>4. Nowe materiały</h2>
+      <p class="muted" style="margin-top:0">Adres, domena albo nazwa produktu (po jednej w wierszu). <b>Adres nie jest otwierany</b>: porównujemy domenę, ścieżkę i parametry z kampaniami wybranego przebiegu.</p>
+      <textarea id="urls" placeholder="https://podejrzana-strona.example/oferta?utm_source=fb&#10;inna-domena.example&#10;Nazwa produktu"></textarea>
+      <p class="muted" style="margin:8px 0 4px">…i/lub pliki (HTML, HAR, zrzuty ekranu, wideo). Kilka materiałów naraz: wybierz folder z podfolderami albo zaznacz „każdy plik osobno”.</p>
       <div class="row">
-        <input id="files" type="file" multiple>
+        <input id="files" type="file" multiple title="pliki">
+        <label class="muted">folder: <input id="folder" type="file" webkitdirectory multiple></label>
+        <label class="muted"><input id="separate" type="checkbox"> każdy plik osobno</label>
         <button id="assignBtn">Przypisz</button>
       </div>
       <div id="assignOut" style="margin-top:10px"></div>
@@ -131,6 +150,7 @@
   </div>
 </main>
 
+<div id="lightbox" onclick="this.style.display='none'"><img alt=""></div>
 <script src="vendor/cytoscape.min.js"></script>
 <script>
 const API = "/api";
@@ -149,7 +169,7 @@ const brief = (v) => v && typeof v === "object"
 const KIND_PL = { decisive: "rozstrzyga", corroboration: "potwierdza", cap: "limit", bonus: "premia",
   conflict: "przeciw", corroboration_unused: "niewykorzystane" };
 const DECISION_PL = { attach: "dołącz do kampanii", ambiguous: "niejednoznaczne", new: "nowa kampania" };
-const state = { run: null, level: "campaign", cy: null, poll: null, health: null, discoverJob: null };
+const state = { lastAssign: null, run: null, level: "campaign", cy: null, poll: null, health: null, discoverJob: null };
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -225,7 +245,8 @@ function stageCard(s) {
 function renderTabs() {
   $("levelTabs").innerHTML = LEVELS.map(([k, pl]) =>
     `<button data-level="${k}" class="${k === state.level ? "on" : ""}">${pl}</button>`).join("");
-  $("levelTabs").querySelectorAll("button").forEach(b => b.onclick = () => { state.level = b.dataset.level; renderResults(); });
+  $("levelTabs").querySelectorAll("button").forEach(b => b.onclick = () => { state.level = b.dataset.level; renderResults();
+    if (state.lastAssign) renderAssign(state.lastAssign); });
 }
 
 async function renderResults() {
@@ -234,6 +255,7 @@ async function renderResults() {
                                             get(`/runs/${state.run}/graph?level=${state.level}`)]);
   $("groupList").innerHTML = camps.groups.map(g => `
     <div class="card" data-group="${esc(g.id)}">
+      ${g.thumbnail ? `<img class="rep" src="${esc(g.thumbnail)}" alt="" loading="lazy">` : ""}
       <b>${esc(g.id)}</b> · ${g.size} materiały · pewność ${esc(CONF_PL[g.confidence] || g.confidence)}
       <div>${g.families.slice(0, 4).map(f => `<span class="chip">${esc(f)}</span>`).join("")}</div>
       <div class="members">${g.members.map(m => esc(m.domain || m.id)).join(", ")}</div>
@@ -319,9 +341,12 @@ async function explainLink(a, b) {
 
 async function explainGroup(id) {
   document.querySelectorAll(".card").forEach(c => c.classList.toggle("active", c.dataset.group === id));
-  const g = await get(`/runs/${state.run}/explain/group/${encodeURIComponent(id)}?level=${state.level}`);
+  const [g, det] = await Promise.all([
+    get(`/runs/${state.run}/explain/group/${encodeURIComponent(id)}?level=${state.level}`),
+    get(`/runs/${state.run}/campaigns/${encodeURIComponent(id)}?level=${state.level}`)]);
   if (state.cy) { state.cy.elements().unselect(); g.members.forEach(m => state.cy.getElementById(m).select()); }
   $("explain").innerHTML = `<p class="sentence">${esc(g.sentence)}</p>
+    ${groupEvidence(det)}
     ${g.common && g.common.length ? `<b>Co mają wspólnego</b><ul class="ev">${g.common.slice(0, 10).map(c =>
       `<li>${esc(c.text || c.value)} <span class="muted">(${c.members} z ${c.size} członków; ${esc(c.rarity || "")})</span></li>`).join("")}</ul>` : ""}
     ${commonList(g.ignored_common)}
@@ -329,6 +354,44 @@ async function explainGroup(id) {
     ${g.spanning_links && g.spanning_links.length ? `<b>Połączenia w grupie</b>` +
       g.spanning_links.map(l => `<div class="card" data-a="${esc(l.a)}" data-b="${esc(l.b)}">${esc(l.sentence)}</div>`).join("") : ""}`;
   $("explain").querySelectorAll("[data-a]").forEach(el => el.onclick = () => explainLink(el.dataset.a, el.dataset.b));
+  bindEvidence($("explain"));
+}
+
+// ------------------------------------------------------------ evidence: facts, timeline, thumbnails
+const day = (iso) => iso ? iso.slice(0, 10) : "–";
+function groupEvidence(det) {
+  const t = det.timeline || {};
+  const rep = det.representative, members = det.members || [];
+  const facts = `<div class="facts">
+    <div class="fact">Materiał reprezentatywny<b><a href="#" data-item="${esc(rep)}">${esc(rep || "–")}</a></b>najsilniej połączony z resztą</div>
+    <div class="fact">Najsłabsze połączenie<b>${det.weakest_link != null ? num(det.weakest_link) : "–"}</b>waga krawędzi, która najłatwiej by pękła</div>
+    <div class="fact">Widziane<b>${day(t.first_seen)} → ${day(t.last_seen)}</b>pierwsze i ostatnie przechwycenie</div>
+    <div class="fact">Rejestracja domen<b>${t.first_registered ? day(t.first_registered) + (t.last_registered && t.last_registered !== t.first_registered ? " → " + day(t.last_registered) : "") : "brak danych"}</b>z RDAP</div>
+  </div>`;
+  return facts + timeline(members) + thumbs(members);
+}
+function timeline(members) {
+  const ts = members.flatMap(m => [m.first_seen, m.last_seen, m.registered]).filter(Boolean).map(x => Date.parse(x));
+  if (!ts.length) return "";
+  const lo = Math.min(...ts), hi = Math.max(...ts), span = (hi - lo) || 1;
+  const x = (iso) => 100 * (Date.parse(iso) - lo) / span;
+  const rows = members.filter(m => m.first_seen || m.registered).map(m => `<div class="tl-row">
+    <span title="${esc(m.id)}">${esc(m.domain || m.id)}</span><div class="tl-track">
+    ${m.first_seen ? `<div class="tl-seen" style="left:${x(m.first_seen)}%;width:${Math.max(0.5, x(m.last_seen) - x(m.first_seen))}%" title="widziane ${day(m.first_seen)} → ${day(m.last_seen)}"></div>` : ""}
+    ${m.registered ? `<div class="tl-reg" style="left:${x(m.registered)}%" title="rejestracja domeny ${day(m.registered)}"></div>` : ""}
+    </div></div>`).join("");
+  return `<b>Oś czasu</b> <span class="muted">(${day(new Date(lo).toISOString())} → ${day(new Date(hi).toISOString())}; niebieskie: przechwycenia, romb: rejestracja domeny)</span><div class="tl">${rows}</div>`;
+}
+function thumbs(members) {
+  const imgs = members.flatMap(m => (m.media || []).slice(0, 3).map(u => [m, u]));
+  if (!imgs.length) return "";
+  return `<b>Zrzuty i kreacje członków</b><div class="thumbs">${imgs.slice(0, 24).map(([m, u]) =>
+    `<img src="${esc(u)}" alt="" loading="lazy" title="${esc(m.id)}">`).join("")}</div>`;
+}
+function bindEvidence(root) {
+  root.querySelectorAll(".thumbs img").forEach(img => img.onclick = () => {
+    $("lightbox").querySelector("img").src = img.src; $("lightbox").style.display = "flex"; });
+  root.querySelectorAll("a[data-item]").forEach(a => a.onclick = (ev) => { ev.preventDefault(); explainItem(a.dataset.item); });
 }
 
 async function explainItem(id) {
@@ -350,27 +413,49 @@ async function explainItem(id) {
 
 // ------------------------------------------------------------ new material
 async function assignUpload() {
-  const files = $("files").files;
-  if (!state.run || !files.length) return alert("Wybierz przebieg i pliki.");
+  const files = [...$("files").files, ...$("folder").files];
+  const urls = $("urls").value.trim();
+  if (!state.run || (!files.length && !urls)) return alert("Wybierz przebieg i wpisz adres albo wybierz pliki.");
   const fd = new FormData();
-  [...files].forEach(f => fd.append("files", f));
+  files.forEach(f => fd.append("files", f, f.webkitRelativePath || f.name));
+  if (urls) fd.append("urls", urls);
   $("assignOut").textContent = "Analizuję…";
   try {
-    const r = await post(`/runs/${state.run}/assign?no_video=${$("noVideo").checked}`, fd);
-    $("assignOut").innerHTML = LEVELS.map(([k, pl]) => {
-      const x = r.levels[k], e = x.explanation || {};
-      return `<div class="card"><span class="muted">${pl}:</span>
-        <span class="decision d-${x.decision}">${esc(DECISION_PL[x.decision] || x.decision)}${x.group_id ? " " + esc(x.group_id) : ""}</span>
-        <div>${esc(e.sentence || "")}</div>
-        ${k === state.level && e.best_link ? renderLink(e.best_link) : ""}</div>`;
-    }).join("");
+    const r = await post(`/runs/${state.run}/assign?no_video=${$("noVideo").checked}&separate=${$("separate").checked}`, fd);
+    state.lastAssign = r;
+    renderAssign(r);
   } catch (err) { $("assignOut").innerHTML = `<span class="against">${esc(err.message)}</span>`; }
+}
+
+function renderAssign(r) {
+  const title = (id) => { const it = r.items.find(i => i.item === id); return it ? it.extracted_from : id; };
+  const props = (r.batch_groups[state.level] || []).map(g => `<div class="proposal">
+      <span class="decision ${g.decision === "new_campaign" ? "d-new" : "d-attach"}">${g.decision === "new_campaign"
+        ? "Proponowana nowa kampania" : "Nowe materiały powiązane ze sobą, dołączają do " + esc(g.known_groups.join(", "))}</span>
+      <div>${g.members.map(m => `<span class="chip">${esc(title(m))}</span>`).join("")}</div>
+      <div class="muted">pewność ${esc(CONF_PL[g.confidence] || g.confidence)} · najsłabsze połączenie ${num(g.weakest_link)} ·
+        reprezentatywny: ${esc(title(g.representative))} · ${g.families.map(f => `<span class="chip">${esc(f)}</span>`).join("")}</div>
+      ${g.links.slice(0, 3).map(l => `<details><summary>${esc(l.sentence)}</summary>${renderLink(l)}</details>`).join("")}
+    </div>`).join("");
+  const items = r.items.map(it => {
+    const x = it.levels[state.level] || {}, e = x.explanation || {};
+    const lv = LEVELS.map(([k, pl]) => { const y = it.levels[k]; return y ? `<span class="muted">${pl}:</span> <span class="d-${y.decision}">${esc(DECISION_PL[y.decision] || y.decision)}${y.group_id ? " " + esc(y.group_id) : ""}</span>` : ""; }).join(" · ");
+    return `<div class="card"><b>${esc(it.extracted_from)}</b> <span class="muted">${it.input === "url" ? "(z adresu, bez otwierania)" : it.input === "name" ? "(nazwa produktu)" : ""} ${it.feature_types.length} typów cech</span>
+      <div class="decision d-${x.decision}">${esc(DECISION_PL[x.decision] || x.decision || "")}${x.group_id ? " " + esc(x.group_id) : ""}</div>
+      <div>${lv}</div>
+      ${it.media && it.media.length ? `<div class="thumbs">${it.media.slice(0, 4).map(u => `<img src="${esc(u)}" alt="">`).join("")}</div>` : ""}
+      <div>${esc(e.sentence || "")}</div>
+      ${e.best_link ? `<details><summary>Najlepsze połączenie</summary>${renderLink(e.best_link)}</details>` : ""}</div>`;
+  }).join("");
+  $("assignOut").innerHTML = (props ? `<b>Nowe materiały między sobą (poziom: ${esc(state.level)})</b>${props}` : "")
+    + `<b>Każdy materiał wobec znanych kampanii</b>` + items;
+  bindEvidence($("assignOut"));
 }
 
 // ------------------------------------------------------------ discovery
 async function startDiscover() {
   const keywords = $("keywords").value.split(",").map(s => s.trim()).filter(Boolean);
-  const j = await post("/discover", { keywords, days: +$("days").value, max_total: +$("maxAds").value, no_video: true });
+  const j = await post("/discover", { keywords, days: +$("days").value, max_total: +$("maxAds").value, no_video: $("noVideo").checked });
   state.discoverJob = j;
   $("discoverLog").style.display = "block";
   $("discoverRunBtn").disabled = true;
@@ -394,7 +479,7 @@ $("startBtn").onclick = () => {
   if (!data) return alert("Podaj folder z materiałami.");
   startRun({ data, no_video: $("noVideo").checked });
 };
-$("exampleBtn").onclick = () => startRun({ data: state.health.examples, no_video: true, keep_registry: false });
+$("exampleBtn").onclick = () => startRun({ data: state.health.examples, no_video: $("noVideo").checked, keep_registry: false });
 $("runSelect").onchange = (e) => openRun(e.target.value);
 $("assignBtn").onclick = assignUpload;
 $("discoverBtn").onclick = () => startDiscover().catch(err => alert(err.message));

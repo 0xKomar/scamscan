@@ -14,7 +14,10 @@ CreatorTool name the editing software. Both are weak, corroborating features.
 from __future__ import annotations
 
 import io
+import os
 import re
+import shutil
+import subprocess
 from dataclasses import dataclass
 
 import imagehash
@@ -23,6 +26,11 @@ from PIL import ExifTags, Image
 
 MIN_SIDE = 200
 MIN_ENTROPY = 3.0
+# SVG logos are flat by design (1.5-2.6 bits on the sample); one-colour UI icons stay below 1.2
+SVG_MIN_ENTROPY = 1.5
+SVG_WIDTH = 512
+RSVG = shutil.which("rsvg-convert") or next((p for p in ("/opt/homebrew/bin/rsvg-convert", "/usr/bin/rsvg-convert")
+                                              if os.path.exists(p)), None)
 AI_SOURCE_TYPES = (b"trainedAlgorithmicMedia", b"compositeWithTrainedAlgorithmicMedia", b"algorithmicMedia")
 SOFTWARE_EXIF_TAGS = {k for k, v in ExifTags.TAGS.items() if v in ("Software", "ProcessingSoftware")}
 # EXIF Software values that name the device OS or a screenshot tool, not an editor
@@ -57,14 +65,74 @@ def to_rgb(im: Image.Image) -> Image.Image:
     return im.convert("RGB")
 
 
-def visual_hash(im: Image.Image) -> VisualHash | None:
+def visual_hash(im: Image.Image, min_entropy: float = MIN_ENTROPY) -> VisualHash | None:
     """pHash/dHash of an image that passes the size/entropy filter, else None."""
     if min(im.size) < MIN_SIDE:
         return None
     ent = grey_entropy(im)
-    if ent < MIN_ENTROPY:
+    if ent < min_entropy:
         return None
     return VisualHash(str(imagehash.phash(im)), str(imagehash.dhash(im)), im.width, im.height, round(ent, 2))
+
+
+def is_svg(name: str, body: bytes) -> bool:
+    if re.search(r"\.svgz?$", name, re.I):
+        return True
+    head = body[:600].lstrip().lower()
+    return head.startswith((b"<svg", b"<?xml")) and b"<svg" in head
+
+
+def rasterize_svg(body: bytes, width: int = SVG_WIDTH) -> Image.Image | None:
+    """RGB raster of an SVG (rsvg-convert, else cairosvg if installed, else None), on white, short side >= MIN_SIDE.
+
+    The SVG is passed on stdin and parsed by a renderer only: no browser, no scripts, no external
+    references are loaded (rsvg-convert without --unlimited/base URI does not fetch resources)."""
+    png = None
+    if RSVG:
+        try:
+            r = subprocess.run([RSVG, "-f", "png", "-b", "white", "-w", str(width)], input=body,
+                               capture_output=True, timeout=30)
+            png = r.stdout if r.returncode == 0 and r.stdout else None
+        except (OSError, subprocess.SubprocessError):
+            png = None
+    if png is None:
+        try:
+            import cairosvg  # optional; not a dependency
+            png = cairosvg.svg2png(bytestring=body, output_width=width, background_color="white", unsafe=False)
+        except Exception:
+            return None
+    try:
+        im = to_rgb(Image.open(io.BytesIO(png)))
+    except Exception:
+        return None
+    short = min(im.size)
+    if 0 < short < MIN_SIDE + 56:   # wide logos: upscale so the size filter does not drop them
+        k = (MIN_SIDE + 56) / short
+        im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+    return im
+
+
+def icon_phash(body: bytes) -> str | None:
+    """pHash of a favicon of any size (ICO: largest frame; SVG rasterized; transparency on white), or None
+    when it cannot be decoded or is (nearly) one flat colour."""
+    try:
+        if is_svg("", body):
+            im = rasterize_svg(body, 64)
+            if im is None:
+                return None
+        else:
+            im = load_image(body)
+            im.load()
+            if im.mode in ("P", "PA", "LA", "RGBA") or "transparency" in im.info:
+                im = im.convert("RGBA")
+                bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
+                im = Image.alpha_composite(bg, im)
+            im = im.convert("RGB")
+    except Exception:
+        return None
+    if min(im.size) < 8 or grey_entropy(im) < 0.5:
+        return None
+    return str(imagehash.phash(im))
 
 
 def is_image_bytes(name: str, body: bytes) -> bool:

@@ -29,6 +29,17 @@ source_keys = ["ad_library_page_id", "social_account"]
 # Soft twin: long texts (>= 40 words) also compare by word 5-shingle containment, so a copy
 # with a paragraph added or cut stays near-identical (TF-IDF cosine 0.67 on such a pair).
 text_containment_min_words = 40
+# Re-captures of one page (same registered domain, same title) count as one source, so adding
+# duplicates does not lower the rarity of what they carry. Without it, adding exact and near
+# copies of the 13 organizer materials split 2 of 5 true campaign pairs; with it, grouping of
+# the originals is identical with and without the copies. Gold set unchanged.
+dedup_sources = true
+# Advertiser page and offer names compared without accents, case, spaces and punctuation:
+# impersonation pages evade matching with "Pio tr Kuczynski". Gold dev operator +1 pair, 0 new
+# false links; other sets unchanged.
+compact_values = ["ad_library_page_name", "offer_name"]
+# Light Polish stemming of TF-IDF tokens was tried (ftf/narrative.stem): no change on any set, so off.
+text_stemming = false
 corroboration_cap = 0.25
 diversity_bonus = 0.15
 diversity_cap = 3
@@ -45,8 +56,10 @@ visual_pair_max_distance = 12
 # rule applies between two ads from the Ad Library; a reported post or a landing page that
 # shares a domain with a known campaign still joins it.
 when_both = ["ad_library_page_id"]
+# creative_text (OCR) left out: shared OCR fragments of one brand (logo, slogan) backed
+# different promotions of a real advertiser (gold dev campaign P 0.93 -> 0.97).
 any_of = ["campaign_id", "same_landing", "shared_page_assets", "shared_visuals", "same_copy", "near_identical_text",
-          "creative_text", "reused_image", "similar_html", "same_layout", "same_kit", "shared_backend_host"]
+          "reused_image", "similar_html", "same_layout", "same_kit", "shared_backend_host", "same_audio"]
 
 [thresholds]
 page = 0.8
@@ -176,6 +189,21 @@ exempt_from_common = true
 features = ["ocr_shingle"]
 describe = "Same text inside the ad creative (OCR word 4-grams)"
 
+[relations.same_audio]
+# Same voice-over or music under different visuals (NASK: ~27 % of fake videos reuse a
+# script; the synthetic voice-over carries it). audio_segment = bit-exact Chromaprint
+# values of the voiced audio at four sample offsets (ftf/extractor/audio.py).
+# Synthetic check: full re-encode with other visuals s=1.0, 30 s cut s~0.85, 15 s cut
+# of a 32 s script s~0.5 (corroborates only), same TTS voice reading another script:
+# 0 shared values. min_shared = 20 (~2.5 s of audio) keeps a shared jingle or UI sound
+# from counting fully. Stock music shared by unrelated ads is handled by rarity.
+tier = "campaign"
+weight = 0.9
+kind = "set"
+min_shared = 20
+features = ["audio_segment"]
+describe = "Same voice-over or music track (audio fingerprint), also under different visuals"
+
 # ---------------------------------------------------------------- same operator
 
 [relations.operator_id]
@@ -248,6 +276,38 @@ describe = "Identical DOM skeleton (same layout even when text and classes rotat
 # These describe a campaign (who, which brand, what is sold, how it persuades, how
 # a visitor is routed) for explanations and campaign descriptions. A celebrity or a
 # category is shared by many unrelated operators, so they only corroborate.
+
+[relations.registration_batch]
+# Domains registered within an hour (full) or a day (half): batch registration by one
+# operator. Corroboration only: unrelated domains are registered every minute.
+tier = "operator"
+weight = 0.5
+kind = "similarity"
+source = "registration"
+floor = 0.5
+corroboration_only = true
+infrastructure = true
+describe = "Domains registered within a day (full weight within an hour)"
+
+[relations.shared_nameservers]
+# Same rare nameserver set (Cloudflare assigns NS pairs per account) or registrar + NS.
+tier = "operator"
+weight = 0.4
+kind = "id"
+features = ["nameserver_set", "registrar_ns"]
+corroboration_only = true
+infrastructure = true
+describe = "Same rare nameserver set"
+
+[relations.same_favicon]
+# Same site icon, also after re-encoding (perceptual hash). Fake news clones copy the
+# favicon of the imitated portal, so it marks the template, not the campaign.
+tier = "tooling"
+weight = 0.5
+kind = "id"
+features = ["favicon_sha256", "favicon_phash"]
+corroboration_only = true
+describe = "Same site icon (favicon)"
 
 [relations.narrative_layer]
 tier = "campaign"

@@ -28,11 +28,16 @@ dependencies = [
 [project.optional-dependencies]
 # live search of the Meta Ad Library (headless Chromium): playwright install chromium
 discover = ["playwright>=1.44"]
+# face and logo identification against data/reference/ (ftf/extractor/identify.py): classical
+# OpenCV only (Haar cascades, LBPH, SIFT + RANSAC); contrib build for cv2.face. Apache-2.0.
+vision = ["opencv-contrib-python-headless>=4.8"]
 # adapters for public datasets (parquet files)
 datasets = ["pyarrow>=15"]
 # shared database (Supabase/Postgres) instead of the default SQLite file
 postgres = ["psycopg[binary]>=3.1"]
 dev = ["pytest>=8", "httpx>=0.27"]
+# demo GUI for the jury (streamlit run app/streamlit_app.py): a thin client of the HTTP API
+demo = ["streamlit==1.54.0", "httpx>=0.27"]
 
 [tool.setuptools.packages.find]
 include = ["ftf*"]
