@@ -130,3 +130,15 @@ def test_campaign_detail_has_timeline_representative_and_weakest_link(client_run
     detail = c.get(f"/api/runs/{run.id}/campaigns/{g['id']}").json()
     assert "timeline" in detail and set(detail["timeline"]) >= {"first_seen", "last_seen", "first_registered"}
     assert all("media" in m and "first_seen" in m for m in detail["members"])
+
+
+def test_media_thumbnail_is_a_smaller_jpeg(client_run):
+    c, run = client_run
+    files = [
+        ("files", ("shot2/page.html", _page("unrelated_page"), "text/html")),
+        ("files", ("shot2/screen.png", _png(), "image/png")),
+    ]
+    media = c.post(f"/api/runs/{run.id}/assign", files=files).json()["items"][0]["media"]
+    r = c.get(media[0] + "&w=120")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    assert r.headers["x-content-type-options"] == "nosniff"

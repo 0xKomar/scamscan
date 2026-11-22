@@ -39,19 +39,36 @@ def make_corpus(
     rdap_offline: like rdap_live but from the cache only.
     ct_live / ct_offline: certificate features from crt.sh (cached) / from the cache only.
     """
-    from ftf.enrich import rdap as rdap_enrich
-
     cfg = Config.load(config)
     items = load_items(features)
-    rdap_enrich.enrich(items, rdap, live=rdap_live or rdap_offline, offline=rdap_offline)
-    enrich_generic(items, data)
+    enrich_items(items, rdap, data, rdap_live, rdap_offline, ct_live, ct_offline)
+    pool = merge_visual_hashes(
+        items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12)
+    )
+    corpus = Corpus(items, cfg)
+    corpus.visual_pool = pool  # lets new material join the visual clusters without a rebuild (Corpus.extend)
+    return corpus
+
+
+def enrich_items(
+    items: list,
+    rdap: str | None = None,
+    data: str | None = None,
+    rdap_live: bool = False,
+    rdap_offline: bool = False,
+    ct_live: bool = False,
+    ct_offline: bool = False,
+) -> None:
+    """Per-item enrichment (registration data, generic and narrative features, domain stems, certificates);
+    the same for a corpus and for material added to it later."""
     from ftf import generic
     from ftf.enrich import ct as ct_enrich
+    from ftf.enrich import rdap as rdap_enrich
 
+    rdap_enrich.enrich(items, rdap, live=rdap_live or rdap_offline, offline=rdap_offline)
+    enrich_generic(items, data)
     generic.add_domain_stems(items)
     ct_enrich.enrich(items, live=ct_live or ct_offline, offline=ct_offline)
-    merge_visual_hashes(items, cfg.scoring["phash_max_distance"], cfg.scoring.get("visual_pair_max_distance", 12))
-    return Corpus(items, cfg)
 
 
 def load_corpus(args) -> Corpus:

@@ -51,31 +51,34 @@ def load_items(features_dir: str) -> list[Item]:
     items = []
     for path in sorted(glob.glob(os.path.join(features_dir, "*.json"))):
         with open(path, encoding="utf-8") as fh:
-            rec = FeatureRecord.model_validate(json.load(fh))
-        observed = None
-        for _, stamp in rec.timestamps:
-            if "ambiguous" in stamp:
-                continue
-            observed = _parse_time(stamp)
-            if observed:
-                break
-        feats = {t: set(v) for t, v in rec.features.items()}
-        domain = next(iter(sorted(feats.get("page_reg_domain", ()))), None)
-        items.append(
-            Item(
-                id=rec.id,
-                parent=rec.parent or rec.id,
-                title=rec.title,
-                domain=domain,
-                observed=observed,
-                features=feats,
-                text=_DISABLED_AD_TEXT.sub(" ", rec.text),
-                tags=rec.tags,
-                sources=rec.sources,
-                visual_hashes=rec.visual_hashes,
-            )
-        )
+            items.append(item_from_record(json.load(fh)))
     return items
+
+
+def item_from_record(raw: dict) -> Item:
+    """One feature record (JSON dict) as an Item."""
+    rec = FeatureRecord.model_validate(raw)
+    observed = None
+    for _, stamp in rec.timestamps:
+        if "ambiguous" in stamp:
+            continue
+        observed = _parse_time(stamp)
+        if observed:
+            break
+    feats = {t: set(v) for t, v in rec.features.items()}
+    domain = next(iter(sorted(feats.get("page_reg_domain", ()))), None)
+    return Item(
+        id=rec.id,
+        parent=rec.parent or rec.id,
+        title=rec.title,
+        domain=domain,
+        observed=observed,
+        features=feats,
+        text=_DISABLED_AD_TEXT.sub(" ", rec.text),
+        tags=rec.tags,
+        sources=rec.sources,
+        visual_hashes=rec.visual_hashes,
+    )
 
 
 def enrich_with_rdap(items: list[Item], rdap_path: str | None) -> None:
@@ -162,7 +165,52 @@ def enrich_generic(items: list[Item], data_root: str | None) -> None:
             del it.features[t]
 
 
-def merge_visual_hashes(items: list[Item], max_distance: int, pair_max: int = 12) -> None:
+VisualPool = list[tuple[str, int, int | None, int]]  # (kind, pHash, dHash or None, cluster root) per image
+
+
+def _visual_entries(it: Item) -> list[tuple[str, int, int | None]]:
+    if it.visual_hashes:
+        return [(v.kind, int(v.phash, 16), int(v.dhash, 16) if v.dhash else None) for v in it.visual_hashes]
+    return [(t.removesuffix("_phash"), int(h, 16), None) for t in VISUAL_TYPES for h in it.features.get(t, ())]
+
+
+def _same_image(pa: int, da: int | None, pb: int, db: int | None, max_distance: int, pair_max: int) -> bool:
+    if da is not None and db is not None:
+        return (pa ^ pb).bit_count() <= pair_max and (da ^ db).bit_count() <= pair_max
+    return (pa ^ pb).bit_count() <= max_distance
+
+
+def _add_visual_value(it: Item, root: int | str, kind: str) -> None:
+    value = f"visual#{root} ({kind})"
+    it.features.setdefault("visual_phash", set()).add(value)
+    if kind in ("image", "screenshot"):  # still images only: video frames repeat within one ad
+        it.features.setdefault("visual_reuse", set()).add(value)
+
+
+def attach_visual_ids(new_items: list[Item], pool: VisualPool, max_distance: int, pair_max: int = 12) -> None:
+    """Give new items the visual cluster ids of the corpus images they match (pool from merge_visual_hashes).
+
+    Pairwise the same as re-running merge_visual_hashes over corpus + new items: a new image shares a
+    value with every corpus image of the same kind in any cluster it matches; new images that match
+    nothing in the corpus are compared among themselves.
+    """
+    fresh: list[tuple[Item, str, int, int | None, str]] = []
+    for it in new_items:
+        for k, (kind, p, d) in enumerate(_visual_entries(it)):
+            roots = {root for _, bp, bd, root in pool if _same_image(p, d, bp, bd, max_distance, pair_max)}
+            label = f"new-{it.id}-{k}"
+            for other_it, _, op, od, olabel in fresh:
+                if other_it is not it and _same_image(p, d, op, od, max_distance, pair_max):
+                    label = olabel
+                    break
+            fresh.append((it, kind, p, d, label))
+            for root in sorted(roots):
+                _add_visual_value(it, root, kind)
+            if not roots:
+                _add_visual_value(it, label, kind)
+
+
+def merge_visual_hashes(items: list[Item], max_distance: int, pair_max: int = 12) -> VisualPool:
     """Group near-identical images across the corpus into shared ids.
 
     Records that carry both hashes (pHash and dHash per image, already filtered
@@ -194,8 +242,8 @@ def merge_visual_hashes(items: list[Item], max_distance: int, pair_max: int = 12
             same = (pa ^ pb).bit_count() <= max_distance
         if same:
             parent[find(a)] = find(b)
-    for n, (it, kind, _, _) in enumerate(pool):
-        value = f"visual#{find(n)} ({kind})"
-        it.features.setdefault("visual_phash", set()).add(value)
-        if kind in ("image", "screenshot"):  # still images only: video frames repeat within one ad
-            it.features.setdefault("visual_reuse", set()).add(value)
+    out: VisualPool = []
+    for n, (it, kind, p, d) in enumerate(pool):
+        _add_visual_value(it, find(n), kind)
+        out.append((kind, p, d, find(n)))
+    return out

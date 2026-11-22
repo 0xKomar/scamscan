@@ -18,6 +18,7 @@ Environment:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -242,12 +243,22 @@ def start_run(req: RunRequest) -> dict:
             no_video=req.no_video,
             rdap_offline=req.rdap_offline and not req.rdap_live,
             rdap_live=req.rdap_live,
-            jobs=4,
+            jobs=0,  # 0: extraction picks the job count (CPU count, at most 8)
             database=_database_url(),
         ),
     )
-    _worker.submit(pipeline.execute, run)
+    _worker.submit(_execute_and_warm, run)
     return {"id": run.id, "status": run.status, "poll": f"/api/runs/{run.id}"}
+
+
+def _execute_and_warm(run) -> None:
+    """Run the pipeline, then build the run's corpus in memory so the first assignment is fast."""
+    pipeline.execute(run)
+    if run.status == "done":
+        try:
+            _run_corpus(run.id)
+        except (OSError, ValueError, KeyError):  # warming is an optimisation; assignment builds it on demand
+            logging.getLogger(__name__).warning("corpus_warmup_failed", exc_info=True)
 
 
 @app.get("/api/runs", tags=["runs"], summary="All runs, newest first")
@@ -545,7 +556,11 @@ def _run_corpus(run_id: str):
         if len(_corpus_cache) >= 2:
             _corpus_cache.pop(next(iter(_corpus_cache)))
         _corpus_cache[run_id] = make_corpus(
-            features, p.get("config") or pipeline.DEFAULT_CONFIG, p.get("rdap"), p.get("data")
+            features,
+            p.get("config") or pipeline.DEFAULT_CONFIG,
+            p.get("rdap"),
+            p.get("data"),
+            rdap_offline=bool(p.get("rdap_offline") or p.get("rdap_live")),
         )
     return _corpus_cache[run_id]
 
@@ -711,10 +726,11 @@ async def assign_upload(
 
 def _assign_new(run: dict, run_dir: str, up: str, no_video: bool, lines: list[str] | None = None) -> dict:
     from ftf import extract
+    from ftf.engine.items import attach_visual_ids, item_from_record
     from ftf.explain import Explainer
     from ftf.graph import Graph, assign, build_graph, confidence_label, group_shape, score_group
     from ftf.results import assignment_json
-    from ftf.run import make_corpus
+    from ftf.run import enrich_items
 
     tag = os.path.basename(up)
     records = []
@@ -730,21 +746,22 @@ def _assign_new(run: dict, run_dir: str, up: str, no_video: bool, lines: list[st
     if not records:
         shutil.rmtree(up, ignore_errors=True)
         raise HTTPException(422, "no usable material found in the upload")
+    # the new records are kept with the upload (media and history read them from here)
     merged = os.path.join(up, "merged")
-    os.makedirs(merged)
-    base = run["params"].get("features") or os.path.join(run_dir, "02_extract", "features")
-    for f in os.listdir(base):
-        if f.endswith(".json"):
-            os.symlink(os.path.join(base, f), os.path.join(merged, f))
+    os.makedirs(merged, exist_ok=True)
     for rec, _, _ in records:
         with open(os.path.join(merged, rec["id"] + ".json"), "w", encoding="utf-8") as fh:
             json.dump(rec, fh, ensure_ascii=False)
-    corpus = make_corpus(
-        merged,
-        run["params"].get("config") or pipeline.DEFAULT_CONFIG,
-        run["params"].get("rdap"),
-        run["params"].get("data"),
+    # the run's corpus is built once and cached; new material is added to it, not rebuilt with it
+    base = _run_corpus(run["id"])
+    params = run["params"]
+    new_items = [item_from_record(rec) for rec, _, _ in records]
+    enrich_items(new_items, params.get("rdap"), params.get("data"), False, bool(params.get("rdap_offline")))
+    scoring = base.cfg.scoring
+    attach_visual_ids(
+        new_items, base.visual_pool, scoring["phash_max_distance"], scoring.get("visual_pair_max_distance", 12)
     )
+    corpus = base.extend(new_items)
     new_ids = [rec["id"] for rec, _, _ in records if rec["id"] in corpus.items]
     # Match against the groups the run already published (what the front end shows), not a rebuild:
     # adding the new items to the corpus must not reshuffle the existing campaigns.
@@ -895,20 +912,45 @@ def _item_media(run_dir: str, run: dict, item_id: str) -> list[str]:
     tags=["results"],
     summary="One image of an item (screenshot or ad creative), for thumbnails; only from allowed folders",
 )
-def item_media(run_id: str, item: str, n: int = 0):
+def item_media(run_id: str, item: str, n: int = 0, w: int | None = None):
+    """`w` (80..1600): a JPEG thumbnail of that width (never upscaled), cached in the run folder."""
     d = _run_dir(run_id)
     files = _item_media(d, _json(os.path.join(d, "run.json")), item)
     if not 0 <= n < len(files):
         raise HTTPException(404, "no such image")
+    path, media_type = files[n], IMAGE_TYPES[os.path.splitext(files[n])[1].lower()]
+    if w is not None:
+        path, media_type = _thumbnail(d, path, max(80, min(int(w), 1600))), "image/jpeg"
     return FileResponse(
-        files[n],
-        media_type=IMAGE_TYPES[os.path.splitext(files[n])[1].lower()],
+        path,
+        media_type=media_type,
         headers={
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "default-src 'none'",
             "Cache-Control": "private, max-age=3600",
         },
     )
+
+
+def _thumbnail(run_dir: str, src: str, width: int) -> str:
+    """JPEG (quality 80) of `src` scaled to `width` pixels, cached under <run>/_thumbs/ by content and width."""
+    import hashlib
+
+    from PIL import Image
+
+    st = os.stat(src)
+    key = hashlib.sha256(f"{src}|{st.st_mtime_ns}|{st.st_size}|{width}".encode()).hexdigest()[:24]
+    out = os.path.join(run_dir, "_thumbs", f"{key}.jpg")
+    if not os.path.exists(out):
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with Image.open(src) as im:
+            im = im.convert("RGB")
+            if im.width > width:
+                im = im.resize((width, max(1, round(im.height * width / im.width))), Image.Resampling.LANCZOS)
+            tmp = out + ".tmp"
+            im.save(tmp, "JPEG", quality=80, optimize=True)
+            os.replace(tmp, out)
+    return out
 
 
 def _seen(rec: dict) -> tuple[str | None, str | None]:
