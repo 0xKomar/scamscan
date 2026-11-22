@@ -7,119 +7,31 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header class="top">
-  <a class="brand" href="#kampanie">
-    <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="6" cy="8" r="3.2"/><circle cx="22" cy="6" r="3.2"/><circle cx="15" cy="21" r="3.2"/><path d="M6 8 L22 6 L15 21 Z"/></svg>
-    <span>Follow the Fake</span>
+<header class="bar" id="bar">
+  <a class="brand" href="#/">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8" cy="10" r="4"/><circle cx="24" cy="8" r="4"/><circle cx="17" cy="24" r="4"/><path d="M8 10 24 8 17 24Z"/></svg>
+    Follow the Fake
   </a>
-  <nav class="views" aria-label="Widoki">
-    <a href="#kampanie" data-view="kampanie">Kampanie</a>
-    <a href="#przebieg" data-view="przebieg">Przebieg analizy</a>
-    <a href="#nowy" data-view="nowy">Sprawdź nowy materiał</a>
-    <a href="#biblioteka" data-view="biblioteka">Biblioteka reklam</a>
+  <nav class="nav" aria-label="Widoki">
+    <a href="#/" data-nav="home">Kampanie</a>
+    <a href="#/graf" data-nav="graf">Graf</a>
+    <a href="#/sprawdz" data-nav="sprawdz">Sprawdź materiał</a>
+    <a href="#/biblioteka" data-nav="biblioteka">Biblioteka reklam</a>
+    <a href="#/przebieg" data-nav="przebieg">Przebieg</a>
   </nav>
-  <label class="runpick">
-    <span>Przebieg</span>
-    <select id="runSelect" aria-label="Wybierz przebieg"></select>
-    <span id="runStatus" class="status"></span>
-  </label>
 </header>
 
-<!-- ============================================================ campaigns -->
-<main id="v-kampanie" class="view">
-  <div class="levelbar">
-    <div class="levels" id="levelTabs" role="tablist" aria-label="Poziom powiązania"></div>
-    <p id="levelHint" class="hint"></p>
-    <p id="levelSummary" class="summary"></p>
-  </div>
-  <div class="board">
-    <aside class="groups" aria-label="Grupy">
-      <div id="groupList"></div>
-    </aside>
-    <section class="canvas" aria-label="Graf powiązań">
-      <div id="graph"></div>
-      <div id="tip" class="tip" hidden></div>
-      <div class="legend">
-        <span><i class="lg-node"></i>materiał (kolor = grupa)</span>
-        <span><i class="lg-solo"></i>bez grupy</span>
-        <span><i class="lg-edge"></i>połączenie, grubość = waga</span>
-        <button id="fitBtn" class="ghost small" type="button">Dopasuj widok</button>
-      </div>
-    </section>
-    <aside class="inspector" id="inspector" aria-live="polite">
-      <div class="empty">
-        <h2>Dlaczego te materiały są razem?</h2>
-        <p>Kliknij grupę po lewej, materiał w grafie albo linię między dwoma materiałami. Tu pojawi się wyjaśnienie: jakie wspólne ślady je łączą, ile każdy waży i co przemawia przeciw.</p>
-      </div>
-    </aside>
-  </div>
-</main>
+<main id="app"></main>
 
-<!-- ============================================================ run / data flow -->
-<main id="v-przebieg" class="view page" hidden>
-  <div class="pagehead">
-    <h1>Przebieg analizy</h1>
-    <p>Sześć kroków od folderu z materiałami do kampanii. Każdy krok zapisuje plik wynikowy, więc każdą liczbę da się sprawdzić.</p>
+<aside class="sheet" id="sheet" aria-hidden="true">
+  <div class="sheet-scrim" data-close></div>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <button type="button" class="sheet-close" data-close aria-label="Zamknij">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15"/></svg>
+    </button>
+    <div id="sheetBody"></div>
   </div>
-  <form class="startform" id="startForm">
-    <label class="field grow">
-      <span>Folder z materiałami</span>
-      <input id="dataPath" type="text" placeholder="/ścieżka/do/materiałów" autocomplete="off">
-    </label>
-    <label class="check"><input id="noVideo" type="checkbox"> bez wideo (szybciej)</label>
-    <button type="submit">Uruchom analizę</button>
-    <button type="button" class="ghost" id="exampleBtn" title="5 syntetycznych stron z repozytorium">Użyj danych przykładowych</button>
-  </form>
-  <p id="runMeta" class="runmeta"></p>
-  <ol class="flow" id="flow"></ol>
-</main>
-
-<!-- ============================================================ new material -->
-<main id="v-nowy" class="view page" hidden>
-  <div class="pagehead">
-    <h1>Sprawdź nowy materiał</h1>
-    <p>Porównujemy nowy materiał z kampaniami z wybranego przebiegu i mówimy, do której pasuje albo że to coś nowego. Adresy nie są otwierane: porównujemy samą domenę, ścieżkę i parametry.</p>
-  </div>
-  <div class="split">
-    <form class="intake" id="assignForm">
-      <label class="field">
-        <span>Adres, domena albo nazwa produktu, po jednej w wierszu</span>
-        <textarea id="urls" rows="4" placeholder="https://podejrzana-strona.example/oferta?utm_source=fb&#10;inna-domena.example&#10;Uromexil Forte"></textarea>
-      </label>
-      <div class="drop" id="drop">
-        <p><b>Pliki</b>: HTML, HAR, zrzuty ekranu, wideo. Przeciągnij tutaj albo wybierz.</p>
-        <div class="droprow">
-          <label class="filebtn">Wybierz pliki<input id="files" type="file" multiple></label>
-          <label class="filebtn">Wybierz folder<input id="folder" type="file" webkitdirectory multiple></label>
-        </div>
-        <ul id="fileList" class="filelist"></ul>
-      </div>
-      <label class="check"><input id="separate" type="checkbox"> każdy plik to osobny materiał</label>
-      <p class="hint">Kilka materiałów naraz: wybierz folder z podfolderami albo zaznacz powyższe pole. Wtedy pokażemy też, czy nowe materiały tworzą między sobą nową kampanię.</p>
-      <button type="submit" id="assignBtn">Sprawdź</button>
-    </form>
-    <section class="assignout" id="assignOut" aria-live="polite">
-      <div class="empty"><p>Wynik pojawi się tutaj.</p></div>
-    </section>
-  </div>
-</main>
-
-<!-- ============================================================ ad library -->
-<main id="v-biblioteka" class="view page" hidden>
-  <div class="pagehead">
-    <h1>Biblioteka reklam Meta</h1>
-    <p>Szukamy aktywnych reklam w Polsce po słowach kluczowych, pobieramy kreacje i dopisujemy je do zbioru. Strony docelowe reklam nie są otwierane.</p>
-  </div>
-  <form class="startform" id="discoverForm">
-    <label class="field grow"><span>Słowa kluczowe, po przecinku</span><input id="keywords" type="text" value="inwestycja, zarabiaj, kasyno"></label>
-    <label class="field narrow"><span>Dni wstecz</span><input id="days" type="number" value="14" min="1" max="90"></label>
-    <label class="field narrow"><span>Maks. reklam</span><input id="maxAds" type="number" value="60" min="10" max="300"></label>
-    <button type="submit" id="discoverBtn">Szukaj reklam</button>
-    <button type="button" class="ghost" id="discoverRunBtn" disabled>Analizuj znalezione reklamy</button>
-  </form>
-  <p id="discoverState" class="runmeta"></p>
-  <pre id="discoverLog" class="log" hidden></pre>
-</main>
+</aside>
 
 <div id="lightbox" class="lightbox" hidden><img alt=""></div>
 <div id="toast" class="toast" role="status" hidden></div>
