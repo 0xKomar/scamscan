@@ -5,7 +5,9 @@
 Writes FEATURES_DIR/<item id with / as __>.json (the shape ftf.graph.load_items
 reads), FEATURES_DIR/coverage.md, and FEATURES_DIR/_run/har_routing.json. Media
 analyses are cached in FEATURES_DIR/_cache/. The data root is only read: nothing
-in it is executed, rendered or modified, and no network request is made. Visitor IPs,
+in it is executed, rendered or modified, and no network request is made. Every file is first
+typed by its content and scanned statically (ftf.extractor.safety); programs, archives, documents,
+oversized files and files whose extension lies are kept away from the parsers and decoders. Visitor IPs,
 sessions and click tokens found in the data are stored only as hashes.
 """
 
@@ -13,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import dataclasses
 import json
 import logging
 import os
@@ -23,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import unquote_to_bytes, urlparse
 
 from ftf.extractor import assets as assets_mod
-from ftf.extractor import coverage, kit, media
+from ftf.extractor import coverage, kit, media, safety
 from ftf.extractor.common import Record, norm_asset_name
 from ftf.extractor.har import Har, har_features, main_document, parse_har
 from ftf.extractor.items import Item, discover, file_kind
@@ -70,6 +73,9 @@ def load_hars(items: list[Item], ctx: Context) -> tuple[dict[str, list[Har]], di
     hars, errors = {it.id: [] for it in items}, {it.id: [] for it in items}
     for it in items:
         for path in it.har:
+            if os.path.getsize(path) > safety.MAX_FILE_BYTES_DEFAULT:
+                errors[it.id].append(f"har {ctx.rel(path)}: too large, not parsed")
+                continue
             try:
                 hars[it.id].append(parse_har(path, ctx.rel(path), it.id))
             except Exception as exc:
@@ -233,12 +239,32 @@ def prefetch_images(pool: ThreadPoolExecutor, item: Item, files: list, ctx: Cont
 def extract_item(item: Item, hars: list[Har], har_errors: list[str], ctx: Context) -> dict:
     """One feature record. The slow per-file analyses are first computed into the cache in parallel
     (prefetch_*; errors there are ignored), then the record is built in a fixed order from the cache."""
+    intake = safety.scan_item(item, ctx.rel)
+    item = without_blocked(item, intake.blocked)
     with ThreadPoolExecutor(PREFETCH_WORKERS) as pool:
         warming = prefetch_videos(pool, item, ctx)
-        return _extract_item(item, hars, har_errors, ctx, pool, warming)
+        return _extract_item(item, hars, har_errors, ctx, pool, warming, intake)
 
 
-def _extract_item(item: Item, hars: list[Har], har_errors: list[str], ctx: Context, pool, warming: list) -> dict:
+def without_blocked(item: Item, blocked: set[str]) -> Item:
+    """A copy of the item without the files the safety scan kept from the parsers and decoders."""
+    if not blocked:
+        return item
+    keep = lambda paths: [p for p in paths if p not in blocked]  # noqa: E731
+    return dataclasses.replace(
+        item,
+        html=keep(item.html),
+        mhtml=keep(item.mhtml),
+        har=keep(item.har),
+        media=keep(item.media),
+        info=keep(item.info),
+        manifest=None if item.manifest in blocked else item.manifest,
+    )
+
+
+def _extract_item(
+    item: Item, hars: list[Har], har_errors: list[str], ctx: Context, pool, warming: list, intake: safety.Intake
+) -> dict:
     rec = Record(item.id, item.parent)
     rec.info["notes"] += item.notes
     rec.info["errors"] += har_errors
@@ -246,6 +272,7 @@ def _extract_item(item: Item, hars: list[Har], har_errors: list[str], ctx: Conte
     pages, mhtml_parts = load_pages(rec, item, hars, ctx, page_urls)
     for p in pages:
         page_features(rec, p, page_urls)
+    safety.scan_pages(intake, pages)
     if item.manifest:
         try:
             manifest_features(rec, item, ctx, page_urls)
@@ -262,13 +289,15 @@ def _extract_item(item: Item, hars: list[Har], har_errors: list[str], ctx: Conte
             rec.error("kit har", har.rel, exc)
     files: list[assets_mod.Asset] = []
     try:
-        files = [a for d in item.asset_dirs for a in assets_mod.files_in(d, "files")] + mhtml_parts
+        files = [a for d in item.asset_dirs for a in assets_mod.files_in(d, "files") if a.path not in intake.blocked]
+        files += mhtml_parts
         files += [
             assets_mod.Asset(urlparse(b["url"]).path.rsplit("/", 1)[-1] or "index", b["body"], b["host"], "har", None)
             for h in hars
             for b in h.bodies
             if b["rtype"] != "document"
         ]
+        safety.scan_assets(intake, files)
         css, js = assets_mod.asset_features(rec, files, ctx.rel, icon_names(pages))
         kit.js_kit_features(rec, js, page_urls, assets_mod.disguised_js(files))
         for a in files:
@@ -315,6 +344,7 @@ def _extract_item(item: Item, hars: list[Har], har_errors: list[str], ctx: Conte
             rec.error("info.json", ctx.rel(path), exc)
     url_features(rec, page_urls)
     kit.drop_first_party_sinks(rec, page_urls)
+    intake.apply(rec)
     return rec.to_json()
 
 

@@ -47,10 +47,13 @@ class Item:
     info: list[str] = field(default_factory=list)  # yt-dlp .info.json
     manifest: str | None = None
     asset_dirs: list[str] = field(default_factory=list)  # saved *_files dirs, capture resources/
+    other: list[str] = field(
+        default_factory=list
+    )  # files of no known page/media type: only scanned (ftf.extractor.safety)
     notes: list[str] = field(default_factory=list)
 
     def has_content(self) -> bool:
-        return bool(self.html or self.mhtml or self.har or self.media or self.info or self.manifest)
+        return bool(self.html or self.mhtml or self.har or self.media or self.info or self.manifest or self.other)
 
 
 def file_kind(name: str) -> str | None:
@@ -107,11 +110,11 @@ def _has_page(folder: str) -> bool:
 
 
 def _media_files(folder: str) -> list[str]:
-    """Screenshots, recordings and info.json files anywhere below a media-only folder."""
+    """All files (screenshots, recordings, info.json, others) anywhere below a media-only folder."""
     out = []
     for dp, dn, fn in os.walk(folder):
         dn[:] = sorted(d for d in dn if not _is_asset_dir(os.path.join(dp, d)))
-        out += [os.path.join(dp, f) for f in sorted(fn) if file_kind(f) in ("image", "video", "info")]
+        out += [os.path.join(dp, f) for f in sorted(fn) if f not in JUNK and not f.startswith("._")]
     return out
 
 
@@ -127,6 +130,8 @@ def capture_item(cap: str, item_id: str, parent: str) -> Item:
             getattr(it, kind).append(f)
         elif kind in ("image", "video"):
             it.media.append(f)
+        else:
+            it.other.append(f)
     if it.html:
         it.mhtml = []  # the MHTML is a second copy of the same DOM; use it only when dom.html is missing
     it.asset_dirs += dirs
@@ -139,16 +144,15 @@ def _add_loose(it: Item, loose: dict[str, list[str]]) -> None:
     it.har += loose["har"]
     it.media += loose["image"] + loose["video"]
     it.info += loose["info"]
+    it.other += loose["other"]
 
 
 def collect(folder: str, item_id: str, parent: str) -> list[Item]:
     """Items for one folder and its sub-folders (see module docstring for the rules)."""
     files, dirs = _listdir(folder)
-    loose = {k: [] for k in ("html", "mhtml", "har", "image", "video", "info")}
+    loose = {k: [] for k in ("html", "mhtml", "har", "image", "video", "info", "other")}
     for f in files:
-        kind = file_kind(os.path.basename(f))
-        if kind:
-            loose[kind].append(f)
+        loose[file_kind(os.path.basename(f)) or "other"].append(f)
     asset_dirs, captures, subfolders = [], [], []
     for d in dirs:
         if _is_asset_dir(d):
@@ -159,7 +163,7 @@ def collect(folder: str, item_id: str, parent: str) -> list[Item]:
             subfolders.append(d)
         else:
             for m in _media_files(d):
-                loose[file_kind(os.path.basename(m))].append(m)
+                loose[file_kind(os.path.basename(m)) or "other"].append(m)
 
     formats: dict[str, Item] = {}
     if loose["html"] or asset_dirs:
@@ -220,4 +224,6 @@ def collect_files_only(root: str, name: str) -> list[Item]:
             it.media.append(f)
         elif kind:
             getattr(it, kind).append(f)
+        else:
+            it.other.append(f)
     return [it] if it.has_content() else []

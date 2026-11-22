@@ -828,6 +828,15 @@ class Explainer:
     # ------------------------------------------------------------ item
 
     def item(self, item_id: str, view: LevelView) -> dict:
+        out = self._item(item_id, view)
+        it = self.corpus.items.get(item_id)
+        risk = sorted(it.features.get("risk_flag", ())) if it else []
+        if risk:  # safe-intake findings (ftf.extractor.safety): shown, never used for linking
+            out["risk_flags"] = risk
+            out["sentence"] += f" Uwaga, pliki ryzykowne: {'; '.join(risk)}."
+        return out
+
+    def _item(self, item_id: str, view: LevelView) -> dict:
         level = view.level
         gid = view.group_of.get(item_id)
         edges = view.by_item.get(item_id, [])

@@ -297,6 +297,8 @@ DATASET_FEATURES = {
         "binom_trk_camp",
         "tracking_id",
     ],
+    # Polish labels from the safe-intake scan (ftf.extractor.safety): programs, APK, macros, archive bombs
+    "risk_flags": ["risk_flag"],
 }
 
 

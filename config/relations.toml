@@ -389,6 +389,24 @@ corroboration_only = true
 infrastructure = true
 describe = "First TLS certificates from one issuer within 10 minutes (or the same day)"
 
+[relations.same_apk_signer]
+# Same APK signing certificate (static read of META-INF / v2-v3 signature block, nothing run).
+# Not an identifier: the public Android debug certificate signs many unrelated apps, so the
+# corpus rarity must be able to mark a certificate as common.
+tier = "operator"
+weight = 1.0
+kind = "id"
+features = ["apk_signer"]
+describe = "Same APK signing certificate"
+
+[relations.same_apk_package]
+# Same APK package name; below the threshold alone (common names such as clones of real apps).
+tier = "campaign"
+weight = 0.6
+kind = "id"
+features = ["apk_package"]
+describe = "Same APK package name"
+
 [relations.narrative_layer]
 tier = "campaign"
 weight = 0.3

@@ -81,6 +81,12 @@ describe = "Ten sam zewnętrzny adres, na który formularz wysyła dane ofiar (l
 [families.operator_secret]
 label = "ten sam bot, portfel lub token operatora"
 describe = "Ten sam bot lub czat Telegrama, portfel kryptowalutowy albo token cloakera (usługi ukrywającej stronę przed moderacją) lub innej usługi. Wartości są zapisane jako skrót, nie jawnie."
+[families.same_apk_signer]
+label = "ten sam certyfikat podpisu APK"
+describe = "Ta sama aplikacja Android podpisana tym samym certyfikatem (odczyt statyczny, nic nie jest uruchamiane)."
+[families.same_apk_package]
+label = "ta sama nazwa pakietu APK"
+describe = "Ta sama nazwa pakietu aplikacji Android; sama nie wystarcza do połączenia."
 [families.domain_stem]
 label = "ten sam rdzeń nazwy domeny"
 describe = "Ta sama nazwa marki w domenie, na innej końcówce lub z dopiskiem (-app, -pl, cyfry); tylko potwierdza."
@@ -187,6 +193,10 @@ label = "ten sam schemat przekierowań"
 describe = "Ten sam układ przekierowań między domenami."
 
 [features]
+apk_signer = "certyfikat podpisu APK"
+apk_package = "pakiet APK"
+page_risk = "ryzykowny element strony"
+risk_flag = "flaga ryzyka"
 domain_stem = "rdzeń nazwy domeny"
 cert_san_shared = "domena na wspólnym certyfikacie"
 cert_batch = "pierwszy certyfikat"
