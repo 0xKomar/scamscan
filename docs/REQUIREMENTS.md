@@ -18,7 +18,7 @@ Wyniki kontroli w skrócie (2026-11-22):
 | API | przebieg przez `POST /api/runs`, potem `campaigns`, `graph`, `items`, `explain/link`, `links`, `artifacts/06_report/dataset.csv`, `assign` | wszystkie 200; szczegóły w wierszach niżej |
 | Leave-one-out, 13 materiałów organizatora | `$PY -I -m ftf.run eval --features out/features_ocr --truth eval/truth.json --rdap-offline` | kampania 13/13 (prawda według identyfikatorów), 12/13 (ręczna); nieznana kampania 13/13 |
 | Zbiór zewnętrzny 113 | `ftf.run build` na zbiorze + `eval/external_check.py` | kampania P/R 1,00/0,84, operator 0,97/0,90, 0 grup mieszających oszustwa z phishingiem lub prawdziwymi serwisami |
-| Test syntetyczny | `eval/synth.py` + `eval/stress.py --variants base --no-batch` | kampania 214/243 dołączeń, 36/36 negatywów, **0 błędnych**; tooling 6 błędnych |
+| Test syntetyczny | `eval/synth.py` + `eval/stress.py --variants base --no-batch` | kampania 214/243 dołączeń, 36/36 negatywów, **0 błędnych**; tooling 6 błędnych. Powtórzone 22.11 od zera z surowych materiałów bez wideo (polecenia w README, „Odtworzenie naszych wyników”): 212/240, 36/36, **0 błędnych** |
 | Format i niepełne dane, prawdziwe pliki | `eval/modality_check.py --data <materiały> --work <katalog roboczy>` | 16/20 poprawnych: zrzut 3/5, HAR 5/6, HTML 6/7, wideo 2/2 |
 
 ## 3. Oczekiwany rezultat

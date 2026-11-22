@@ -101,6 +101,32 @@ Jedno polecenie: baza (materiały już przeanalizowane, np. zbiór przykładowy)
 - Wyniki w `--out`: `results.csv` i `results.jsonl` (materiał, decyzja, id kampanii, wynik, wynik drugiej kampanii, proponowana grupa, 3 najważniejsze rodziny dowodów z wartościami, zdanie wyjaśnienia po polsku), `summary.md` (liczby, tabela per kampania, materiały uznane za nowe), `base/graph.json` i `base/report.md` (kampanie bazy). `--level all` ocenia na wszystkich poziomach powiązań.
 - Kontrola na zbiorze przykładowym (podział 8 baza / 5 nowe, oczekiwania z `eval/truth.json`): `.venv/bin/python -I eval/assess_split.py --features out/features`; na wariantach syntetycznych: `--synth <wynik eval/synth.py> --variant by_identifiers`.
 
+### Odtworzenie naszych wyników (na materiałach organizatora)
+
+Materiałów organizatora nie ma w repozytorium (regulamin zabrania ich rozpowszechniania), ale jury je ma. Cztery polecenia, ok. 1 minuty, bez sieci i bez kluczy:
+
+```bash
+M=/ścieżka/do/do_udostępnienia; W=/tmp/ftf-check
+# 1) cechy z surowych materiałów (folder jest tylko czytany)
+.venv/bin/python -I -m ftf.extract --data $M --out $W/features --jobs 4 --no-video
+# 2) leave-one-out: każdy materiał po kolei usunięty i przypisany z powrotem
+.venv/bin/python -I -m ftf.run eval --features $W/features --truth eval/truth.json --rdap-offline --out $W/sample --state $W/state.json
+# 3) zbiór syntetyczny: zmienione kopie materiałów z zapisanym oczekiwanym wynikiem (dołącz / nowy)
+.venv/bin/python -I eval/synth.py --features $W/features --out $W/synth --seed 7
+# 4) test przypisania na tych kopiach
+.venv/bin/python -I eval/stress.py --features $W/features --synth $W/synth --variants base --no-batch
+```
+
+Oczekiwany wynik (sprawdzone 22.11.2026 na czystych cechach):
+
+| test | wynik |
+|---|---|
+| leave-one-out, kampania (prawda według identyfikatorów) | 13/13 |
+| leave-one-out, kampania (prawda ręczna, `eval/truth.json`) | 12/13; nieznana kampania rozpoznana jako nowa 13/13 |
+| zbiór syntetyczny, kampania | 212/240 kopii dołączonych do właściwej kampanii, 36/36 negatywów osobno, **0 błędnych dołączeń** |
+
+Kopie syntetyczne powstają z operacji, które sami wybraliśmy (zmiana domeny, przepisany tekst, usunięte identyfikatory, kopia bez tytułu, przynęty z cudzą wartością). Nie mówią, jak narzędzie zachowa się na zmianach, których nie przewidzieliśmy; dlatego oceniamy też na zbiorze zewnętrznym i na złotym zbiorze par (`docs/METHODOLOGY.md` 5.2–5.3b). Szczegóły metody grupowania: `docs/CLUSTERING.md`.
+
 ### Docker
 
 Wymagany Docker z Compose v2 (Docker Desktop albo Docker Engine z BuildKit). Materiały organizatora nie trafiają do obrazu ani do repozytorium: montuje się je w czasie uruchomienia, tylko do odczytu, pod `/materials`.
