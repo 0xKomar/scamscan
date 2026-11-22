@@ -66,11 +66,11 @@ from ftf.graph import (  # noqa: E402
     VISUAL_TYPES,
     Config,
     Corpus,
-    _shingles,
     enrich_generic,
     enrich_with_rdap,
     load_items,
     merge_visual_hashes,
+    tag_shingles,
 )
 
 CFG_PATHS = {
@@ -563,7 +563,7 @@ class Mods:
         return np.clip(1.0 - dist.astype(np.float32) / 32.0, 0, 1), avail
 
     def _dom(self):
-        sh = [_shingles(it.tags) if it.tags else set() for it in self.items]
+        sh = [tag_shingles(it.tags) if it.tags else set() for it in self.items]
         avail = np.array([bool(s) for s in sh])
         s = np.zeros((self.n, self.n), np.float32)
         rows, cols, index = [], [], {}

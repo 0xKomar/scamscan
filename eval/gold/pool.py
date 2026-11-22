@@ -42,8 +42,8 @@ from strata import PairFacts, primary_stratum, strata_of  # noqa: E402
 from ftf.graph import (  # noqa: E402
     Config,
     Corpus,
-    apply_chaining_guard,
     components,
+    cut_edges,
     edge_at,
     enrich_generic,
     enrich_with_rdap,
@@ -150,9 +150,7 @@ class EngineRun:
                 p: edge_at(self.corpus.items[p[0]], self.corpus.items[p[1]], level, self.corpus, h)
                 for p, h in self.hits.items()
             }
-            cut = apply_chaining_guard(
-                ids, [e for e in edges.values() if e.linked], self.corpus.cfg.guard.get("bridge_min_weight", 0.0)
-            )
+            cut = cut_edges(ids, [e for e in edges.values() if e.linked], self.corpus.cfg.guard)
             groups = components(ids, [e for e in edges.values() if e.linked])
             gid = {m: n for n, g in enumerate(groups) for m in g}
             self._levels[level] = dict(edges=edges, gid=gid, cut={tuple(sorted((e.a, e.b))) for e in cut})

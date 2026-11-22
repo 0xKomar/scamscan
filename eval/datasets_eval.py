@@ -37,8 +37,8 @@ from ftf.graph import (  # noqa: E402
     LEVELS,
     Config,
     Corpus,
-    apply_chaining_guard,
     components,
+    cut_edges,
     edge_at,
     enrich_generic,
     load_items,
@@ -154,7 +154,7 @@ def build_levels(corpus: Corpus, pairs: set[tuple[str, str]]) -> dict:
             e = edge_at(corpus.items[a], corpus.items[b], level, corpus, hits)
             if e.linked or e.hits:
                 edges.append(e)
-        cut = apply_chaining_guard(ids, edges, corpus.cfg.guard.get("bridge_min_weight", 0.0))
+        cut = cut_edges(ids, edges, corpus.cfg.guard)
         groups = components(ids, edges)
         linked = [e for e in edges if e.linked]
         fam_count = collections.Counter()

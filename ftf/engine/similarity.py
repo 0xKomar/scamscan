@@ -12,7 +12,7 @@ from ftf.engine.items import Item
 _WORD = re.compile(r"\w{3,}", re.UNICODE)
 
 
-def _shingles(tags: list[str], k: int = 8) -> set[int]:
+def tag_shingles(tags: list[str], k: int = 8) -> set[int]:
     return {hash(tuple(tags[n : n + k])) for n in range(max(0, len(tags) - k + 1))}
 
 
@@ -38,7 +38,7 @@ class Similarities:
             v = {w: (1 + math.log(c)) * (math.log((1 + n) / (1 + df[w])) + 1) for w, c in g.items()}
             norm = math.sqrt(sum(x * x for x in v.values())) or 1.0
             self.vec[iid] = {w: x / norm for w, x in v.items()}
-        self.shingles = {it.id: _shingles(it.tags) for it in items if it.tags}
+        self.shingles = {it.id: tag_shingles(it.tags) for it in items if it.tags}
         # word 5-shingles of long texts: a copy with a paragraph added or cut keeps a high
         # containment even when its TF-IDF cosine drops (the "soft twin" case)
         self.word_shingles = {

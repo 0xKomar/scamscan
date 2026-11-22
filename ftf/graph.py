@@ -53,10 +53,12 @@ from ftf.engine.grouping import (  # noqa: F401  re-exported
     candidate_pairs,
     components,
     confidence_label,
+    cut_edges,
     edges_inside_groups,
     group_shape,
     score_group,
     spanning_edges,
+    split_communities,
 )
 from ftf.engine.items import (  # noqa: F401  re-exported
     HOST_TYPES,
@@ -72,4 +74,5 @@ from ftf.engine.registry import (  # noqa: F401  re-exported
 )
 from ftf.engine.similarity import (  # noqa: F401  re-exported
     Similarities,
+    tag_shingles,
 )

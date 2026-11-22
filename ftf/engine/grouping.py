@@ -254,5 +254,96 @@ def build_graph(corpus: Corpus, level: str, ids: list[str] | None = None, hit_ca
         e = edge_at(a, b, level, corpus, hits)
         if e.linked or e.hits:
             edges.append(e)
-    cut = apply_chaining_guard(ids, edges, corpus.cfg.guard.get("bridge_min_weight", 0.0))
+    cut = cut_edges(ids, edges, corpus.cfg.guard)
     return Graph(level, corpus, edges, components(ids, edges), cut)
+
+
+def cut_edges(ids: list[str], edges: list[Edge], guard: dict) -> list[Edge]:
+    """Apply the [guard] rules to the linked edges (marks them cut) and return the cut edges.
+
+    bridge_min_weight: the chaining guard (weak bridges between two groups).
+    community = "louvain" (experimental, off by default): also split groups into modularity communities.
+    """
+    cut = apply_chaining_guard(ids, edges, guard.get("bridge_min_weight", 0.0))
+    if guard.get("community") == "louvain":
+        cut += split_communities(ids, edges, float(guard.get("resolution", 1.0)))
+    return cut
+
+
+def split_communities(ids: list[str], edges: list[Edge], resolution: float) -> list[Edge]:
+    """Split each connected group into weighted modularity communities (Louvain) and cut the edges between them.
+
+    Experimental alternative to the bridge guard: a group held together by a few weak links between two
+    dense parts comes apart even when no single link is a bridge. Deterministic (fixed node order).
+
+    Measured (gold dev to choose, validation once; test untouched). Campaign F1 on dev: guard only 0.94;
+    with Louvain at resolution 0.5 0.88, 1.0 0.62, 2.0 0.12: modularity splits large campaigns of uneven
+    size and chains of rotated domains. At 0.1 (and 0.2) it only cuts loose weak bridges: dev 1 campaign
+    and 2 operator false links fewer, recall unchanged; validation 1 operator false link fewer; sample,
+    external 113, stress and the duplicate check identical. Splitting cannot join missed pairs (48/61).
+    """
+    cut = []
+    for group in components(ids, edges):
+        if len(group) < 3:
+            continue
+        members = set(group)
+        inside = [e for e in edges if e.linked and e.a in members and e.b in members]
+        parts = louvain(group, [(e.a, e.b, e.weight) for e in inside], resolution)
+        if len(parts) < 2:
+            continue
+        part_of = {m: k for k, ms in enumerate(parts) for m in ms}
+        for e in inside:
+            if part_of[e.a] != part_of[e.b]:
+                e.cut = True
+                cut.append(e)
+    return cut
+
+
+def louvain(nodes: list[str], wedges: list[tuple[str, str, float]], resolution: float = 1.0) -> list[set[str]]:
+    """Weighted Louvain modularity communities (local moving + aggregation), deterministic node order."""
+    # adjacency of the current level: node -> {neighbour: weight}
+    adj: dict[str, dict[str, float]] = {n: {} for n in nodes}
+    for a, b, w in wedges:
+        adj[a][b] = adj[a].get(b, 0.0) + w
+        adj[b][a] = adj[b].get(a, 0.0) + w
+    members: dict[str, set[str]] = {n: {n} for n in nodes}  # level node -> original nodes
+    while True:
+        m2 = sum(sum(nb.values()) for nb in adj.values())  # 2m
+        if m2 <= 0:
+            break
+        degree = {n: sum(nb.values()) for n, nb in adj.items()}
+        comm = {n: n for n in adj}
+        tot = dict(degree)  # community -> sum of degrees
+        moved_any = False
+        improved = True
+        while improved:
+            improved = False
+            for n in sorted(adj):
+                c_old = comm[n]
+                k = degree[n]
+                links: dict[str, float] = {}
+                for nb, w in adj[n].items():
+                    if nb != n:
+                        links[comm[nb]] = links.get(comm[nb], 0.0) + w
+                tot[c_old] -= k
+                best, best_gain = c_old, links.get(c_old, 0.0) - resolution * tot[c_old] * k / m2
+                for c in sorted(links):
+                    gain = links[c] - resolution * tot[c] * k / m2
+                    if gain > best_gain + 1e-12:
+                        best, best_gain = c, gain
+                tot[best] += k
+                if best != c_old:
+                    comm[n] = best
+                    improved = moved_any = True
+        if not moved_any:
+            break
+        # aggregate communities into nodes of the next level
+        new_adj: dict[str, dict[str, float]] = {}
+        new_members: dict[str, set[str]] = {}
+        for n, c in comm.items():
+            new_members.setdefault(c, set()).update(members[n])
+            row = new_adj.setdefault(c, {})
+            for nb, w in adj[n].items():
+                row[comm[nb]] = row.get(comm[nb], 0.0) + w
+        adj, members = new_adj, new_members
+    return sorted(members.values(), key=lambda s: (-len(s), sorted(s)))

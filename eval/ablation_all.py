@@ -45,8 +45,8 @@ from ftf.graph import (  # noqa: E402
     Config,
     Corpus,
     Edge,
-    apply_chaining_guard,
     components,
+    cut_edges,
     edge_at,
     enrich_generic,
     enrich_with_rdap,
@@ -161,7 +161,7 @@ def graph(corpus, hits, level, v: Variant, ids=None):
             e = v.edge(corpus.items[a], corpus.items[b], level, corpus, h)
             if e.linked:
                 edges.append(e)
-    apply_chaining_guard(ids, edges, corpus.cfg.guard.get("bridge_min_weight", 0.0))
+    cut_edges(ids, edges, corpus.cfg.guard)
     return components(ids, edges), [e for e in edges if e.linked]
 
 
