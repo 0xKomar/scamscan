@@ -77,7 +77,8 @@ CFG_PATHS = {
     "ours_default": os.path.join(ROOT, "config", "relations.toml"),
     "ours_full": os.path.join(ROOT, "config", "relations_full.toml"),
 }
-SCRATCH = "/private/tmp/claude-501/-Users-lukasz-Code-HackNation/2b43a78d-ba9e-4f93-a0f8-bc1fdb702159/scratchpad"
+sys.path.insert(0, os.path.join(ROOT, "eval"))
+from eval_paths import eval_paths  # noqa: E402  ($FTF_EVAL_DATA, default <repo>/data/eval)
 PAGE_TYPES = {"ad_library_page_id", "social_account"}
 LEVEL_OF = {
     "collation": "campaign",
@@ -135,16 +136,17 @@ def _strip_visual(items):
 
 
 def load_ext(sc, data_root):
-    items = load_items(f"{sc}/merged_feats")
-    enrich_with_rdap(items, f"{sc}/infra/rdap_summary.json")
+    P = eval_paths(sc)
+    items = load_items(P["ext"])
+    enrich_with_rdap(items, P["rdap"])
     enrich_generic(items, None)
-    exp = json.loads(Path(f"{sc}/external/expected_grouping.json").read_text(encoding="utf-8"))["items"]
+    exp = json.loads(Path(P["expected"]).read_text(encoding="utf-8"))["items"]
 
     def lab(lv):
         return {it.id: (None if it.id not in exp or exp[it.id].get("unsure") else exp[it.id][lv]) for it in items}
 
     src = (
-        "hand-written expected grouping (scratch external/expected_grouping.json), fixed before the first "
+        "hand-written expected grouping (data/eval/external/expected_grouping.json), fixed before the first "
         "scoring; 29 'unsure' materials excluded. The engine's weights were later tuned on this set."
     )
     neg = {i for i, x in exp.items() if str(x.get("bucket")) in ("3", "4")}
@@ -159,8 +161,9 @@ def load_ext(sc, data_root):
 
 
 def load_sample(sc, data_root):
+    P = eval_paths(sc)
     items = load_items(os.path.join(ROOT, "out/features"))
-    enrich_with_rdap(items, f"{sc}/infra/rdap_summary.json")
+    enrich_with_rdap(items, P["rdap"])
     enrich_generic(items, data_root)
     tr = json.loads(Path(os.path.join(ROOT, "eval/truth.json")).read_text(encoding="utf-8"))
     return BenchSet(
@@ -186,12 +189,13 @@ def load_sample(sc, data_root):
 
 
 def load_synth(sc, data_root):
+    P = eval_paths(sc)
     tr = json.loads(Path(os.path.join(ROOT, "eval/truth.json")).read_text(encoding="utf-8"))
-    man = json.loads(Path(f"{sc}/synth/manifest.json").read_text(encoding="utf-8"))["items"]
+    man = json.loads(Path(os.path.join(P["synth"], "manifest.json")).read_text(encoding="utf-8"))["items"]
     orig = load_items(os.path.join(ROOT, "out/features"))
-    syn = {it.id: it for it in load_items(f"{sc}/synth/records")}
+    syn = {it.id: it for it in load_items(os.path.join(P["synth"], "records"))}
     items = orig + [syn[m["id"]] for m in man]
-    enrich_with_rdap(items, f"{sc}/infra/rdap_summary.json")
+    enrich_with_rdap(items, P["rdap"])
     enrich_generic(items, None)
     truths = []
     for key, t in (("campaign", tr["campaign"]["manual"]), ("tooling", tr["tooling"]["manual"])):
@@ -251,9 +255,10 @@ def load_disc(sc, data_root):
 
 
 def load_purino(sc, data_root):
+    P = eval_paths(sc)
     from eval.datasets_eval import load as dload
 
-    items, extras = dload([f"{sc}/ds/purino_feats"], None, set(), None, None, set())
+    items, extras = dload([os.path.join(P["ds"], "purino_feats")], None, set(), None, None, set())
     enrich_generic(items, None)
     lab = {it.id: extras[it.id].get("label") for it in items}
     page = {
@@ -273,9 +278,10 @@ def load_purino(sc, data_root):
 
 
 def load_netlab(sc, data_root):
+    P = eval_paths(sc)
     from eval.datasets_eval import load as dload
 
-    items, extras = dload([f"{sc}/ds/netlab60"], None, set(), None, None, set())
+    items, extras = dload([os.path.join(P["ds"], "netlab60")], None, set(), None, None, set())
     enrich_generic(items, None)
     page = {it.id: min(it.features.get("ad_library_page_id", {None}) - {None}, default=None) for it in items}
     case = {it.id: extras[it.id].get("case") for it in items}
@@ -292,10 +298,11 @@ def load_netlab(sc, data_root):
 
 
 def load_pp(sc, data_root):
+    P = eval_paths(sc)
     from eval.datasets_eval import load as dload
 
     html_root = os.path.join(ROOT, "data/phreshphish/html")
-    items, extras = dload([f"{sc}/ds/pp_eval"], html_root, set(), None, 4, {1})
+    items, extras = dload([os.path.join(P["ds"], "pp_eval")], html_root, set(), None, 4, {1})
     enrich_generic(items, html_root)
     lab = {it.id: ("dom:" + (it.domain or it.id)) if extras[it.id].get("label") == "benign" else None for it in items}
     return BenchSet(
@@ -1402,8 +1409,8 @@ def main():
     ap.add_argument("--json")
     ap.add_argument(
         "--scratch",
-        default=os.environ.get("FTF_SCRATCH", SCRATCH),
-        help="folder holding the converted built-in datasets (as eval/ablation_all.py)",
+        default=os.environ.get("FTF_SCRATCH"),
+        help="old-layout scratch folder (merged_feats/, external/, infra/, synth/, ds/); default: $FTF_EVAL_DATA layout",
     )
     ap.add_argument("--organizer-data", default=os.path.join(os.path.dirname(ROOT), "do_udostępnienia"))
     ap.add_argument(

@@ -53,12 +53,16 @@ from ftf.graph import (  # noqa: E402
 )
 from gold import GOLD_DIR, POOL_PATH, PoolPair, pair_id, write_json, write_jsonl  # noqa: E402
 
-SCRATCH = "/private/tmp/claude-501/-Users-lukasz-Code-HackNation/2b43a78d-ba9e-4f93-a0f8-bc1fdb702159/scratchpad"
-META_DIRS = [os.path.join(ROOT, "data/eval/meta_pl/features"), os.path.join(ROOT, "data/discover/features")]
-EXT_DIR = os.path.join(SCRATCH, "merged_feats")
+sys.path.insert(0, os.path.join(ROOT, "eval"))
+from eval_paths import eval_paths  # noqa: E402
+
+_P = eval_paths()  # $FTF_EVAL_DATA (default <repo>/data/eval); $FTF_SCRATCH overrides
+META_DIRS = [os.path.join(ROOT, "data/eval/meta_pl/features"), os.path.join(ROOT, "data/eval/meta_pl/features_dropped"),
+             os.path.join(ROOT, "data/discover/features")]
+EXT_DIR = _P["ext"]
 ORG_DIR = os.path.join(ROOT, "out/features")
 ORG_DATA = os.path.join(os.path.dirname(ROOT), "do_udostępnienia")
-RDAP = os.path.join(SCRATCH, "infra/rdap_summary.json")
+RDAP = _P["rdap"]
 CONFIGS = {
     "default": os.path.join(ROOT, "config/relations.toml"),
     "full": os.path.join(ROOT, "config/relations_full.toml"),

@@ -1,6 +1,6 @@
 """Family ablation on every dataset we have, plus simple configs and rule-based scorers.
 
-  .venv/bin/python -I eval/ablation_all.py --scratch DIR [--data ROOT] [--only ext,sample,...]
+  .venv/bin/python -I eval/ablation_all.py [--scratch DIR] [--data ROOT] [--only ext,sample,...]
         [--mode ablation|compare] [--config extra.toml ...] [--json OUT] [--md OUT]
 
 Datasets (all already converted to feature records):
@@ -39,7 +39,9 @@ from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "eval"))
 
+from eval_paths import eval_paths  # noqa: E402
 from ftf.graph import (  # noqa: E402
     LEVEL_RANK,
     Config,
@@ -568,8 +570,11 @@ FAMILY_GROUPS = {
 
 def main():
     ap = argparse.ArgumentParser()
-    S = "/private/tmp/claude-501/-Users-lukasz-Code-HackNation/2b43a78d-ba9e-4f93-a0f8-bc1fdb702159/scratchpad"
-    ap.add_argument("--scratch", default=S)
+    ap.add_argument(
+        "--scratch",
+        default=os.environ.get("FTF_SCRATCH"),
+        help="old-layout scratch folder; default: $FTF_EVAL_DATA (<repo>/data/eval) via eval/eval_paths.py",
+    )
     ap.add_argument("--data", help="organizer data root (read only) for the 13-item sample")
     ap.add_argument("--only", default="ext,sample,synth,disc,purino,netlab,pp")
     ap.add_argument("--mode", default="ablation", choices=("ablation", "compare"))
@@ -584,7 +589,7 @@ def main():
         cfgs[os.path.splitext(os.path.basename(path))[0]] = Config.load(path)
     full = cfgs["full"]
     only = a.only.split(",")
-    sc = a.scratch
+    P = eval_paths(a.scratch)
     datasets = {}
     if a.cache and os.path.exists(a.cache):
         with open(a.cache, "rb") as fh:
@@ -595,26 +600,26 @@ def main():
                 d.state_scam = {}
     loaders = {
         "ext": lambda: Ext(
-            f"{sc}/merged_feats", f"{sc}/external/expected_grouping.json", f"{sc}/infra/rdap_summary.json", full
+            P["ext"], P["expected"], P["rdap"], full
         ),
         "sample": lambda: Sample(
             os.path.join(ROOT, "out/features"),
             os.path.join(ROOT, "eval/truth.json"),
-            f"{sc}/infra/rdap_summary.json",
+            P["rdap"],
             a.data,
             full,
         ),
         "synth": lambda: Synth(
             os.path.join(ROOT, "out/features"),
-            f"{sc}/synth",
+            P["synth"],
             os.path.join(ROOT, "eval/truth.json"),
-            f"{sc}/infra/rdap_summary.json",
+            P["rdap"],
             full,
         ),
         "disc": lambda: Disc(os.path.join(ROOT, "data/discover/features"), full),
-        "purino": lambda: Purino(f"{sc}/ds/purino_feats", full),
-        "netlab": lambda: Netlab(f"{sc}/ds/netlab60", full),
-        "pp": lambda: PP(f"{sc}/ds/pp_eval", os.path.join(ROOT, "data/phreshphish/html"), full),
+        "purino": lambda: Purino(os.path.join(P["ds"], "purino_feats"), full),
+        "netlab": lambda: Netlab(os.path.join(P["ds"], "netlab60"), full),
+        "pp": lambda: PP(os.path.join(P["ds"], "pp_eval"), os.path.join(ROOT, "data/phreshphish/html"), full),
     }
     for k in only:
         if k not in datasets:

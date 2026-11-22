@@ -1,0 +1,362 @@
+{
+ "b1/hash/tropicalbangui": {
+  "bucket": "1",
+  "campaign": "MENTZEN1",
+  "operator": "MENTZEN1",
+  "unsure": true,
+  "reason": "Polish fake-news crypto article (Mentzen), c47ch.com tracker, bcid/lpik/uclick cookies (same cookie scheme as 36 family); found via a hash shared with known items",
+  "expect_known_link": {}
+ },
+ "b1/hash/tranultapack": {
+  "bucket": "1",
+  "campaign": "MENTZEN2",
+  "operator": "MENTZEN2",
+  "unsure": true,
+  "reason": "Polish fake-news crypto article (Mentzen), crm-aff.com + fingerprintjs; different kit from tropicalbangui",
+  "expect_known_link": {}
+ },
+ "b1/hash/amazingscallop": {
+  "bucket": "1",
+  "campaign": "VELQ",
+  "operator": "VELQ",
+  "unsure": true,
+  "reason": "German crypto pre-lander exposing window.aio / aioBus (same AIO platform as known 1/2/48/61); platform-level relation only",
+  "expect_known_link": {}
+ },
+ "b1/hash/sinnreifwaltenz": {
+  "bucket": "1",
+  "campaign": "SINN",
+  "operator": "C",
+  "unsure": true,
+  "reason": "German \"<Brand> Platform | Offizielle Website\": same geo.js/forms.js/ipapi/flagcdn kit as trwalydzialunek.com",
+  "expect_known_link": {}
+ },
+ "b1/hash/doctormvp2-cystiolla": {
+  "bucket": "1",
+  "campaign": "CYSTIOLLA",
+  "operator": "CYSTIOLLA",
+  "unsure": true,
+  "reason": "nutra lander (statthroat.tech), found via shared hash; unrelated campaign expected",
+  "expect_known_link": {}
+ },
+ "b1/hash/dailyhouse-diabetic": {
+  "bucket": "1",
+  "campaign": "DIAB",
+  "operator": "DIAB",
+  "unsure": true,
+  "reason": "English diabetes lander on Binom (binom-lander.js); found via shared hash",
+  "expect_known_link": {}
+ },
+ "b1/hash/consultepj": {
+  "bucket": "1",
+  "campaign": "CONSULT",
+  "operator": "CONSULT",
+  "unsure": true,
+  "reason": "Croatian health lander, uclick/clickid cookies, via Caddy; found via shared hash",
+  "expect_known_link": {}
+ },
+ "b1/hash/dicleaslan-clora": {
+  "bucket": "1",
+  "campaign": "CLORA",
+  "operator": "CLORA",
+  "unsure": true,
+  "reason": "Czech nutra page, 8 requests; found via shared hash",
+  "expect_known_link": {}
+ },
+ "b4/gazeta-home": {
+  "bucket": "4",
+  "campaign": "AGORA",
+  "operator": "AGORA",
+  "unsure": false,
+  "reason": "genuine Agora sites (gazeta.pl, edziecko.pl, gazeta via translate proxy); must not link to scams",
+  "expect_known_link": {}
+ },
+ "b4/edziecko": {
+  "bucket": "4",
+  "campaign": "AGORA",
+  "operator": "AGORA",
+  "unsure": false,
+  "reason": "genuine Agora sites (gazeta.pl, edziecko.pl, gazeta via translate proxy); must not link to scams",
+  "expect_known_link": {}
+ },
+ "b4/gazeta-translate": {
+  "bucket": "4",
+  "campaign": "AGORA",
+  "operator": "AGORA",
+  "unsure": false,
+  "reason": "genuine Agora sites (gazeta.pl, edziecko.pl, gazeta via translate proxy); must not link to scams",
+  "expect_known_link": {}
+ },
+ "b4/hash/dobranooka": {
+  "bucket": "4",
+  "campaign": "DOBRANOOKA",
+  "operator": "DOBRANOOKA",
+  "unsure": false,
+  "reason": "genuine site (hash-pivot hits share a generic resource with a known item)",
+  "expect_known_link": {}
+ },
+ "b4/hash/noclegi-fotex": {
+  "bucket": "4",
+  "campaign": "NOCLEGI-FOTEX",
+  "operator": "NOCLEGI-FOTEX",
+  "unsure": false,
+  "reason": "genuine site (hash-pivot hits share a generic resource with a known item)",
+  "expect_known_link": {}
+ },
+ "b4/hash/remarklee": {
+  "bucket": "4",
+  "campaign": "REMARKLEE",
+  "operator": "REMARKLEE",
+  "unsure": false,
+  "reason": "genuine site (hash-pivot hits share a generic resource with a known item)",
+  "expect_known_link": {}
+ },
+ "b4/onet": {
+  "bucket": "4",
+  "campaign": "ONET",
+  "operator": "ONET",
+  "unsure": false,
+  "reason": "genuine Polish site",
+  "expect_known_link": {}
+ },
+ "b4/businessinsider": {
+  "bucket": "4",
+  "campaign": "BUSINESSINSIDER",
+  "operator": "BUSINESSINSIDER",
+  "unsure": false,
+  "reason": "genuine Polish site",
+  "expect_known_link": {}
+ },
+ "b4/money": {
+  "bucket": "4",
+  "campaign": "MONEY",
+  "operator": "MONEY",
+  "unsure": false,
+  "reason": "genuine Polish site",
+  "expect_known_link": {}
+ },
+ "b4/xkom-product": {
+  "bucket": "4",
+  "campaign": "XKOM",
+  "operator": "XKOM",
+  "unsure": false,
+  "reason": "genuine Polish site",
+  "expect_known_link": {}
+ },
+ "b4/ceneo-home": {
+  "bucket": "4",
+  "campaign": "CENEO",
+  "operator": "CENEO",
+  "unsure": false,
+  "reason": "genuine Polish site",
+  "expect_known_link": {}
+ },
+ "b4/morele": {
+  "bucket": "4",
+  "campaign": "MORELE",
+  "operator": "MORELE",
+  "unsure": false,
+  "reason": "genuine Polish site",
+  "expect_known_link": {}
+ },
+ "b4/empik-home": {
+  "bucket": "4",
+  "campaign": "EMPIK",
+  "operator": "EMPIK",
+  "unsure": false,
+  "reason": "genuine empik.com pages",
+  "expect_known_link": {}
+ },
+ "b4/empik-book": {
+  "bucket": "4",
+  "campaign": "EMPIK",
+  "operator": "EMPIK",
+  "unsure": false,
+  "reason": "genuine empik.com pages",
+  "expect_known_link": {}
+ },
+ "b4d/gazeta-wiadomosci-article": {
+  "bucket": "4",
+  "campaign": "AGORA",
+  "operator": "AGORA",
+  "unsure": false,
+  "reason": "genuine gazeta.pl DOM fetched directly",
+  "expect_known_link": {}
+ },
+ "b4d/gazeta-next-article": {
+  "bucket": "4",
+  "campaign": "AGORA",
+  "operator": "AGORA",
+  "unsure": false,
+  "reason": "genuine gazeta.pl DOM fetched directly",
+  "expect_known_link": {}
+ },
+ "b4d/gazeta-wiadomosci-home": {
+  "bucket": "4",
+  "campaign": "AGORA",
+  "operator": "AGORA",
+  "unsure": false,
+  "reason": "genuine gazeta.pl DOM fetched directly",
+  "expect_known_link": {}
+ },
+ "b4d/tvn24-article": {
+  "bucket": "4",
+  "campaign": "TVN24",
+  "operator": "TVN24",
+  "unsure": false,
+  "reason": "genuine site DOM fetched directly",
+  "expect_known_link": {}
+ },
+ "b4d/money-article": {
+  "bucket": "4",
+  "campaign": "MONEY",
+  "operator": "MONEY",
+  "unsure": false,
+  "reason": "genuine site DOM fetched directly",
+  "expect_known_link": {}
+ },
+ "b4d/xkom-home": {
+  "bucket": "4",
+  "campaign": "XKOM",
+  "operator": "XKOM",
+  "unsure": false,
+  "reason": "genuine site DOM fetched directly",
+  "expect_known_link": {}
+ },
+ "b4d/ceneo-home": {
+  "bucket": "4",
+  "campaign": "CENEO",
+  "operator": "CENEO",
+  "unsure": false,
+  "reason": "genuine site DOM fetched directly",
+  "expect_known_link": {}
+ },
+ "b4d/jakoszczedzac-blog": {
+  "bucket": "4",
+  "campaign": "JAKOSZCZEDZAC",
+  "operator": "JAKOSZCZEDZAC",
+  "unsure": false,
+  "reason": "genuine site DOM fetched directly",
+  "expect_known_link": {}
+ },
+ "b3/allegro-dosataw24inpost": {
+  "bucket": "3",
+  "campaign": "PH-DOSATAW",
+  "operator": "PH-DOSATAW",
+  "unsure": false,
+  "reason": "same phishing domain family (pk-dosataw24inpost.rest); empty captures",
+  "expect_known_link": {}
+ },
+ "b3/olx-dosataw24inpost": {
+  "bucket": "3",
+  "campaign": "PH-DOSATAW",
+  "operator": "PH-DOSATAW",
+  "unsure": false,
+  "reason": "same phishing domain family (pk-dosataw24inpost.rest); empty captures",
+  "expect_known_link": {}
+ },
+ "b3/allegro-thermomix": {
+  "bucket": "3",
+  "campaign": "PH-ALKIT",
+  "operator": "PH-ALKIT",
+  "unsure": false,
+  "reason": "fake Allegro Lokalnie offer pages with same allegrolokalnie.js / DetectDevice / Handlers / LoadData kit",
+  "expect_known_link": {}
+ },
+ "b3/allegro-dron-pl194": {
+  "bucket": "3",
+  "campaign": "PH-ALKIT",
+  "operator": "PH-ALKIT",
+  "unsure": false,
+  "reason": "fake Allegro Lokalnie offer pages with same allegrolokalnie.js / DetectDevice / Handlers / LoadData kit",
+  "expect_known_link": {}
+ },
+ "b3/allegro-login-01097978": {
+  "bucket": "3",
+  "campaign": "PH-ALLEGRO-LOGIN-01097978",
+  "operator": "PH-ALLEGRO-LOGIN-01097978",
+  "unsure": false,
+  "reason": "unrelated phishing page",
+  "expect_known_link": {}
+ },
+ "b3/vinted-74356323": {
+  "bucket": "3",
+  "campaign": "PH-VINTED-74356323",
+  "operator": "PH-VINTED-74356323",
+  "unsure": false,
+  "reason": "unrelated phishing page",
+  "expect_known_link": {}
+ },
+ "b3/allegro-lokalnie-dk284114": {
+  "bucket": "3",
+  "campaign": "PH-ALLEGRO-LOKALNIE-DK284114",
+  "operator": "PH-ALLEGRO-LOKALNIE-DK284114",
+  "unsure": false,
+  "reason": "unrelated phishing page",
+  "expect_known_link": {}
+ },
+ "b3/allegro-rtx4060": {
+  "bucket": "3",
+  "campaign": "PH-ALLEGRO-RTX4060",
+  "operator": "PH-ALLEGRO-RTX4060",
+  "unsure": false,
+  "reason": "unrelated phishing page",
+  "expect_known_link": {}
+ },
+ "b3/inpost-8p3": {
+  "bucket": "3",
+  "campaign": "PH-INPOST-8P3",
+  "operator": "PH-INPOST-8P3",
+  "unsure": false,
+  "reason": "unrelated phishing page",
+  "expect_known_link": {}
+ },
+ "b3/olx-0ferta725637": {
+  "bucket": "3",
+  "campaign": "PH-OLX-0FERTA725637",
+  "operator": "PH-OLX-0FERTA725637",
+  "unsure": false,
+  "reason": "unrelated phishing page",
+  "expect_known_link": {}
+ },
+ "b3/outlook-edgeone": {
+  "bucket": "3",
+  "campaign": "PH-OUTLOOK-EDGEONE",
+  "operator": "PH-OUTLOOK-EDGEONE",
+  "unsure": false,
+  "reason": "unrelated phishing page",
+  "expect_known_link": {}
+ },
+ "b3/ipko-bankowosc": {
+  "bucket": "3",
+  "campaign": "PH-IPKO-BANKOWOSC",
+  "operator": "PH-IPKO-BANKOWOSC",
+  "unsure": false,
+  "reason": "unrelated phishing page",
+  "expect_known_link": {}
+ },
+ "b3/gpb-loan": {
+  "bucket": "3",
+  "campaign": "PH-GPB-LOAN",
+  "operator": "PH-GPB-LOAN",
+  "unsure": false,
+  "reason": "unrelated phishing page",
+  "expect_known_link": {}
+ },
+ "b3/glovo-refund": {
+  "bucket": "3",
+  "campaign": "PH-GLOVO-REFUND",
+  "operator": "PH-GLOVO-REFUND",
+  "unsure": false,
+  "reason": "unrelated phishing page",
+  "expect_known_link": {}
+ },
+ "b3/pkobank-loan-webapp": {
+  "bucket": "3",
+  "campaign": "PH-PKOBANK-LOAN-WEBAPP",
+  "operator": "PH-PKOBANK-LOAN-WEBAPP",
+  "unsure": false,
+  "reason": "unrelated phishing page",
+  "expect_known_link": {}
+ }
+}

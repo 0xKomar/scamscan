@@ -167,7 +167,10 @@ describe = "Same advertiser page on Meta or posting account on X"
 # ext: campaign recall 0.84 -> 0.71, operator P 0.97 -> 0.87; sample LOO 13 -> 12;
 # synth batch: one truth group splits.
 tier = "campaign"
-weight = 0.9
+# 0.9 -> 1.0: a pasted URL carries only its domain; a scam domain used by 6 advertiser pages had
+# rarity 0.82, so 0.9 x 0.82 = 0.74 < 0.8 and the URL came back "new" although 123 ads point to it.
+# Gold, sample, external and stress unchanged; ad-to-ad links still need backing ([requires]).
+weight = 1.0
 kind = "id"
 features = ["page_domain", "page_reg_domain", "aio_domain_uuid"]
 describe = "Same landing domain"
