@@ -445,6 +445,17 @@ def graph(run_id: str, level: Level = "campaign", linked_only: bool = True) -> d
 def link(run_id: str, a: str, b: str, level: Level = "campaign") -> dict:
     lv = _graph(run_id)["levels"][level]
     e = next((x for x in lv["edges"] if {x["a"], x["b"]} == {a, b}), None)
+    if e is None and lv.get("edges_omitted"):
+        # graph.json keeps only pairs with primary evidence; recompute any other pair from the run's corpus
+        from ftf.engine.evidence import edge_at
+        from ftf.results import edge_json
+
+        corpus = _run_corpus(run_id)
+        if a in corpus.items and b in corpus.items and a != b:
+            x, y = sorted((a, b))
+            live = edge_at(corpus.items[x], corpus.items[y], level, corpus)
+            if live.hits:
+                e = edge_json(live)
     if e is None:
         return {
             "a": a,
@@ -559,7 +570,9 @@ def explain_link(run_id: str, a: str, b: str, level: Level = "campaign") -> dict
     from ftf.explain import Explainer
 
     p = _json(os.path.join(_run_dir(run_id), "run.json"))["params"]
-    cut = any({c["a"], c["b"]} == {a, b} for c in g["levels"][level]["cut_by_guard"])
+    cut = next(
+        (c.get("reason", "bridge") for c in g["levels"][level]["cut_by_guard"] if {c["a"], c["b"]} == {a, b}), None
+    )
     return Explainer(_run_corpus(run_id), p.get("data")).link(a, b, level, cut=cut)
 
 

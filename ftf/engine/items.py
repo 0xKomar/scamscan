@@ -175,7 +175,9 @@ def merge_visual_hashes(items: list[Item], max_distance: int, pair_max: int = 12
         if it.visual_hashes:
             pool.extend((it, v.kind, int(v.phash, 16), int(v.dhash, 16) if v.dhash else None) for v in it.visual_hashes)
         else:
-            pool.extend((it, t.split("_")[0], int(h, 16), None) for t in VISUAL_TYPES for h in it.features.get(t, ()))
+            pool.extend(
+                (it, t.removesuffix("_phash"), int(h, 16), None) for t in VISUAL_TYPES for h in it.features.get(t, ())
+            )
     parent = list(range(len(pool)))
 
     def find(x: int) -> int:

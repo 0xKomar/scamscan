@@ -117,19 +117,26 @@ def confidence_label(score: float) -> str:
     return "high" if score >= 2.0 else "medium" if score >= 1.0 else "low" if score > 0 else "-"
 
 
-def _bridges(ids: list[str], edges: list[Edge]) -> list[Edge]:
-    """Edges whose removal disconnects their component (iterative Tarjan)."""
+def _bridges(ids: list[str], edges: list[Edge]) -> list[tuple[Edge, int, int]]:
+    """Linked edges whose removal disconnects their component (iterative Tarjan), each with the number
+    of items left on the side of `edge.a` and of `edge.b` once it is removed (subtree size from the DFS)."""
     adj = collections.defaultdict(list)
     for n, e in enumerate(edges):
         if e.linked:
             adj[e.a].append((e.b, n))
             adj[e.b].append((e.a, n))
-    disc, low, out, clock = {}, {}, [], 0
+    disc: dict[str, int] = {}
+    low: dict[str, int] = {}
+    size: dict[str, int] = {}
+    out: list[tuple[Edge, int, int]] = []
+    clock = 0
     for root in ids:
         if root in disc:
             continue
         disc[root] = low[root] = clock
+        size[root] = 1
         clock += 1
+        found: list[tuple[int, str]] = []  # (edge index, child node) of the bridges in this component
         stack = [(root, -1, iter(adj[root]))]
         while stack:
             node, via, it = stack[-1]
@@ -139,8 +146,9 @@ def _bridges(ids: list[str], edges: list[Edge]) -> list[Edge]:
                 if stack:
                     parent = stack[-1][0]
                     low[parent] = min(low[parent], low[node])
+                    size[parent] += size[node]
                     if low[node] > disc[parent]:
-                        out.append(edges[via])
+                        found.append((via, node))
                 continue
             other, n = nxt
             if n == via:
@@ -149,24 +157,15 @@ def _bridges(ids: list[str], edges: list[Edge]) -> list[Edge]:
                 low[node] = min(low[node], disc[other])
             else:
                 disc[other] = low[other] = clock
+                size[other] = 1
                 clock += 1
                 stack.append((other, n, iter(adj[other])))
+        total = size[root]
+        for n, child in found:
+            e = edges[n]
+            child_side, other_side = size[child], total - size[child]
+            out.append((e, child_side, other_side) if e.a == child else (e, other_side, child_side))
     return out
-
-
-def _side_size(start: str, edges: list[Edge], skip: Edge) -> int:
-    adj = collections.defaultdict(list)
-    for e in edges:
-        if e.linked and e is not skip:
-            adj[e.a].append(e.b)
-            adj[e.b].append(e.a)
-    seen, todo = {start}, [start]
-    while todo:
-        for nb in adj[todo.pop()]:
-            if nb not in seen:
-                seen.add(nb)
-                todo.append(nb)
-    return len(seen)
 
 
 def apply_chaining_guard(ids: list[str], edges: list[Edge], min_weight: float) -> list[Edge]:
@@ -175,13 +174,13 @@ def apply_chaining_guard(ids: list[str], edges: list[Edge], min_weight: float) -
     Connected components chain: one weak link between two real campaigns merges
     them. A single bridge that is the only thing holding two multi-item groups
     together must be strong on its own, otherwise it is cut and reported.
+    The weakest such bridge is cut first, then bridges and side sizes are recomputed.
     """
     cut = []
+    linked = [e for e in edges if e.linked]
     while True:
         weak = [
-            e
-            for e in _bridges(ids, edges)
-            if e.weight < min_weight and _side_size(e.a, edges, e) >= 2 and _side_size(e.b, edges, e) >= 2
+            e for e, side_a, side_b in _bridges(ids, linked) if e.weight < min_weight and side_a >= 2 and side_b >= 2
         ]
         if not weak:
             return cut
@@ -189,6 +188,7 @@ def apply_chaining_guard(ids: list[str], edges: list[Edge], min_weight: float) -
         worst.cut = True
         worst.cut_reason = "bridge"
         cut.append(worst)
+        linked = [e for e in linked if e is not worst]
 
 
 @dataclass
@@ -284,11 +284,10 @@ def split_communities(ids: list[str], edges: list[Edge], resolution: float) -> l
     external 113, stress and the duplicate check identical. Splitting cannot join missed pairs (48/61).
     """
     cut = []
-    for group in components(ids, edges):
-        if len(group) < 3:
-            continue
-        members = set(group)
-        inside = [e for e in edges if e.linked and e.a in members and e.b in members]
+    groups = {str(k): g for k, g in enumerate(components(ids, edges)) if len(g) >= 3}
+    inside_of = edges_inside_groups(groups, edges)
+    for key, group in groups.items():
+        inside = inside_of[key]
         parts = louvain(group, [(e.a, e.b, e.weight) for e in inside], resolution)
         if len(parts) < 2:
             continue

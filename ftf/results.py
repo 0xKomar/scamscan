@@ -86,6 +86,14 @@ def assignment_json(a: Assignment) -> dict:
     )
 
 
+NEAR_MISS_SHARE = 0.5  # graph.json keeps unlinked pairs whose evidence reaches half the threshold
+
+
+def _kept(e, near: float) -> bool:
+    raw = e.primary + e.corroboration + e.bonus - e.conflict if e.primary > 0 else 0.0
+    return e.linked or e.cut or raw >= near
+
+
 def build_outputs(corpus: Corpus, state: dict, data_root: str | None = None) -> tuple[dict, list[str], dict, dict]:
     """`export["explanations"]` holds the Polish explanations (see ftf.explain); the pipeline writes
     them to 06_report/explanations.json and leaves graph.json in its original shape."""
@@ -104,6 +112,7 @@ def build_outputs(corpus: Corpus, state: dict, data_root: str | None = None) -> 
         )
         new_state[level] = named
         groups_out = []
+        near = NEAR_MISS_SHARE * corpus.cfg.thresholds[level]
         inside = edges_inside_groups(named, g.edges)
         for cid, members in named.items():
             score, fams = score_group(members, inside[cid])
@@ -124,9 +133,12 @@ def build_outputs(corpus: Corpus, state: dict, data_root: str | None = None) -> 
         export["levels"][level] = dict(
             groups=groups_out,
             singletons=singletons,
-            edges=[edge_json(e) for e in g.edges],
+            # pairs that link, were cut, or come within half of the threshold ("near misses"); the many
+            # weaker pairs are omitted here and computed on request (API /links)
+            edges=[edge_json(e) for e in g.edges if _kept(e, near)],
+            edges_omitted=sum(1 for e in g.edges if not _kept(e, near)),
             events=events,
-            cut_by_guard=[dict(a=e.a, b=e.b, weight=e.weight) for e in g.cut_edges],
+            cut_by_guard=[dict(a=e.a, b=e.b, weight=e.weight, reason=e.cut_reason or "bridge") for e in g.cut_edges],
         )
         stats[level] = dict(
             pairs_with_evidence=len(g.edges),
@@ -189,7 +201,9 @@ def analyst_note(corpus: Corpus, export: dict, stats: dict, max_links: int = 60,
     if linked:
         lines += ["## Co rozstrzyga o połączeniach (poziom kampanii)", ""]
         for lab, k in decided.most_common(8):
-            lines.append(f"- {lab}: rozstrzyga {k} z {len(linked)} wyjaśnionych połączeń (trzymających grupy i najsilniejszych dla materiałów)")
+            lines.append(
+                f"- {lab}: rozstrzyga {k} z {len(linked)} wyjaśnionych połączeń (trzymających grupy i najsilniejszych dla materiałów)"
+            )
         if redundant:
             lines.append(
                 f"- {redundant} z {len(linked)} połączeń ma nadmiarowe dowody (żaden pojedynczy nie jest konieczny)"

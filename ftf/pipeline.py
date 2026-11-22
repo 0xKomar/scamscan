@@ -71,10 +71,14 @@ class StageFailedError(Exception):
     pass
 
 
-def _write_json(path: str, obj) -> None:
+def _write_json(path: str, obj, compact: bool = False) -> None:
+    """Write an artifact; large ones (graph, explanations) without indentation."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
-        json.dump(obj, fh, ensure_ascii=False, indent=1)
+        if compact:
+            json.dump(obj, fh, ensure_ascii=False, separators=(",", ":"))
+        else:
+            json.dump(obj, fh, ensure_ascii=False, indent=1)
 
 
 def _stage(run: Run, name: str):
@@ -244,7 +248,7 @@ def stage_link_group_report(run: Run, corpus, state_path: str | None, data: str 
         }
         st.artifacts = ["04_link/stats.json"]
     with _stage(run, "group") as st:
-        _write_json(run.path("05_group", "graph.json"), export)
+        _write_json(run.path("05_group", "graph.json"), export, compact=True)
         _write_json(run.path("05_group", "state.json"), new_state)
         if state_path:
             os.makedirs(os.path.dirname(os.path.abspath(state_path)), exist_ok=True)
@@ -259,7 +263,7 @@ def stage_link_group_report(run: Run, corpus, state_path: str | None, data: str 
         os.makedirs(run.path("06_report"), exist_ok=True)
         with open(run.path("06_report", "report.md"), "w", encoding="utf-8") as fh:
             fh.write("\n".join(lines) + "\n")
-        _write_json(run.path("06_report", "explanations.json"), explanations)
+        _write_json(run.path("06_report", "explanations.json"), explanations, compact=True)
         from ftf.results import dataset_rows, write_dataset
 
         write_dataset(dataset_rows(corpus, export), run.path("06_report"))
@@ -389,7 +393,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--state", default=DEFAULT_STATE, help="campaign registry kept across runs")
     ap.add_argument("--runs", default=DEFAULT_RUNS)
     ap.add_argument("--no-video", action="store_true")
-    ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--jobs", type=int, default=0, help="items extracted in parallel (default: CPUs, at most 8)")
     ap.add_argument(
         "--database",
         default=None,

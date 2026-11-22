@@ -75,8 +75,11 @@ def cmd_build(args) -> None:
         with open(args.state, encoding="utf-8") as fh:
             state = json.load(fh)
     export, lines, new_state, _ = build_outputs(corpus, state)
+    explanations = export.pop("explanations")  # as in the pipeline: graph.json without explanations
     with open(os.path.join(args.out, "graph.json"), "w", encoding="utf-8") as fh:
-        json.dump(export, fh, ensure_ascii=False, indent=1)
+        json.dump(export, fh, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(args.out, "explanations.json"), "w", encoding="utf-8") as fh:
+        json.dump(explanations, fh, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(args.out, "report.md"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
     from ftf.results import dataset_rows, write_dataset

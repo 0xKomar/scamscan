@@ -71,7 +71,13 @@ TEXT_TYPES = {
     "ad_naming_template",
 }
 VISUAL_FEATURES = {"visual_phash", "visual_reuse"}
-KIND_PL = {"image": "obraz", "screenshot": "zrzut ekranu", "video": "klatka wideo", "page": "klatka wideo"}
+KIND_PL = {
+    "image": "obraz",
+    "screenshot": "zrzut ekranu",
+    "video": "klatka wideo",
+    "video_frame": "klatka wideo",
+    "page": "klatka wideo",
+}
 # values stored as a hash or fingerprint: shown as "skrót …", never quoted as if they were text
 HASH_TYPES = {
     "ocr_shingle",
@@ -307,12 +313,6 @@ class Explainer:
         pairs = self._visual_pairs(a, b) if any(v["type"] in VISUAL_FEATURES for v in values) else []
         ignored.sort(key=lambda x: (-x["items"], x["text"]))
         detail = ""
-        if h.family == "llm_judge":
-            p = h.values[0].split("=", 1)[-1] if h.values else "?"
-            detail = (
-                f"model ocenił, że to ta sama kampania (pewność {p.replace('.', ',')}); dodaje tylko tyle wagi, "
-                f"ile brakowało do progu"
-            )
         if fam.kind == "similarity" and h.detail:
             s = float(h.detail.rsplit(" ", 1)[-1])
             detail = {
@@ -325,11 +325,7 @@ class Explainer:
             }.get(fam.source, h.detail)
         if role == "against":
             text = "; ".join(self._conflict_text(c) for c in h.conflict_values)
-            text += (
-                VETO_NOTE
-                if h.veto
-                else f" (odejmuje {num(h.conflict)} od wagi)"
-            )
+            text += VETO_NOTE if h.veto else f" (odejmuje {num(h.conflict)} od wagi)"
         elif detail:
             text = f"{label}: {detail}"
         elif values:
@@ -346,7 +342,9 @@ class Explainer:
             else:
                 ex = "; ".join(f"{v['text']} ({v['rarity']})" for v in values[:2])
                 n = len(values)
-                text = f"{label}: {n} {plural(n, 'wspólna wartość', 'wspólne wartości', 'wspólnych wartości')}, np. {ex}"
+                text = (
+                    f"{label}: {n} {plural(n, 'wspólna wartość', 'wspólne wartości', 'wspólnych wartości')}, np. {ex}"
+                )
         else:
             text = label
         return dict(
@@ -399,7 +397,8 @@ class Explainer:
 
     # ------------------------------------------------------------ link
 
-    def link(self, a_id: str, b_id: str, level: str, edge: Edge | None = None, cut: bool | None = None) -> dict:
+    def link(self, a_id: str, b_id: str, level: str, edge: Edge | None = None, cut: bool | str | None = None) -> dict:
+        """Explanation of one pair; `cut` marks a recomputed edge as cut (a str gives the cut reason)."""
         if edge is not None:
             key = (a_id, b_id, level, id(edge))
             if key not in self._link_memo:
@@ -407,13 +406,14 @@ class Explainer:
             return self._link_memo[key]
         return self._link(a_id, b_id, level, edge, cut)
 
-    def _link(self, a_id: str, b_id: str, level: str, edge: Edge | None = None, cut: bool | None = None) -> dict:
+    def _link(self, a_id: str, b_id: str, level: str, edge: Edge | None = None, cut: bool | str | None = None) -> dict:
         c, cfg = self.corpus, self.cfg
         a, b = c.items[a_id], c.items[b_id]
         if edge is None:
             edge = edge_at(a, b, level, c)
             if cut:
                 edge.cut = True
+                edge.cut_reason = cut if isinstance(cut, str) else "bridge"
         rank, thr = LEVEL_RANK[level], cfg.thresholds[level]
         hits = edge.hits
         exists = edge.weight > 0
@@ -504,6 +504,14 @@ class Explainer:
         if linked:
             status = "linked"
             reason, missing = "", ""
+        elif exists and edge.cut_reason == "community":
+            status = "cut_by_community"
+            reason = (
+                f"dowody przekraczają próg (waga {num(edge.weight)}), ale grupa rozpada się na dwie zwarte części "
+                f"połączone tylko słabymi powiązaniami (podział na społeczności, rozdzielczość "
+                f"{num(cfg.guard.get('resolution', 1.0))}); to połączenie biegnie między tymi częściami"
+            )
+            missing = "silniejszych powiązań między tymi dwiema częściami grupy"
         elif exists:
             status = "cut_by_guard"
             bridge = cfg.guard.get("bridge_min_weight", 0)
@@ -524,7 +532,9 @@ class Explainer:
                 + "; ".join(p["text"].replace(VETO_NOTE, "") for p in against if p["veto"])
                 + (". Weto ma pierwszeństwo, choć łączy je " + "; ".join(p["brief"] for p in prim[:2]) if prim else "")
             )
-            missing = "połączenie zablokowane, dopóki identyfikatory się różnią: to ślady dwóch różnych kampanii lub kont"
+            missing = (
+                "połączenie zablokowane, dopóki identyfikatory się różnią: to ślady dwóch różnych kampanii lub kont"
+            )
         elif raw >= thr and needs_backing(a, b, level, cfg, hits):
             status = "unbacked"
             backing = cfg.requires[level]["any_of"]
@@ -555,9 +565,8 @@ class Explainer:
             missing = f"potrzebna wspólna rzadka wartość, np. {self._could_link(level, hits)}"
         elif against_h and raw + edge.conflict >= thr:
             status = "conflict"
-            reason = (
-                f"bez dowodu przeciw waga wyniosłaby {num(raw + edge.conflict)}, ale "
-                + "; ".join(p["text"] for p in against)
+            reason = f"bez dowodu przeciw waga wyniosłaby {num(raw + edge.conflict)}, ale " + "; ".join(
+                p["text"] for p in against
             )
             missing = f"brakuje {num(thr - raw)} do progu {num(thr)}"
         else:
@@ -601,7 +610,7 @@ class Explainer:
         fams = [
             f
             for f in self.cfg.families.values()
-            if not f.corroboration_only and LEVEL_RANK[f.tier] <= rank and f.name not in have and f.name != "llm_judge"
+            if not f.corroboration_only and LEVEL_RANK[f.tier] <= rank and f.name not in have
         ]
         fams.sort(key=lambda f: -f.weight)
         names = [self.fam_label(f.name) for f in fams[:3]]
@@ -625,7 +634,7 @@ class Explainer:
         self, a, b, level, status, strength, edge, decisive, supporting, ignored, reason, other_levels, against
     ) -> str:
         head = f"Materiały {a} i {b}"
-        if status in ("linked", "cut_by_guard"):
+        if status in ("linked", "cut_by_guard", "cut_by_community"):
             s = (
                 f"{head}: połączenie {strength} na poziomie „{LEVEL_PL[level]}” ({self._level_gloss(level, ';')}"
                 f"waga dowodów {num(edge.weight)} przy progu {num(self.cfg.thresholds[level])}). "
@@ -660,7 +669,11 @@ class Explainer:
                     s += "Żaden pojedynczy dowód nie jest konieczny, decyduje ich suma. "
             if corrob:
                 s += "Potwierdzają: " + join_pl([p["label"] for p in corrob[:3]])
-                s += f" (i {len(corrob) - 3} {plural(len(corrob) - 3, 'inny dowód', 'inne dowody', 'innych dowodów')})" if len(corrob) > 3 else ""
+                s += (
+                    f" (i {len(corrob) - 3} {plural(len(corrob) - 3, 'inny dowód', 'inne dowody', 'innych dowodów')})"
+                    if len(corrob) > 3
+                    else ""
+                )
                 s += "; te dowody same nie tworzą połączenia, tylko je wzmacniają. "
             if against:
                 s += "Przeciw: " + "; ".join(p["text"] for p in against) + ". "
@@ -670,7 +683,7 @@ class Explainer:
                     f"Pominięto {k} {plural(k, 'wspólną wartość', 'wspólne wartości', 'wspólnych wartości')}"
                     f" jako zbyt powszechne, żeby coś znaczyć, np. {ignored[0]['text']} ({ignored[0]['rarity']}). "
                 )
-            if status == "cut_by_guard":
+            if status in ("cut_by_guard", "cut_by_community"):
                 s += "Połączenie jednak przecięto: " + reason + "."
             return s.strip()
         s = f"{head}: brak połączenia na poziomie „{LEVEL_PL[level]}”{self._level_gloss(level)}, bo {reason}."
@@ -772,9 +785,7 @@ class Explainer:
             s += (
                 f"Grupę {plural(n_sp, 'spaja', 'spajają', 'spaja')} {n_sp} "
                 f"{plural(n_sp, 'połączenie', 'połączenia', 'połączeń')}. Dowody, bez których część z nich "
-                "by zniknęła: "
-                + join_pl([f"{d['label']} (w {d['links']} z {d['of']})" for d in decided_by[:3]])
-                + ". "
+                "by zniknęła: " + join_pl([f"{d['label']} (w {d['links']} z {d['of']})" for d in decided_by[:3]]) + ". "
             )
         if redundant:
             weight = collections.Counter()
