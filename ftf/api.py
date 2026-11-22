@@ -171,6 +171,14 @@ def index() -> RedirectResponse:
     return RedirectResponse("/ui/")
 
 
+@app.get("/api/labels", tags=["meta"], summary="Polish labels for link levels, relation families, feature types")
+def labels() -> dict:
+    """config/labels_pl.toml as JSON: {levels, families: {name: {label, describe}}, features, values}."""
+    from ftf.explain import load_labels
+
+    return load_labels()
+
+
 @app.get("/api/pipeline", tags=["meta"], summary="The pipeline stages, in order, with their artifacts")
 def pipeline_definition() -> dict:
     artifacts = {

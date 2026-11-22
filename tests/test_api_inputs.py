@@ -36,3 +36,13 @@ def test_group_shape_is_recomputed_for_graphs_without_it() -> None:
     assert _group_shape(gr, edges) == {"representative": "b", "weakest_link": 1.0}
     stored = dict(gr, representative="a", weakest_link=0.9)
     assert _group_shape(stored, edges) == {"representative": "a", "weakest_link": 0.9}
+
+
+def test_labels_endpoint_returns_polish_names() -> None:
+    from fastapi.testclient import TestClient
+
+    from ftf import api
+
+    body = TestClient(api.app).get("/api/labels").json()
+    assert {"levels", "families", "features"} <= set(body)
+    assert body["families"]["shared_domain"]["label"]

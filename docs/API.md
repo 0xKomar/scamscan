@@ -26,6 +26,7 @@ Przykładowe odpowiedzi każdego endpointu leżą w `frontend/fixtures/`. Powsta
 | `GET /api/health` | czy backend działa | – |
 | `GET /api/pipeline` | definicja etapów i poziomów (legenda do widoku przepływu) | `pipeline.json` |
 | `GET /api/relations` | rodziny dowodów: poziom, waga, czy tylko potwierdzają, czy to identyfikator, opis (legenda do wyjaśnień) | `relations.json` |
+| `GET /api/labels` | polskie nazwy poziomów, rodzin dowodów (`families.<nazwa>.label`, `describe`), typów cech i wartości (`config/labels_pl.toml`) | — |
 | `POST /api/runs` | start przebiegu w tle: `data` albo `features`, opcjonalnie `rdap`, `no_video`, `keep_registry` | – |
 | `GET /api/runs` | lista przebiegów, najnowsze najpierw | `runs.json` |
 | `GET /api/runs/{id}` | status i etapy przebiegu (przepływ danych) | `run.json` |
@@ -80,11 +81,11 @@ Wyjaśnienia liczy `ftf/explain.py` na etapie `report` i zapisuje w `06_report/e
 ```json
 {
   "a": "1", "b": "2", "level": "campaign",
-  "status": "linked",        // linked | cut_by_guard | veto | conflict | below_threshold | corroboration_only | common_only | no_evidence
+  "status": "linked",        // linked | cut_by_guard | veto | conflict | unbacked | below_threshold | corroboration_only | common_only | no_evidence
   "linked": true,
   "strength": "pewne",       // pewne (waga ≥ 2 albo rozstrzyga identyfikator jednoznaczny) | mocne (≥ 1,4) | umiarkowane (≥ próg) | brak
   "weight": 2.5, "raw_weight": 2.5, "threshold": 0.8,   // raw_weight: waga przed progiem, wetem i cięciem mostu
-  "sentence": "1 i 2: połączenie pewne … Rozstrzyga ta sama domena: domena x.live (występuje w 2 z 13 materiałów).",
+  "sentence": "Materiały 1 i 2: połączenie pewne na poziomie „kampania” (waga dowodów 2,5 przy progu 0,8). Rozstrzyga ta sama domena: x.live (występuje w 2 z 13 materiałów). Bez tego dowodu połączenia by nie było. …",
   "decisive":   [Part],      // rodziny, bez których połączenia by nie było (pusta lista = dowody nadmiarowe)
   "supporting": [Part],      // pozostałe dowody za; role: supporting (tworzy połączenie na tym poziomie) albo corroborating (tylko potwierdza)
   "ignored_common": [Value + {"family", "label"}],   // wspólne, ale zbyt powszechne: pokazać przekreślone
@@ -92,14 +93,16 @@ Wyjaśnienia liczy `ftf/explain.py` na etapie `report` i zapisuje w `06_report/e
   "waterfall": [{"kind": "decisive|primary|corroboration|cap|bonus|conflict|corroboration_unused",
                  "family": "shared_domain", "label": "ta sama domena", "delta": 0.9}],
   "reason": "",              // dla niepołączonych: dlaczego
-  "missing": "",             // dla niepołączonych: czego brakuje, np. "brakuje 0,3 do progu 0,8"
+  "missing": "",             // dla niepołączonych: czego brakuje, np. "brakuje 0,3 do progu 0,8; wystarczyłby jeszcze jeden niezależny dowód, np. …"
   "other_levels": {"page": 0, "campaign": 2.5, "operator": 2.9, "tooling": 3.1}   // waga na każdym poziomie
 }
 ```
 
-`Part`: `{family, label, describe, tier, role, contribution, strength, text, brief, values: [Value], n_shared, ignored_common: [Value], detail, conflict, veto, sufficient_alone}`. `brief` to krótka forma („ta sama domena (domena x.live)”), `sufficient_alone` mówi, czy ta rodzina sama utworzyłaby połączenie. `text` to gotowe zdanie, np. „identyczne pliki strony: 12 wspólnych wartości, np. identyczny plik „logo.svg” (występuje w 2 z 13 materiałów)”.
+`Part`: `{family, label, describe, tier, role, contribution, strength, text, brief, values: [Value], n_shared, ignored_common: [Value], detail, conflict, veto, sufficient_alone}`. `brief` to krótka forma („ta sama domena: domena x.live”), `sufficient_alone` mówi, czy ta rodzina sama utworzyłaby połączenie. `text` to gotowe zdanie, np. „identyczne pliki strony: 12 wspólnych wartości, np. identyczny plik „logo.svg” (występuje w 2 z 13 materiałów)”.
 
-`Value`: `{type, value, text, items, of, rarity, common, background}`: `items` z `of` to liczba materiałów z tą wartością w korpusie, `rarity` to te same liczby słowami.
+`Value`: `{type, value, text, items, of, rarity, common, background}`: `items` z `of` to liczba niezależnych źródeł z tą wartością i liczba wszystkich źródeł w korpusie, `rarity` to te same liczby słowami. Źródło to strona reklamodawcy albo konto publikujące (`scoring.source_keys`), a bez nich jeden materiał (ponowne zapisy tej samej strony liczą się raz); gdy źródeł jest tyle co materiałów, zdanie mówi „w 2 z 13 materiałów”, inaczej „u 2 z 1028 reklamodawców lub stron” (wartość używana przez jednego reklamodawcę w 40 reklamach liczy się raz). Wartości zapisane jako skrót (fragment tekstu z OCR, skrypt osadzony, bot Telegrama, token) są w `text` oznaczone „(skrót …)”, a wartości wyliczeniowe (kategoria oszustwa, technika perswazji, osoba, marka) mają polskie nazwy z `[values]` w `config/labels_pl.toml`.
+
+Status `unbacked`: waga przekracza próg, ale na poziomie kampanii dwie reklamy z Biblioteki Meta łączy tylko mocny klucz (domena, strona reklamodawcy, oferta) bez potwierdzenia treścią, obrazem, kitem lub serwerem (`[requires.campaign]` w `relations.toml`). Dla `below_threshold`, `corroboration_only` i `common_only` pole `missing` podaje przykładowe rodziny dowodów, które mogłyby utworzyć połączenie na tym poziomie.
 
 Suma `waterfall[].delta` (bez kroków `corroboration_unused`, które pokazują dowody potwierdzające bez dowodu głównego, więc nieliczone) daje `raw_weight`. Krok `cap` to ucięcie dowodów potwierdzających do 25% dowodów głównych.
 
