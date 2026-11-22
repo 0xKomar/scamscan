@@ -5,14 +5,15 @@ Narzędzie łączy pojedyncze podejrzane reklamy i strony docelowe w kampanie os
 - Metodyka, wyniki i rozpoznane wzorce kampanii (dla jury): [docs/METHODOLOGY.md](docs/METHODOLOGY.md)
 - Przepływ danych przez etapy: [docs/DATA_FLOW.md](docs/DATA_FLOW.md)
 - API dla interfejsu: [docs/API.md](docs/API.md), interaktywnie pod `/docs` po uruchomieniu
-- Miejsce na interfejs i przykładowe odpowiedzi API: [frontend/](frontend/)
-- Wagi i rodziny dowodów (jedno miejsce strojenia): [config/relations.toml](config/relations.toml), czyli model domyślny z 15 rodzinami; pełny model z 43 rodzinami jest w [config/relations_full.toml](config/relations_full.toml) (porównanie w `docs/METHODOLOGY.md`, 5.3a)
+- Interfejsy: wbudowany w API ([ftf/web/](ftf/web/), pod `/`) i Streamlit ([app/](app/)); przykładowe odpowiedzi API: [frontend/fixtures/](frontend/fixtures/)
+- Wagi i rodziny dowodów (jedno miejsce strojenia): [config/relations.toml](config/relations.toml), czyli model domyślny z 33 rodzinami; pełny model z 40 rodzinami jest w [config/relations_full.toml](config/relations_full.toml) (porównanie w `docs/METHODOLOGY.md`, 5.3a)
 
 - Lista wymagań zadania z dowodem spełnienia każdego: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
+- Grupowanie krok po kroku: [docs/CLUSTERING.md](docs/CLUSTERING.md), scenariusz pokazu: [docs/DEMO.md](docs/DEMO.md)
 
 ## Instalacja
 
-Wymagania: Python 3.11+ (testowane na 3.13), macOS lub Linux. Bez kluczy API i bez sieci działa wszystko poza wyszukiwaniem w bibliotece reklam Meta i opcjonalnym wzbogacaniem (RDAP, crt.sh).
+Wymagania: Python 3.11+ (testowane na 3.13), macOS lub Linux. Bez kluczy API i bez sieci działa wszystko poza wyszukiwaniem w bibliotece reklam Meta, opcjonalnym wzbogacaniem (RDAP, crt.sh) i opcjonalnym otwarciem wklejonego adresu (`fetch=true`).
 
 ### 1. Środowisko i pakiet
 
@@ -57,7 +58,7 @@ Każdy z nich jest opcjonalny: gdy go brak, odpowiednia cecha jest pomijana, a a
 ### 3. Sprawdzenie
 
 ```bash
-.venv/bin/python -m pytest -q          # 137 testów na syntetycznych materiałach, offline
+.venv/bin/python -m pytest -q          # ok. 200 testów na syntetycznych materiałach, offline
 .venv/bin/python -m ftf.pipeline --data tests/fixtures/materials --database none --no-video
 ```
 
@@ -153,7 +154,7 @@ docker compose down        # wolumeny runs i data zostają; down -v je usuwa
 - `api`: API i wbudowany interfejs na porcie 8000. Materiały tylko do odczytu pod `/materials`, przebiegi w wolumenie `runs`, baza i wyniki wyszukiwania w wolumenie `data` (`/app/data`).
 - `demo`: interfejs Streamlit na porcie 8501, cienki klient API (`FTF_API_URL=http://api:8000`).
 - `scheduler`: co 6 godzin (`DISCOVER_EVERY`, z losowym przesunięciem) przeszukuje bibliotekę reklam Meta (`python -m ftf.discover.run_once --every 6h`) w headless Chromium z obrazu. Gdy Meta zablokuje sesję, kończy pracę zamiast ponawiać. Uruchamia go `docker compose up -d` (wszystkie usługi); znalezione reklamy analizuje się przyciskiem „Analizuj znalezione reklamy” albo przebiegiem na `/app/data/discover/features`.
-- Obraz (`python:3.13-slim`, linux/arm64 lub amd64 zależnie od hosta) zawiera rdzeń oraz dodatki `dev`, `discover` (z Chromium), `vision` (`opencv-contrib-python-headless`) i `demo` (Streamlit), a z programów: Tesseract `pol`+`eng`, FFmpeg, `fpcalc` (Chromaprint) i `rsvg-convert`.
+- Obraz (`python:3.13-slim`, linux/arm64 lub amd64 zależnie od hosta) zawiera rdzeń oraz dodatki `dev`, `discover` (z Chromium), `vision` (`opencv-contrib-python-headless`) i `demo` (Streamlit), bazę referencyjną twarzy i logotypów (`reference/`), a z programów: Tesseract `pol`+`eng`, FFmpeg, `fpcalc` (Chromaprint) i `rsvg-convert`.
 - Testy w obrazie: `docker run --rm follow-the-fake python -m pytest -q`.
 
 Parametry budowy (zmienne środowiskowe dla `docker compose build`):
@@ -176,13 +177,13 @@ OFFLINE_WHEELS=1 INSTALL_CHROMIUM=0 DEBIAN_MIRROR=ftp.de.debian.org docker compo
 
 Pakiety systemowe (apt) nadal wymagają lustra Debiana; bez żadnej sieci obraz zbuduje się tylko z warstwą apt już w pamięci podręcznej Dockera.
 
-Stan weryfikacji (22.11.2026, macOS arm64, Docker Desktop 28.5): sprawdzone `docker compose build api` (ścieżka online, PyPI i deb.debian.org), 155 testów w obrazie, obecność `tesseract` (pol, eng), `ffmpeg`, `fpcalc`, `rsvg-convert`, `cv2.face`, `docker compose up -d api demo`, `/api/health`, przebieg na `tests/fixtures/materials` (oczekiwane kampanie A i B, strona niezwiązana osobno), `/campaigns`, przypisanie URL przez `/assign`, `/ui/` i Streamlit (`/_stcore/health`). Wariant offline: `./scripts/build_wheelhouse.sh` (85 kół, 291 MB, linux/arm64), potem `OFFLINE_WHEELS=1 INSTALL_CHROMIUM=0 docker compose build api` instaluje wszystkie pakiety z `wheelhouse/` bez żadnego pobrania (obraz 2,7 GB), a testy przechodzą w kontenerze z `--network none`; warstwa apt pochodziła wtedy z pamięci podręcznej. Niesprawdzone: obraz linux/amd64, usługa `scheduler` (wymaga sesji w bibliotece Meta) i analiza pełnych materiałów organizatora w kontenerze.
+Stan weryfikacji (22.11.2026, macOS arm64, Docker Desktop 28.5): sprawdzone `docker compose build api` (ścieżka online, PyPI i deb.debian.org), 203 testy w obrazie (z bazą referencyjną pod `/app/reference`), obecność `tesseract` (pol, eng), `ffmpeg`, `fpcalc`, `rsvg-convert`, `cv2.face`, `docker compose up -d api demo`, `/api/health`, przebieg na `tests/fixtures/materials` (oczekiwane kampanie A i B, strona niezwiązana osobno), `/campaigns`, przypisanie URL przez `/assign`, `/ui/` i Streamlit (`/_stcore/health`). Wariant offline: `./scripts/build_wheelhouse.sh` (85 kół, 291 MB, linux/arm64), potem `OFFLINE_WHEELS=1 INSTALL_CHROMIUM=0 docker compose build api` instaluje wszystkie pakiety z `wheelhouse/` bez żadnego pobrania (obraz 2,7 GB), a testy przechodzą w kontenerze z `--network none`; warstwa apt pochodziła wtedy z pamięci podręcznej. Niesprawdzone: obraz linux/amd64, usługa `scheduler` (wymaga sesji w bibliotece Meta) i analiza pełnych materiałów organizatora w kontenerze.
 
 ### Demo dla jury (5 minut)
 
 1. „Dane przykładowe” uruchamia analizę 5 syntetycznych stron; widać przepływ przez 6 etapów (wideo jest domyślnie analizowane, „bez wideo” przyspiesza).
 2. Kampanie: kliknięcie kampanii pokazuje materiał reprezentatywny, najsłabsze połączenie, oś czasu (przechwycenia i rejestracja domen), miniatury zrzutów i kreacji oraz to, co łączy członków.
-3. „Nowe materiały”: wklej podejrzany adres, domenę albo nazwę produktu (adres **nie jest otwierany**; liczy się domena, ścieżka i parametry), np. `https://zysk-alpha.example/oferta` dla danych przykładowych, albo wgraj folder z kilkoma materiałami. Każdy materiał dostaje decyzję (dołącz / niejednoznaczne / nowa kampania), a nowe materiały powiązane tylko ze sobą wracają jako proponowana nowa kampania z dowodami.
+3. „Nowe materiały”: wklej podejrzany adres, domenę albo nazwę produktu (domyślnie adres **nie jest otwierany**: liczy się domena, ścieżka i parametry; zaznaczenie „otwórz stronę pod adresem” otwiera go raz w przeglądarce bez interfejsu i zapisuje HTML, HAR i zrzut ekranu), np. `https://zysk-alpha.example/oferta` dla danych przykładowych, albo wgraj folder z kilkoma materiałami. Każdy materiał dostaje decyzję (dołącz / niejednoznaczne / nowa kampania), a nowe materiały powiązane tylko ze sobą wracają jako proponowana nowa kampania z dowodami.
 
 To samo z linii poleceń (`RUN` to identyfikator przebiegu z `GET /api/runs`):
 
@@ -207,22 +208,33 @@ Opis krok po kroku, statusy wyjaśnień i parametry: [docs/CLUSTERING.md](docs/C
 ```
 ftf/
   pipeline.py      etapy analizy i zapis przepływu danych (run.json + artefakty)
-  api.py           FastAPI dla frontu
-  extract.py       materiały -> rekordy cech (ftf/extractor/: HTML, HAR, MHTML, obrazy, OCR, wideo)
+  api.py           FastAPI: przebiegi, kampanie, graf, wyjaśnienia, nowe materiały, biblioteka Meta
+  web/             wbudowany interfejs (HTML + JS, bez budowania), pod /
+  extract.py       materiały -> rekordy cech (ftf/extractor/: HTML, HAR, MHTML, obrazy, OCR, wideo, dźwięk,
+                   twarze i logotypy, APK, bezpieczne przyjmowanie plików)
   generic.py       cechy niezależne od kitu: szkielet DOM, kształt żądań, TLSH, identyfikatory, parametry
+  graph.py         fasada silnika grafu; kod w engine/: konfiguracja, rzadkość, dowody, grupowanie, przypisanie
+  explain.py       wyjaśnienia po polsku: dlaczego połączone, dlaczego nie, co pominięto
+  narrative.py     warstwa narracji: kategorie oszustw, techniki perswazji, podszywane marki i osoby
+  results.py       wspólny format wyników (graph.json, raport, dataset.csv)
+  assess.py        ocena folderu nowych materiałów względem bazy
+  capture.py       otwarcie wklejonego adresu na żądanie (tylko z fetch=true)
+  run.py           CLI: build / eval / assign
   models/          modele Pydantic: rekord cech, przebieg, etap, materiał, kampania
   storage/         baza danych: port repozytorium i implementacja SQL (SQLite / Postgres)
-  graph.py         graf dowodów: rzadkość, rodziny relacji, konflikty, grupy, przypisanie nowego materiału
-  results.py       wspólny format wyników (graph.json, raport)
-  run.py           CLI: build / eval / assign
+  enrich/          RDAP i certyfikaty (crt.sh)
   discover/        wyszukiwanie w bibliotece reklam Meta i cykliczne uruchamianie
+  intake/          zgłoszenia z X (bot)
   adapters/        konwersja zbiorów publicznych do rekordów (testy na skali)
+app/               interfejs Streamlit (cienki klient API)
 config/
   relations.toml   rodziny dowodów, wagi, progi
+  labels_pl.toml   polskie nazwy rodzin i cech w wyjaśnieniach
   background/      wartości powszechne na zwykłych stronach (lista tła)
-eval/              oceny: prawda, testy zewnętrzne, test syntetycznych wariantów, zbiory publiczne
-tests/             testy end-to-end na syntetycznych materiałach
-frontend/          interfejs (do zbudowania) + fixtures odpowiedzi API
+reference/         baza referencyjna twarzy i logotypów (Wikimedia Commons, licencje w ATTRIBUTION.md)
+eval/              oceny: prawda, złoty zbiór par, testy zewnętrzne, warianty syntetyczne, zbiory publiczne
+tests/             testy na syntetycznych materiałach (.example)
+frontend/fixtures/ przykładowe odpowiedzi API
 ```
 
 ## Linia poleceń
@@ -236,6 +248,7 @@ frontend/          interfejs (do zbudowania) + fixtures odpowiedzi API
 | `python -m ftf.run eval --features FEATURES --truth eval/truth.json` | ocena: wyjmowanie po jednym materiale i po całej kampanii |
 | `python -m ftf.run assign --features FEATURES --item ID` | przypisanie jednego materiału względem reszty |
 | `python -I -m ftf.assess --base DIR --new DIR --out OUT` | ocena folderu nowych materiałów względem bazy (sekcja „Ocena na nowym zbiorze”) |
+| `python -I -m ftf.capture URL OUT_DIR` | otwiera jeden adres w Chromium bez interfejsu i zapisuje HTML, HAR i zrzut ekranu jako zwykły materiał (tylko publiczne adresy, bez pobierania plików) |
 | `python -m ftf.discover.run_once --keyword K --every 6h [--base-features DIR]` | cykliczne wyszukiwanie w bibliotece reklam Meta (wymaga `.[discover]` i `playwright install chromium`); z `--base-features` nowe reklamy są porównywane z już przeanalizowanym korpusem i raport wymienia te, które dołączyły do znanych kampanii |
 
 ## Baza danych
@@ -272,7 +285,8 @@ Linki z postów są zapisywane jako dane i nigdy nie są otwierane. Media pobier
 - Materiały organizatora, pobrane zbiory, wyniki crawlera i przebiegi trafiają do katalogów wykluczonych z repozytorium (`data/`, `runs/`, `out/`, `state/`). Regulamin zabrania rozpowszechniania materiałów, a zawierają one cudze tokeny dostępu i adresy IP odwiedzających.
 - Ekstraktor zapisuje tokeny, identyfikatory sesji i dane odwiedzającego wyłącznie jako hashe.
 - Folder materiałów jest tylko czytany. Nic z niego nie jest uruchamiane ani renderowane.
-- Crawler biblioteki Meta nie otwiera stron docelowych reklam. Zapisuje ich adresy jako dane.
+- Crawler biblioteki Meta nie otwiera stron docelowych reklam. Zapisuje ich adresy jako dane. Jedyny wyjątek to adres wklejony przez użytkownika z wyraźnym `fetch=true` (`ftf/capture.py`): otwierany raz, tylko publiczne adresy, bez pobierania plików i bez service workerów.
+- Pliki wgrane przez użytkownika przechodzą bezpieczne przyjęcie (`ftf/extractor/safety.py`): typ rozpoznawany po zawartości, nie po rozszerzeniu, limity rozmiaru i liczby plików w archiwach, ochrona przed wyjściem poza folder, flagi ryzyka (pliki wykonywalne, makra, APK) i opcjonalnie skan ClamAV.
 
 ## Biblioteki, dane i źródła pomysłów
 
