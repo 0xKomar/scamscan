@@ -1,12 +1,14 @@
-# Follow the Fake (ScamScan)
+# ScamScan
 
-An explainable OSINT & threat-clustering system (branded **ScamScan** in the latest web UI) that links individual scam ads and fraudulent landing pages into coordinated campaigns using shared text, visual, DOM/HTML, code, and public infrastructure evidence. Built for **HackNation 2026** (NASK challenge *"Kolekcjoner fejków"*).
+**HackNation 2026 · NASK**
+
+ScamScan groups suspicious ads and landing pages into campaigns. Analysts can inspect the shared images, text and technical evidence behind each connection.
 
 ![Follow the Fake — campaign clustering overview across 4 linkage tiers on synthetic test corpus](docs/screenshot-campaigns.png)
 
 ---
 
-## Concept
+## How it works
 
 **The problem.** Online fraud campaigns rotate domains, ad copy, and landing pages constantly. Blocking a single reported URL only knocks out one leaf while dozens of clones operated by the same actor stay live. Analysts need a way to group incoming reports into campaigns — and to verify *why* two pages belong together (or why they were deliberately kept separate).
 
@@ -23,7 +25,7 @@ Every edge carries rarity-weighted evidence (inspired by Fellegi-Sunter / Splink
 
 ---
 
-## Achieved Prototype
+## Features
 
 Follow the Fake runs **100% locally and offline with zero API keys required** (external enrichers like RDAP, `crt.sh`, CERT Polska warnings, Meta Ad Library discovery, and X mention intake are optional add-ons):
 
@@ -57,19 +59,6 @@ eval/ & tests/        Benchmarks, ablation scripts, synthetic fixtures, automate
 ```
 
 > **Privacy & safety by design:** Raw organizer datasets, runtime databases, and run outputs (`data/`, `runs/`, `out/`, `state/`) are excluded from git. All screenshots above use 100% synthetic `.example` fixtures. Capture directories are opened read-only and untrusted URLs are never executed or visited.
-
----
-
-## Igor Komar's Contribution (Verifiable Git Evidence)
-
-All contributions below are preserved in this repository's git history (author `misiolol`, GitHub `@0xKomar`):
-
-| Commit | Date | Scope | Evidence & Impact |
-|---|---|---|---|
-| `97b043d` | 2026-11-21 | `main` | **`Add X bot that emails posts it gets tagged under`** — Designed and implemented the complete X mention-intake service (`bot/`, 20 files, +1,960 lines): X API v2 client (`bot/xbot/x_client.py`), mention collector with pre-lookup parent deduplication to minimize paid API calls (`bot/xbot/collector.py`), pluggable SQLite + Supabase persistence (`bot/xbot/storage.py`, `bot/schema.sql`), Gmail SMTP notification engine (`bot/xbot/notifier.py`), typed environment configuration (`bot/xbot/config.py`, `bot/.env.example`), CLI entrypoint (`bot/xbot/__main__.py`), scheduled runner workflow (`.github/workflows/x-bot.yml`), and comprehensive unit tests across 6 test files (`bot/tests/test_{collector,config,main,notifier,storage,x_client}.py`). |
-| `00e7c9a` | 2026-11-21 | `main` | **`Remove the X bot README`** — Consolidated X-bot setup and bridge documentation into the main repository README. |
-
-**Verified tests for Igor's module:** Running `pytest` inside `bot/` passes **58/58 tests** in ~0.13s offline.
 
 ---
 
